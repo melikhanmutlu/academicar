@@ -80,6 +80,12 @@ def main() -> None:
                 with app.app_context():
                     from ops_alerts import retry_failed_r2_mirrors, send_r2_mirror_failure_alert
 
+                    try:
+                        from app import purge_offsite_space
+
+                        purge_offsite_space()
+                    except Exception:
+                        app.logger.exception("Offsite bucket purge failed")
                     recovered = retry_failed_r2_mirrors()
                     if recovered:
                         app.logger.info("R2 mirror retry recovered %d model(s).", recovered)

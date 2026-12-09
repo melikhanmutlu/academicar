@@ -308,3 +308,90 @@ def test_failed_mirror_retry_keeps_flag_when_upload_still_fails(app, monkeypatch
         assert ops_alerts.retry_failed_r2_mirrors() == 0
         assert db.session.get(Model3D, model.id).r2_mirror_failed_at is not None
         assert db.session.get(Model3D, missing.id).r2_mirror_failed_at is not None
+
+
+class _VersionedFakeClient:
+    """B2-like bucket: every object key keeps all versions, and a plain
+    DeleteObject only adds a hide (delete) marker, so space is not freed."""
+
+    def __init__(self):
+        self.versions = []  # dicts: Key, VersionId, IsLatest, Size, marker
+        self.uploads = []
+        self.aborted = []
+        self._n = 0
+
+    def put(self, key, size, marker=False):
+        for v in self.versions:
+            if v["Key"] == key:
+                v["IsLatest"] = False
+        self._n += 1
+        self.versions.append({"Key": key, "VersionId": f"v{self._n}", "IsLatest": True, "Size": size, "marker": marker})
+
+    def delete_object(self, Bucket, Key, VersionId=None):
+        if VersionId is None:
+            self.put(Key, 0, marker=True)
+        else:
+            self.versions = [v for v in self.versions if not (v["Key"] == Key and v["VersionId"] == VersionId)]
+
+    def delete_objects(self, Bucket, Delete):
+        for item in Delete["Objects"]:
+            self.delete_object(Bucket, item["Key"], item.get("VersionId"))
+        return {}
+
+    def get_paginator(self, name):
+        client = self
+
+        class _P:
+            def paginate(self, Bucket, Prefix=""):
+                if name == "list_object_versions":
+                    rows = [v for v in client.versions if v["Key"].startswith(Prefix)]
+                    yield {
+                        "Versions": [{k: v[k] for k in ("Key", "VersionId", "IsLatest", "Size")} for v in rows if not v["marker"]],
+                        "DeleteMarkers": [{k: v[k] for k in ("Key", "VersionId", "IsLatest")} for v in rows if v["marker"]],
+                    }
+                else:
+                    yield {"Uploads": [u for u in client.uploads if u["Key"].startswith(Prefix)]}
+
+        return _P()
+
+    def abort_multipart_upload(self, Bucket, Key, UploadId):
+        self.aborted.append(UploadId)
+
+    def keys(self):
+        return sorted({v["Key"] for v in self.versions})
+
+
+def test_mirror_delete_now_removes_every_version(monkeypatch):
+    """B2 only hides a file on a plain DeleteObject: rotation must delete each
+    version, or old backups keep filling the bucket."""
+    fake = _VersionedFakeClient()
+    fake.put("admin_backups/old.zip", 100)
+    fake.put("admin_backups/old.zip", 120)
+    fake.put("admin_backups/old.zip.keep", 5)
+    monkeypatch.setattr(r2_mirror, "_get_client", lambda: fake)
+    monkeypatch.setattr(r2_mirror, "_bucket", lambda: "b")
+    r2_mirror.delete_all_versions("admin_backups/old.zip")
+    assert fake.keys() == ["admin_backups/old.zip.keep"]
+
+
+def test_purge_hidden_versions_frees_space(monkeypatch):
+    from datetime import timedelta
+
+    fake = _VersionedFakeClient()
+    fake.put("admin_backups/a.zip", 1000)
+    fake.delete_object("b", "admin_backups/a.zip")  # hidden: still billed
+    fake.put("converted/m/model.glb", 300)
+    fake.put("converted/m/model.glb", 200)  # replaced: v1 noncurrent
+    now = datetime.now(UTC)
+    fake.uploads = [
+        {"Key": "admin_backups/b.zip", "UploadId": "stale", "Initiated": now - timedelta(days=2)},
+        {"Key": "admin_backups/c.zip", "UploadId": "fresh", "Initiated": now},
+    ]
+    monkeypatch.setattr(r2_mirror, "_get_client", lambda: fake)
+    monkeypatch.setattr(r2_mirror, "_bucket", lambda: "b")
+    result = r2_mirror.purge_hidden_versions()
+    assert result["deleted"] == 3
+    assert result["freed_bytes"] == 1300
+    assert result["live_bytes"] == 200
+    assert fake.keys() == ["converted/m/model.glb"]
+    assert fake.aborted == ["stale"]

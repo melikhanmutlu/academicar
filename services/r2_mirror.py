@@ -8,6 +8,7 @@ Mirror failures never block the caller.
 import logging
 import os
 import threading
+from datetime import UTC, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
@@ -127,16 +128,74 @@ def mirror_directory_sync(local_dir: str, r2_prefix: str) -> bool:
     return ok
 
 
+def _delete_versions(client, rows: list[dict]) -> None:
+    """Delete exact object versions (and delete markers), 1000 per request."""
+    for start in range(0, len(rows), 1000):
+        batch = [{"Key": row["Key"], "VersionId": row["VersionId"]} for row in rows[start : start + 1000]]
+        client.delete_objects(Bucket=_bucket(), Delete={"Objects": batch, "Quiet": True})
+
+
+def delete_all_versions(r2_key: str) -> None:
+    """Really delete ``r2_key``. Backblaze B2 keeps every version, and a plain
+    DeleteObject only hides the file (it keeps taking up, and being billed
+    for, space), so each version and hide marker is deleted by its id."""
+    client = _get_client()
+    if client is None:
+        return
+    rows = []
+    for page in client.get_paginator("list_object_versions").paginate(Bucket=_bucket(), Prefix=r2_key):
+        rows += [row for row in page.get("Versions", []) + page.get("DeleteMarkers", []) if row["Key"] == r2_key]
+    if rows:
+        _delete_versions(client, rows)
+    else:
+        client.delete_object(Bucket=_bucket(), Key=r2_key)
+
+
+STALE_MULTIPART_SECONDS = 24 * 3600
+
+
+def purge_hidden_versions(prefix: str = "") -> dict:
+    """Free the space that hidden files, older versions of overwritten files
+    and abandoned multipart uploads still take up in the bucket (B2 keeps them
+    all by default). Only the latest version of each live file stays. Returns
+    counts and the bytes freed / still live."""
+    client = _get_client()
+    if client is None:
+        return {"deleted": 0, "freed_bytes": 0, "live_bytes": 0, "aborted_uploads": 0}
+    doomed, freed, live = [], 0, 0
+    for page in client.get_paginator("list_object_versions").paginate(Bucket=_bucket(), Prefix=prefix):
+        hidden = {row["Key"] for row in page.get("DeleteMarkers", []) if row.get("IsLatest")}
+        doomed += page.get("DeleteMarkers", [])
+        for row in page.get("Versions", []):
+            if row.get("IsLatest") and row["Key"] not in hidden:
+                live += int(row.get("Size") or 0)
+            else:
+                doomed.append(row)
+                freed += int(row.get("Size") or 0)
+    if doomed:
+        _delete_versions(client, doomed)
+    aborted = 0
+    cutoff = datetime.now(UTC) - timedelta(seconds=STALE_MULTIPART_SECONDS)
+    for page in client.get_paginator("list_multipart_uploads").paginate(Bucket=_bucket(), Prefix=prefix):
+        for upload in page.get("Uploads", []):
+            if upload.get("Initiated") and upload["Initiated"] < cutoff:
+                client.abort_multipart_upload(Bucket=_bucket(), Key=upload["Key"], UploadId=upload["UploadId"])
+                aborted += 1
+    logger.info(
+        "R2 mirror purge: %d hidden/old version(s) deleted (%.1f MB freed), %d stale upload(s) aborted; %.1f MB live",
+        len(doomed), freed / 1e6, aborted, live / 1e6,
+    )
+    return {"deleted": len(doomed), "freed_bytes": freed, "live_bytes": live, "aborted_uploads": aborted}
+
+
 def mirror_delete(r2_key: str) -> None:
     if not _is_enabled():
         return
 
     def _delete():
         try:
-            client = _get_client()
-            if client:
-                client.delete_object(Bucket=_bucket(), Key=r2_key)
-                logger.info("R2 mirror deleted: %s", r2_key)
+            delete_all_versions(r2_key)
+            logger.info("R2 mirror deleted: %s", r2_key)
         except Exception:
             logger.warning("R2 mirror delete failed: %s", r2_key, exc_info=True)
 

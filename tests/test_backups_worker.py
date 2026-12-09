@@ -163,3 +163,16 @@ def test_backup_mirror_alert_is_sent_once_a_day(app, client, monkeypatch):
         count = len(sent)
         assert send_backup_mirror_failure_alert() == 0  # deduped for 24 h
         assert len(sent) == count
+
+
+def test_purge_offsite_space_is_rate_limited(app, monkeypatch):
+    import app as app_module
+
+    calls = []
+    monkeypatch.setattr(app_module, "r2_mirror_enabled", lambda: True)
+    monkeypatch.setattr(app_module, "purge_hidden_versions", lambda: calls.append(1) or {"deleted": 0})
+    monkeypatch.setattr(app_module, "_last_offsite_purge", [])
+    assert app_module.purge_offsite_space() == {"deleted": 0}
+    assert app_module.purge_offsite_space() is None
+    assert app_module.purge_offsite_space(force=True) == {"deleted": 0}
+    assert len(calls) == 2

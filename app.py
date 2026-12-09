@@ -125,6 +125,7 @@ from institutions import (
 from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
 from services.r2_mirror import _is_enabled as r2_mirror_enabled
 from services.r2_mirror import mirror_file, mirror_file_sync, mirror_directory, mirror_directory_sync, mirror_delete, ensure_local
+from services.r2_mirror import purge_hidden_versions
 from services.monitoring import init_error_monitoring
 from services import qr_assets
 from payments import (
@@ -1649,6 +1650,24 @@ def mirror_backup_archive(app: Flask, filename: str, attempts: int | None = None
     if audit:
         log_audit("admin_backup_mirror_failed", resource_id=filename, details={"filename": filename})
     return False
+
+
+OFFSITE_PURGE_INTERVAL_SECONDS = 6 * 3600
+_last_offsite_purge: list[float] = []
+
+
+def purge_offsite_space(force: bool = False) -> dict | None:
+    """Worker: free the offsite bucket's space held by hidden/overwritten
+    versions and abandoned uploads (B2 keeps them, so rotated-out backups and
+    replaced model files kept filling it until uploads failed). At most every
+    OFFSITE_PURGE_INTERVAL_SECONDS; None when skipped or the mirror is off."""
+    if not r2_mirror_enabled():
+        return None
+    now = time.monotonic()
+    if not force and _last_offsite_purge and now - _last_offsite_purge[-1] < OFFSITE_PURGE_INTERVAL_SECONDS:
+        return None
+    _last_offsite_purge[:] = [now]
+    return purge_hidden_versions()
 
 
 def retry_unmirrored_backups(app: Flask) -> int:
