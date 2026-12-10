@@ -1,6 +1,6 @@
 """models.sort_index
 
-Revision ID: a1c2e3f4b5d6
+Revision ID: b8e2d4f6a1c3
 Revises: e7b3c1d9a5f2
 Create Date: 2026-12-10
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy import inspect
 
 
-revision = "a1c2e3f4b5d6"
+revision = "b8e2d4f6a1c3"
 down_revision = "e7b3c1d9a5f2"
 branch_labels = None
 depends_on = None

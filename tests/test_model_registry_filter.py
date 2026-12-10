@@ -59,7 +59,7 @@ def test_toolbar_renders_with_multiple_models(client, app):
     assert 'class="registry-search"' in body
     assert 'aria-label="Sort models"' in body
     # Sort options are present.
-    assert "Date added" in body and "Name A" in body and "Largest first" in body
+    assert "Project order" in body and "Name A" in body and "Largest first" in body
 
 
 def test_rows_have_filter_sort_data_attributes(client, app):

@@ -108,7 +108,9 @@ class Paper(db.Model):
         backref="paper",
         lazy=True,
         cascade="all, delete-orphan",
-        order_by="Model3D.created_at",
+        # The editors' saved order first (models added later have no
+        # position yet and follow it), then upload order.
+        order_by="[Model3D.sort_index.is_(None), Model3D.sort_index, Model3D.created_at]",
     )
     articles = db.relationship(
         "ProjectArticle",
@@ -218,6 +220,8 @@ class Model3D(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     display_name = db.Column(db.String(255), nullable=True)
     description = db.Column(db.Text, nullable=True)
+    # Position in the project's model list, set when an editor saves an order.
+    sort_index = db.Column(db.Integer, nullable=True)
     original_filename = db.Column(db.String(255), nullable=True)
     original_source_path = db.Column(db.String(500), nullable=True)
     current_source_path = db.Column(db.String(500), nullable=True)

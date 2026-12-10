@@ -2082,6 +2082,8 @@ def ensure_sqlite_schema(app: Flask) -> None:
             connection.execute(text("ALTER TABLE models ADD COLUMN viewer_lighting JSON"))
         if model_columns and "embed_config" not in model_columns:
             connection.execute(text("ALTER TABLE models ADD COLUMN embed_config JSON"))
+        if model_columns and "sort_index" not in model_columns:
+            connection.execute(text("ALTER TABLE models ADD COLUMN sort_index INTEGER"))
 
 
 def _alembic_head_revision(app: Flask) -> str | None:
@@ -11521,6 +11523,29 @@ def register_routes(app: Flask) -> None:
             return redirect(url_for("dashboard"))
         flash(f"{email} can no longer edit this project.", "success")
         return redirect(url_for("project_detail", slug=paper.slug) + "#collaborators")
+
+    @app.route("/projects/<slug>/models/order", methods=["POST"])
+    @login_required
+    def project_models_order(slug):
+        """Save the editors' order of the project's models (owner or editor).
+        The public /p/<slug> page and the management page list them in it."""
+        paper = active_paper_query().filter_by(slug=slug).first_or_404()
+        if not can_edit_project(paper):
+            abort(403)
+        payload = request.get_json(silent=True) or {}
+        order = payload.get("order")
+        if not isinstance(order, list) or not all(isinstance(i, str) for i in order):
+            return jsonify({"ok": False, "error": "Send the model ids in their new order."}), 400
+        models_by_id = {m.id: m for m in paper.models}
+        if len(order) != len(set(order)) or set(order) - set(models_by_id):
+            return jsonify({"ok": False, "error": "The list does not match this project's models."}), 400
+        # Models missing from the list (e.g. uploaded meanwhile) keep their
+        # current relative order after the listed ones.
+        rest = [m.id for m in paper.models if m.id not in set(order)]
+        for index, model_id in enumerate(order + rest):
+            models_by_id[model_id].sort_index = index
+        db.session.commit()
+        return jsonify({"ok": True})
 
     @app.route("/projects/<slug>/visibility", methods=["POST"])
     @login_required

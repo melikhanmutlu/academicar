@@ -4430,6 +4430,76 @@ input[type="file"]::-webkit-file-upload-button {
   color: var(--color-silver-ash);
 }
 .model-row.is-filtered-out { display: none !important; }
+.registry-reorder-btn {
+  font-family: var(--font-inter);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-midnight-graphite);
+  background: var(--color-canvas-white);
+  border: 1px solid var(--color-light-pearl);
+  border-radius: 10px;
+  padding: 9px 14px;
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+.registry-reorder-btn:hover,
+.registry-reorder-btn:focus-visible { border-color: var(--color-midnight-graphite); outline: none; }
+.registry-reorder-bar {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--color-light-pearl);
+  border-radius: 10px;
+  background: var(--color-canvas-white);
+}
+.registry-reorder-bar[hidden],
+.registry-toolbar [hidden] { display: none !important; }
+.registry-reorder-bar p {
+  margin: 0;
+  font-family: var(--font-inter);
+  font-size: 14px;
+  color: var(--color-dark-shale);
+}
+.registry-reorder-actions { display: flex; gap: 8px; }
+.is-reordering .model-row { cursor: grab; }
+.is-reordering .model-row.is-dragging { opacity: 0.45; }
+.is-reordering .model-row a,
+.is-reordering .model-row model-viewer { pointer-events: none; }
+.reorder-handle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--color-light-pearl);
+  background: #fafafa;
+  font-family: var(--font-inter);
+  font-size: 13px;
+  color: var(--color-dark-shale);
+}
+.reorder-grip { display: inline-flex; color: var(--color-silver-ash); }
+.reorder-grip svg { width: 16px; height: 16px; }
+.reorder-pos { font-weight: 600; color: var(--color-midnight-graphite); min-width: 1.5em; }
+.reorder-arrows { margin-left: auto; display: inline-flex; gap: 6px; }
+.reorder-arrows button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-light-pearl);
+  border-radius: 8px;
+  background: var(--color-canvas-white);
+  color: var(--color-midnight-graphite);
+  cursor: pointer;
+}
+.reorder-arrows button svg { width: 16px; height: 16px; }
+.reorder-arrows button:hover:not(:disabled),
+.reorder-arrows button:focus-visible { border-color: var(--color-midnight-graphite); outline: none; }
+.reorder-arrows button:disabled { opacity: 0.35; cursor: default; }
 .registry-empty {
   font-family: var(--font-inter);
   font-size: 14px;

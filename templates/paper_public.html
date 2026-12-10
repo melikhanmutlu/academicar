@@ -99,18 +99,32 @@
   {% endif %}
 
   <section class="mb-8">
-    <div class="flex items-end justify-between gap-4 mb-5">
-      <h2 class="font-serif text-3xl font-semibold text-[#111827]">3D / AR models</h2>
-    </div>
-
     {% set ns = namespace(active=[]) %}
     {% for m in paper.models %}
       {% if model_access_status(m) == 'active' %}{% set ns.active = ns.active + [m] %}{% endif %}
     {% endfor %}
+    <div class="public-models-heading flex flex-wrap items-end justify-between gap-4 mb-5">
+      <h2 class="font-serif text-3xl font-semibold text-[#111827]">3D / AR models</h2>
+      {% if ns.active|length > 1 %}
+      <label class="registry-select">
+        <span>Sort</span>
+        <select data-public-sort aria-label="Sort models">
+          <option value="project">Project order</option>
+          <option value="name-asc">Name A–Z</option>
+          <option value="name-desc">Name Z–A</option>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="size-desc">Largest first</option>
+          <option value="size-asc">Smallest first</option>
+        </select>
+      </label>
+      {% endif %}
+    </div>
+
     {% if ns.active %}
-      <div class="space-y-3">
+      <div class="space-y-3" data-public-models>
         {% for m in ns.active %}
-          <div class="model-row surface rounded-xl p-4 group reveal-up">
+          <div class="model-row surface rounded-xl p-4 group reveal-up" data-name="{{ (m.display_name or m.original_filename or '')|lower }}" data-size="{{ m.file_size or 0 }}" data-order="{{ loop.index0 }}" data-created="{{ m.created_at.timestamp()|int if m.created_at else 0 }}">
             <div class="model-row-grid">
               <a href="{{ url_for('view_model', model_id=m.id) }}" target="_blank" rel="noopener noreferrer" class="model-preview" aria-label="Open 3D viewer for {{ m.display_name or m.original_filename }}">
                 <model-viewer
@@ -196,6 +210,30 @@
       }
     });
   });
+
+  // Visitor sort: only rearranges this page; the project order is the default.
+  (() => {
+    const select = document.querySelector('[data-public-sort]');
+    const list = document.querySelector('[data-public-models]');
+    if (!select || !list) return;
+    const num = (v) => Number(v) || 0;
+    const byOrder = (a, b) => num(a.dataset.order) - num(b.dataset.order);
+    const comparators = {
+      'project': byOrder,
+      'name-asc': (a, b) => (a.dataset.name || '').localeCompare(b.dataset.name || '') || byOrder(a, b),
+      'name-desc': (a, b) => (b.dataset.name || '').localeCompare(a.dataset.name || '') || byOrder(a, b),
+      'newest': (a, b) => num(b.dataset.created) - num(a.dataset.created) || byOrder(a, b),
+      'oldest': (a, b) => num(a.dataset.created) - num(b.dataset.created) || byOrder(a, b),
+      'size-desc': (a, b) => num(b.dataset.size) - num(a.dataset.size) || byOrder(a, b),
+      'size-asc': (a, b) => num(a.dataset.size) - num(b.dataset.size) || byOrder(a, b),
+    };
+    const apply = () => {
+      [...list.children].sort(comparators[select.value] || byOrder).forEach((row) => list.appendChild(row));
+    };
+    select.addEventListener('change', apply);
+    // A restored form state (back button) can keep an earlier choice.
+    if (select.value !== 'project') apply();
+  })();
 
   requestAnimationFrame(() => {
     document.querySelectorAll('[data-collapsible-abstract]').forEach((block) => {

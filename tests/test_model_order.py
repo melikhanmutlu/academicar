@@ -54,6 +54,7 @@ def test_owner_saves_order_and_public_page_follows_it(app, client):
     manage = client.get(f"/projects/{slug}").get_data(as_text=True)
     assert _names_in_order(manage, ["Alpha", "Bravo", "Charlie"]) == ["Charlie", "Alpha", "Bravo"]
     assert "data-reorder-start" in manage
+    assert "Uploaded" in manage
 
 
 def test_models_added_after_saving_go_last(app, client):
