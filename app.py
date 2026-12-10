@@ -486,6 +486,12 @@ EMBEDDED_UNIT_FORMATS = {"glb", "fbx", "step", "dicom", "segmentation"}
 # separately and only the resulting GLB counts toward the plan's storage.
 MEDICAL_UPLOAD_MAX_BYTES = int(os.environ.get("MEDICAL_UPLOAD_MAX_BYTES", 500 * 1024 * 1024))
 SUPPORTED_DOCUMENT_EXTENSIONS = {"pdf", "ppt", "pptx"}
+# Photos added to a project's library (e.g. print results) are combined into
+# one PDF per upload, so they use the same reader, presenter and offline cache.
+MATERIAL_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png"}
+MATERIAL_IMAGE_MAX_FILES = 40
+MATERIAL_IMAGE_MAX_EDGE = 2400
+MATERIAL_IMAGE_MAX_PIXELS = 100_000_000
 COMPANION_FILE_EXTENSIONS = {".mtl", ".png", ".jpg", ".jpeg", ".webp"}
 # Blog post inline images (admin upload). SVG is excluded on purpose (it can
 # carry script). Raster formats only.
@@ -567,6 +573,10 @@ def allowed_pdf(filename: str) -> bool:
 
 def allowed_project_document(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in SUPPORTED_DOCUMENT_EXTENSIONS
+
+
+def is_material_image(filename: str) -> bool:
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in MATERIAL_IMAGE_EXTENSIONS
 
 
 def client_ip() -> str | None:
@@ -2482,11 +2492,74 @@ def sync_project_articles(project: Paper, form, files) -> tuple[list[str], list[
     return old_paths, new_paths
 
 
+def images_to_pdf(uploads, target_path: str) -> None:
+    """Write JPG/PNG uploads, in order, as the pages of one PDF.
+
+    Pages are appended one at a time so only one photo is decoded in memory.
+    Photos are turned upright from their EXIF orientation, shrunk to
+    MATERIAL_IMAGE_MAX_EDGE and re-encoded, which also drops EXIF/GPS data.
+    """
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    for upload in uploads:
+        try:
+            upload.stream.seek(0)
+            image = Image.open(upload.stream)
+            if image.format not in {"JPEG", "PNG"}:
+                raise ValueError(f"{upload.filename} is not a JPG or PNG image.")
+            if image.width * image.height > MATERIAL_IMAGE_MAX_PIXELS:
+                raise ValueError(f"{upload.filename} is too large (over 100 megapixels).")
+            if image.format == "JPEG":
+                image.draft("RGB", (MATERIAL_IMAGE_MAX_EDGE, MATERIAL_IMAGE_MAX_EDGE))
+            image = ImageOps.exif_transpose(image)
+            if image.mode in {"RGBA", "LA", "P", "PA"}:
+                image = image.convert("RGBA")
+                page = Image.new("RGB", image.size, "white")
+                page.paste(image, mask=image.getchannel("A"))
+                image = page
+            elif image.mode != "RGB":
+                image = image.convert("RGB")
+            image.thumbnail((MATERIAL_IMAGE_MAX_EDGE, MATERIAL_IMAGE_MAX_EDGE), Image.LANCZOS)
+            image.save(target_path, "PDF", append=os.path.exists(target_path), resolution=200, quality=88)
+        except (UnidentifiedImageError, Image.DecompressionBombError, SyntaxError) as exc:
+            raise ValueError(f"{upload.filename} could not be read as an image.") from exc
+
+
 def add_project_attachments(project: Paper, form, files) -> list[str]:
-    uploads = [item for item in files.getlist("materials[]") if item and item.filename]
+    selected = [item for item in files.getlist("materials[]") if item and item.filename]
+    images = [upload for upload in selected if is_material_image(upload.filename)]
+    uploads = [upload for upload in selected if not is_material_image(upload.filename)]
     new_paths = []
     if any(not allowed_project_document(upload.filename) for upload in uploads):
-        raise ValueError("Teaching materials must be PDF, PPT, or PPTX files.")
+        raise ValueError("Teaching materials must be PDF, PPT, PPTX, JPG or PNG files.")
+    if len(images) > MATERIAL_IMAGE_MAX_FILES:
+        raise ValueError(f"Add at most {MATERIAL_IMAGE_MAX_FILES} images at a time.")
+    if images:
+        # All photos chosen together become one PDF, ordered by file name
+        # (browsers do not keep the order the files were clicked in).
+        images.sort(key=lambda upload: [
+            int(part) if part.isdigit() else part for part in re.split(r"(\d+)", upload.filename.lower())
+        ])
+        first_stem = os.path.splitext(secure_filename(images[0].filename))[0] or "images"
+        stored_name = f"material_{uuid.uuid4().hex}_{first_stem[:80]}.pdf"
+        stored_path = os.path.join(current_app.config["PDF_FOLDER"], stored_name)
+        new_paths.append(stored_path)
+        try:
+            images_to_pdf(images, stored_path)
+        except (OSError, ValueError):
+            cleanup_file(stored_path)
+            raise
+        title = first_stem if len(images) == 1 else f"{first_stem} ({len(images)} images)"
+        db.session.add(ProjectAttachment(
+            project=project,
+            title=title[:300],
+            original_filename=f"{first_stem[:240]}.pdf",
+            file_type="pdf",
+            source_path=stored_name,
+            preview_pdf_path=stored_name,
+            preview_status="ready",
+            order_index=len(project.attachments) + len(uploads),
+        ))
     for index, upload in enumerate(uploads):
         extension = upload.filename.rsplit(".", 1)[1].lower()
         stored_name = f"material_{uuid.uuid4().hex}_{secure_filename(upload.filename)}"

@@ -583,3 +583,91 @@ def test_browser_analytics_event_is_deduplicated(client, app):
         assert AnalyticsEvent.query.filter_by(
             event_name="share_link_copied", model_id=model_id
         ).count() == 1
+
+
+def _photo_bytes(fmt: str, size=(64, 48), color=(200, 40, 40), exif_orientation=None) -> bytes:
+    import io
+
+    from PIL import Image
+
+    image = Image.new("RGBA" if fmt == "PNG" else "RGB", size, color)
+    buffer = io.BytesIO()
+    if exif_orientation:
+        exif = Image.Exif()
+        exif[0x0112] = exif_orientation
+        image.save(buffer, fmt, exif=exif)
+    else:
+        image.save(buffer, fmt)
+    return buffer.getvalue()
+
+
+def test_photos_chosen_together_become_one_pdf_material(client, app):
+    import os
+    import re
+
+    register(client)
+    response = client.post(
+        "/projects/new",
+        data={
+            "title": "Print results",
+            "project_type": "research_project",
+            "workflow_stage": "in_progress",
+            "visibility": "public",
+            "materials[]": [
+                upload_file_bytes(_photo_bytes("PNG"), "print10.png"),
+                upload_file_bytes(_photo_bytes("JPEG", exif_orientation=6), "print2.jpg"),
+                upload_file_bytes(_photo_bytes("JPEG"), "print1.jpeg"),
+                upload_file_bytes(pdf_bytes(), "notes.pdf"),
+            ],
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    with app.app_context():
+        project = Paper.query.filter_by(title="Print results").one()
+        assert len(project.attachments) == 2
+        combined = next(a for a in project.attachments if a.title.startswith("print1"))
+        assert combined.title == "print1 (3 images)"
+        assert combined.file_type == "pdf"
+        assert combined.preview_status == "ready"
+        assert combined.preview_pdf_path == combined.source_path
+        with open(os.path.join(app.config["PDF_FOLDER"], combined.source_path), "rb") as handle:
+            raw = handle.read()
+        # Natural file-name order: print1, print2 (EXIF-rotated upright), print10.
+        sizes = [
+            (float(width), float(height))
+            for width, height in re.findall(rb"/MediaBox \[\s*0 0 ([\d.]+) ([\d.]+)\s*\]", raw)
+        ]
+        # Pages are appended as incremental updates; the last update lists them all.
+        assert re.findall(rb"/Count (\d+)", raw)[-1] == b"3"
+        sizes = sizes[-3:]
+        assert sizes[0][0] > sizes[0][1]
+        assert sizes[1][0] < sizes[1][1]
+        attachment_id = combined.id
+        slug = project.slug
+    public = client.get(f"/p/{slug}")
+    assert b"print1 (3 images)" in public.data
+    preview = client.get(f"/p/{slug}/materials/{attachment_id}/preview")
+    assert preview.status_code == 200
+    assert preview.data.startswith(b"%PDF")
+
+
+def test_unreadable_photo_rolls_back_the_project(client, app):
+    register(client)
+    response = client.post(
+        "/projects/new",
+        data={
+            "title": "Broken photo",
+            "project_type": "research_project",
+            "workflow_stage": "in_progress",
+            "visibility": "private",
+            "materials[]": upload_file_bytes(b"not an image", "print.jpg"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert b"The project could not be saved" in response.data
+    assert b"could not be read as an image" in response.data
+    with app.app_context():
+        assert Paper.query.filter_by(title="Broken photo").count() == 0

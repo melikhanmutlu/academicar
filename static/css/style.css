@@ -9145,6 +9145,7 @@ body.nav-menu-open {
 .material-current-list small { color: var(--color-silver-ash); font-size: 10px; }
 .topic-library { padding: 18px !important; border-radius: 8px !important; }
 .topic-library .section-heading-row { margin-bottom: 12px; }
+.topic-library .section-heading-row > span { flex-shrink: 0; white-space: nowrap; }
 .topic-document-list,
 .topic-material-list { border: 1px solid var(--color-light-pearl); border-radius: 8px; overflow: hidden; }
 .topic-material-list { margin-top: 10px; }

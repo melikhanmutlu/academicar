@@ -177,7 +177,7 @@
       </details>
 
       <details class="form-optional-section"{% if is_edit or form %} open{% endif %}>
-        <summary><span><strong>Articles &amp; materials</strong><small>Related papers with PDFs, and PDF / PowerPoint teaching files · optional</small></span></summary>
+        <summary><span><strong>Articles &amp; materials</strong><small>Related papers with PDFs, and PDF / PowerPoint / photo files · optional</small></span></summary>
         <div class="form-optional-body space-y-6">
       <section class="article-collection" data-article-collection>
         <div class="article-collection-head">
@@ -281,7 +281,7 @@
         <div>
           <p class="project-section-kicker">Teaching &amp; presentation files</p>
           <h2>Supporting materials</h2>
-          <p>Add PDFs or PowerPoint files. PowerPoint files get an inline preview shortly after upload; the original always remains downloadable.</p>
+          <p>Add PDFs, PowerPoint files or photos. Photos (JPG/PNG) chosen together are combined into one PDF, ordered by file name. PowerPoint files get an inline preview shortly after upload; the original always remains downloadable.</p>
         </div>
         {% if is_edit and paper.attachments %}
           <div class="material-current-list">
@@ -292,9 +292,9 @@
         {% endif %}
         {% if presentation_enabled %}
           <label class="upload-dropzone compact-dropzone">
-            <span class="block text-[#111827] font-semibold">Add PDF or PowerPoint files</span>
+            <span class="block text-[#111827] font-semibold">Add PDF, PowerPoint or photo files</span>
             <span class="file-picker-control mt-3"><span>Choose files</span><small data-file-name>No files selected</small></span>
-            <input type="file" name="materials[]" multiple accept=".pdf,.ppt,.pptx" class="native-file-input" data-named-file-input>
+            <input type="file" name="materials[]" multiple accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png,image/jpeg,image/png" class="native-file-input" data-named-file-input>
           </label>
         {% else %}
           <p class="rounded-lg border border-[#e8e8e8] bg-[#f8f8f8] p-4 text-sm text-[#64748b]">Supporting PDF / PowerPoint uploads are disabled for this project's current plan.</p>

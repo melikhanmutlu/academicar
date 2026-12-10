@@ -36,6 +36,9 @@ function buildSequence() {
 // ---- layout --------------------------------------------------------------
 
 let aspect = 16 / 9;
+// Shape of the slide on screen: a page keeps its own shape (photos combined
+// into one PDF mix portrait and landscape), 3D slides use the deck's.
+let slideAspect = null;
 
 function fitSlide() {
   if (!slideEl) return;
@@ -44,8 +47,9 @@ function fitSlide() {
   const w = stage.clientWidth - pad;
   const h = stage.clientHeight - pad;
   let sw = w;
-  let sh = w / aspect;
-  if (sh > h) { sh = h; sw = h * aspect; }
+  const shape = slideAspect || aspect;
+  let sh = w / shape;
+  if (sh > h) { sh = h; sw = h * shape; }
   slideEl.style.width = `${Math.floor(sw)}px`;
   slideEl.style.height = `${Math.floor(sh)}px`;
 }
@@ -62,10 +66,13 @@ function ensureSlideEl() {
 
 // ---- rendering -----------------------------------------------------------
 
-async function renderPage(pageNumber, target, cssWidth) {
+async function renderPage(pageNumber, target, cssWidth, cssHeight) {
   const page = await pdf.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
-  const scale = (cssWidth / base.width) * Math.min(window.devicePixelRatio || 1, 2.5);
+  // Pages need not share the first page's shape (e.g. photos combined into a
+  // PDF): fit inside the slide box; the canvas is letterboxed by object-fit.
+  const fit = cssHeight ? Math.min(cssWidth / base.width, cssHeight / base.height) : cssWidth / base.width;
+  const scale = fit * Math.min(window.devicePixelRatio || 1, 2.5);
   const viewport = page.getViewport({ scale });
   target.width = Math.round(viewport.width);
   target.height = Math.round(viewport.height);
@@ -119,13 +126,19 @@ async function show(i) {
   updateList();
 
   if (item.type === 'page') {
+    const pageBox = (await pdf.getPage(item.page)).getViewport({ scale: 1 });
+    if (token !== renderToken) return;
+    slideAspect = pageBox.width / pageBox.height;
+    fitSlide();
     const canvas = document.createElement('canvas');
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `Slide ${item.page}`);
-    await renderPage(item.page, canvas, el.clientWidth || 1280);
+    await renderPage(item.page, canvas, el.clientWidth || 1280, el.clientHeight);
     if (token !== renderToken) return;
     el.replaceChildren(canvas);
   } else {
+    slideAspect = null;
+    fitSlide();
     const viewer = modelViewerFor(item);
     const label = document.createElement('div');
     label.className = 'p-model-label';
