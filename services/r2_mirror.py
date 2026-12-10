@@ -49,12 +49,22 @@ def _get_client():
         endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
     region = os.environ.get("R2_REGION", "auto")
     import boto3
+    from botocore.config import Config
+
     return boto3.client(
         "s3",
         endpoint_url=endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         region_name=region,
+        # A stalled connection to the provider must fail, not hang the worker
+        # (uploads run synchronously in its loop).
+        config=Config(
+            connect_timeout=20,
+            read_timeout=120,
+            retries={"max_attempts": 3, "mode": "standard"},
+            tcp_keepalive=True,
+        ),
     )
 
 
