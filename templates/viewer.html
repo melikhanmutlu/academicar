@@ -1764,6 +1764,10 @@
           {% if 'video_recording' in viewer_features %}<div class="viewer-video-tools" data-video-tools>
             <div class="viewer-tool-heading"><span>Video recording</span></div>
             <div class="viewer-video-actions"><button type="button" data-video-record disabled>Loading model…</button></div>
+            {% if 'section_plane' in viewer_features %}<label class="viewer-shot-qr-toggle" data-video-slice-option hidden>
+              <input type="checkbox" data-video-slice checked>
+              <span>Include Slice panels in recording</span>
+            </label>{% endif %}
             <p class="viewer-video-status" data-video-status role="status" aria-live="polite">Record a WebM/MP4 clip of the interactive canvas.</p>
           </div>{% endif %}
 
@@ -5084,6 +5088,202 @@
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, w, h);
     };
+    // While Slice is open, a recording can also show what sits around the 3D
+    // canvas: the Slice window, the plane and axis guides drawn over the model,
+    // and the cross-sections column (phones: the bottom sheet). They are HTML
+    // and SVG, so each frame repaints them onto the video at their place on
+    // screen: boxes, borders, text, the slice canvases and the position slider.
+    const videoSliceToggle = document.querySelector('[data-video-slice]');
+    const videoSliceOption = document.querySelector('[data-video-slice-option]');
+    const videoSectionPanel = document.getElementById('sectionPanel');
+    if (videoSliceOption && videoSectionPanel) {
+      const syncSliceOption = () => { videoSliceOption.hidden = videoSectionPanel.hidden; };
+      new MutationObserver(syncSliceOption).observe(videoSectionPanel, { attributes: true, attributeFilter: ['hidden'] });
+      syncSliceOption();
+    }
+    const shownOnScreen = (el) => !!(el && !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const videoSliceExtras = () => {
+      if (!videoSliceToggle || !videoSliceToggle.checked || !shownOnScreen(videoSectionPanel)) return [];
+      return [videoSectionPanel, document.querySelector('[data-slice-dock]')].filter(shownOnScreen);
+    };
+    const isClear = (color) => !color || color === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(color);
+    const cornerRadius = (value, w, h) => {
+      const n = parseFloat(value) || 0;
+      return Math.min(String(value).trim().endsWith('%') ? n * Math.min(w, h) / 100 : n, w / 2, h / 2);
+    };
+    const paintBox = (ctx, el, cs, r, k) => {
+      const radii = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']
+        .map((key) => cornerRadius(cs[key], r.width, r.height));
+      const shape = () => {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(r.left, r.top, r.width, r.height, radii);
+        else ctx.rect(r.left, r.top, r.width, r.height);
+      };
+      if (!isClear(cs.backgroundColor)) {
+        ctx.save();
+        // First box shadow only (the floating cards); canvas shadows ignore the transform.
+        const shadow = cs.boxShadow && cs.boxShadow !== 'none'
+          && cs.boxShadow.match(/(rgba?\([^)]*\)|#[0-9a-f]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/i);
+        if (shadow) {
+          ctx.shadowColor = shadow[1];
+          ctx.shadowOffsetX = Number(shadow[2]) * k;
+          ctx.shadowOffsetY = Number(shadow[3]) * k;
+          ctx.shadowBlur = Number(shadow[4]) * k;
+        }
+        ctx.fillStyle = cs.backgroundColor;
+        shape();
+        ctx.fill();
+        ctx.restore();
+      }
+      const sides = ['Top', 'Right', 'Bottom', 'Left'].map((side) => ({
+        side,
+        width: cs[`border${side}Style`] === 'none' ? 0 : (parseFloat(cs[`border${side}Width`]) || 0),
+        color: cs[`border${side}Color`],
+      }));
+      if (sides.every((b) => !b.width || isClear(b.color))) return;
+      if (sides.every((b) => b.width === sides[0].width && b.color === sides[0].color)) {
+        const w = sides[0].width;
+        ctx.save();
+        ctx.strokeStyle = sides[0].color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(r.left + w / 2, r.top + w / 2, r.width - w, r.height - w, radii.map((x) => Math.max(0, x - w / 2)));
+        else ctx.rect(r.left + w / 2, r.top + w / 2, r.width - w, r.height - w);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      sides.forEach((b) => {
+        if (!b.width || isClear(b.color)) return;
+        ctx.fillStyle = b.color;
+        if (b.side === 'Top') ctx.fillRect(r.left, r.top, r.width, b.width);
+        if (b.side === 'Bottom') ctx.fillRect(r.left, r.bottom - b.width, r.width, b.width);
+        if (b.side === 'Left') ctx.fillRect(r.left, r.top, b.width, r.height);
+        if (b.side === 'Right') ctx.fillRect(r.right - b.width, r.top, b.width, r.height);
+      });
+    };
+    const paintRange = (ctx, input, cs, r) => {
+      const min = Number(input.min) || 0;
+      const max = Number(input.max) || 100;
+      const t = max > min ? (Number(input.value) - min) / (max - min) : 0;
+      const accent = cs.accentColor && cs.accentColor !== 'auto' ? cs.accentColor : '#ff682c';
+      const thumb = 8;
+      const cy = r.top + r.height / 2;
+      const x = r.left + thumb + t * (r.width - thumb * 2);
+      ctx.save();
+      ctx.globalAlpha *= input.disabled ? 0.4 : 1;
+      ctx.fillStyle = 'rgba(128, 128, 128, 0.35)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(r.left, cy - 2, r.width, 4, 2); else ctx.rect(r.left, cy - 2, r.width, 4);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(r.left, cy - 2, x - r.left, 4);
+      ctx.beginPath();
+      ctx.arc(x, cy, thumb, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    const paintText = (ctx, node, cs) => {
+      const text = node.nodeValue;
+      if (!text || !text.trim()) return;
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      ctx.fillStyle = cs.color;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      const upper = cs.textTransform === 'uppercase';
+      const metrics = ctx.measureText('Hg');
+      const ascent = metrics.fontBoundingBoxAscent || parseFloat(cs.fontSize) * 0.8;
+      const descent = metrics.fontBoundingBoxDescent || parseFloat(cs.fontSize) * 0.2;
+      const range = document.createRange();
+      const words = /\S+/g;
+      let match;
+      while ((match = words.exec(text))) {
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const box = range.getBoundingClientRect();
+        if (!box.width && !box.height) continue;
+        const baseline = box.top + (box.height - ascent - descent) / 2 + ascent;
+        ctx.fillText(upper ? match[0].toUpperCase() : match[0], box.left, baseline);
+      }
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    };
+    const paintElement = (ctx, el, k) => {
+      if (el.nodeType !== 1 || el.hidden || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      const opacity = parseFloat(cs.opacity);
+      if (opacity === 0) return;
+      const r = el.getBoundingClientRect();
+      ctx.save();
+      if (opacity < 1) ctx.globalAlpha *= opacity;
+      paintBox(ctx, el, cs, r, k);
+      if (el.tagName === 'CANVAS') {
+        if (el.width && el.height) ctx.drawImage(el, r.left, r.top, r.width, r.height);
+      } else if (el.tagName === 'INPUT') {
+        if (el.type === 'range') paintRange(ctx, el, cs, r);
+      } else {
+        if (cs.overflow !== 'visible') {
+          ctx.beginPath();
+          ctx.rect(r.left, r.top, r.width, r.height);
+          ctx.clip();
+        }
+        el.childNodes.forEach((child) => {
+          if (child.nodeType === 3) paintText(ctx, child, cs);
+          else paintElement(ctx, child, k);
+        });
+      }
+      ctx.restore();
+    };
+    // The plane outline and axis lines over the model (an SVG in viewer pixels).
+    const paintSectionGuides = (ctx) => {
+      const overlay = document.getElementById('sectionOverlay');
+      if (!shownOnScreen(overlay)) return;
+      const o = overlay.getBoundingClientRect();
+      ctx.save();
+      ctx.translate(o.left, o.top);
+      overlay.querySelectorAll('polygon, line, text').forEach((shape) => {
+        const cs = getComputedStyle(shape);
+        if (cs.display === 'none') return;
+        ctx.lineJoin = 'round';
+        if (shape.tagName === 'polygon') {
+          const pts = (shape.getAttribute('points') || '').trim().split(/\s+/).map((pair) => pair.split(',').map(Number));
+          if (pts.length < 3 || pts.some((p) => p.length !== 2 || p.some((n) => !Number.isFinite(n)))) return;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.closePath();
+          ctx.save();
+          ctx.globalAlpha *= parseFloat(cs.fillOpacity) || 0;
+          ctx.fillStyle = cs.fill;
+          ctx.fill();
+          ctx.restore();
+          ctx.lineWidth = parseFloat(cs.strokeWidth) || 1;
+          ctx.strokeStyle = cs.stroke;
+          ctx.stroke();
+        } else if (shape.tagName === 'line') {
+          ctx.save();
+          ctx.globalAlpha *= parseFloat(cs.strokeOpacity) || 1;
+          ctx.lineWidth = parseFloat(cs.strokeWidth) || 1;
+          ctx.strokeStyle = cs.stroke;
+          ctx.beginPath();
+          ctx.moveTo(Number(shape.getAttribute('x1')), Number(shape.getAttribute('y1')));
+          ctx.lineTo(Number(shape.getAttribute('x2')), Number(shape.getAttribute('y2')));
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const x = Number(shape.getAttribute('x'));
+          const y = Number(shape.getAttribute('y'));
+          ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = parseFloat(cs.strokeWidth) || 0;
+          if (ctx.lineWidth && !isClear(cs.stroke)) { ctx.strokeStyle = cs.stroke; ctx.strokeText(shape.textContent, x, y); }
+          ctx.fillStyle = cs.fill;
+          ctx.fillText(shape.textContent, x, y);
+        }
+      });
+      ctx.restore();
+    };
     const startVideoRecording = () => {
       const source = visibleViewerCanvas();
       const frame = document.createElement('canvas');
@@ -5100,19 +5300,47 @@
       if (ModelViewer) ModelViewer.minimumRenderScale = 1;
       // Size the video to the viewer as displayed (device pixels); encoders
       // want even dimensions, and very large (retina) frames are capped.
+      // With Slice panels the video covers the model and the panels together
+      // (the area they span when recording starts).
       const dpr = window.devicePixelRatio || 1;
+      const withSlice = videoSliceExtras().length > 0;
+      let area = viewer.getBoundingClientRect();
+      if (withSlice) {
+        area = videoSliceExtras().reduce((box, el) => {
+          const r = el.getBoundingClientRect();
+          const left = Math.max(0, Math.min(box.left, r.left));
+          const top = Math.max(0, Math.min(box.top, r.top));
+          const right = Math.min(window.innerWidth, Math.max(box.right, r.right));
+          const bottom = Math.min(window.innerHeight, Math.max(box.bottom, r.bottom));
+          return { left, top, right, bottom, width: right - left, height: bottom - top };
+        }, area);
+      }
       const displayWidth = Math.max(1, Math.round(viewer.clientWidth * dpr));
       const displayHeight = Math.max(1, Math.round(viewer.clientHeight * dpr));
-      const scale = Math.min(1, 1920 / displayWidth);
-      frame.width = Math.max(2, Math.round(displayWidth * scale / 2) * 2);
-      frame.height = Math.max(2, Math.round(displayHeight * scale / 2) * 2);
+      const areaWidth = Math.max(1, Math.round(area.width * dpr));
+      const areaHeight = Math.max(1, Math.round(area.height * dpr));
+      const scale = Math.min(1, 1920 / areaWidth);
+      frame.width = Math.max(2, Math.round(areaWidth * scale / 2) * 2);
+      frame.height = Math.max(2, Math.round(areaHeight * scale / 2) * 2);
       const frameCtx = frame.getContext('2d');
       let frameRequest = null;
       const drawFrame = () => {
         const sw = Math.min(source.width, renderedPixels ? renderedPixels.w : displayWidth);
         const sh = Math.min(source.height, renderedPixels ? renderedPixels.h : displayHeight);
         paintVideoBackdrop(frameCtx, frame.width, frame.height);
-        frameCtx.drawImage(source, 0, 0, sw, sh, 0, 0, frame.width, frame.height);
+        if (!withSlice) {
+          frameCtx.drawImage(source, 0, 0, sw, sh, 0, 0, frame.width, frame.height);
+        } else {
+          // CSS pixels of the page -> pixels of the video frame.
+          const k = frame.width / area.width;
+          const v = viewer.getBoundingClientRect();
+          frameCtx.save();
+          frameCtx.setTransform(k, 0, 0, k, -area.left * k, -area.top * k);
+          frameCtx.drawImage(source, 0, 0, sw, sh, v.left, v.top, v.width, v.height);
+          paintSectionGuides(frameCtx);
+          videoSliceExtras().forEach((el) => paintElement(frameCtx, el, k));
+          frameCtx.restore();
+        }
         frameRequest = requestAnimationFrame(drawFrame);
       };
       drawFrame();
@@ -7087,6 +7315,10 @@
       actionsRow.appendChild(recordBtn);
       var videoHead = stack.querySelector('[data-video-tools] .viewer-tool-heading');
       if (videoHead) videoHead.hidden = true;
+      // ...and its Slice option sits with the other capture options.
+      var sliceOpt = stack.querySelector('[data-video-slice-option]');
+      var shotBg = stack.querySelector('.viewer-shot-tools [data-shot-bg]');
+      if (sliceOpt && shotBg) shotBg.insertAdjacentElement('afterend', sliceOpt);
     }
 
     // A thin progress line under the screenshot buttons while views are generated ("(3/8)").

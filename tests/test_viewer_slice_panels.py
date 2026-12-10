@@ -38,3 +38,14 @@ def test_layers_panel_can_rename_layers(app, client):
     mid, _ = _make_model(app, plan="academic", email="rename@example.com")
     html = _html(client, mid)
     assert "layer-rename" in html and "const pendingNames" in html
+
+
+def test_recording_can_include_the_slice_panels(app, client):
+    mid, _ = _make_model(app, plan="academic", email="recslice@example.com")
+    html = _html(client, mid)
+    assert "data-video-slice-option" in html and "data-video-slice checked" in html
+    assert "const videoSliceExtras" in html and "const paintSectionGuides" in html
+
+    set_plan_features(app, "free", remove={"section_plane"})
+    free_id, _ = _make_model(app, plan="free", email="recslicefree@example.com")
+    assert "<input type=\"checkbox\" data-video-slice" not in _html(client, free_id)
