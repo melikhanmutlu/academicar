@@ -122,7 +122,7 @@ from institutions import (
     reapply_model_license,
     renew_institution_contract,
 )
-from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
+from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
 from services.r2_mirror import _is_enabled as r2_mirror_enabled
 from services.r2_mirror import mirror_file, mirror_file_sync, mirror_directory, mirror_directory_sync, mirror_delete, ensure_local
 from services.r2_mirror import purge_hidden_versions
@@ -2586,17 +2586,46 @@ def process_next_attachment_preview(app: Flask) -> bool:
         return True
 
 
-def make_slug(title: str) -> str:
+def _paper_slug_taken(slug: str, paper_id: int | None = None) -> bool:
+    """A slug is taken by another project's current slug, or by a slug another
+    project used before a rename (its printed QR codes still point there)."""
+    if Paper.query.filter(Paper.slug == slug, Paper.id != paper_id).first() is not None:
+        return True
+    alias = db.session.get(PaperSlugAlias, slug)
+    return alias is not None and alias.paper_id != paper_id
+
+
+def make_slug(title: str, paper_id: int | None = None) -> str:
     base = slugify(title)[:200] or "paper"
     slug = base
     counter = 1
-    while Paper.query.filter_by(slug=slug).first() is not None:
+    while _paper_slug_taken(slug, paper_id):
         counter += 1
         if counter > 10000:
             slug = f"{base}-{uuid.uuid4().hex[:8]}"
             break
         slug = f"{base}-{counter}"
     return slug
+
+
+def refresh_paper_slug(paper: Paper) -> bool:
+    """Point the project's slug at its current title after a rename. The old
+    slug is kept as an alias so /p/<old-slug> links and printed QR codes
+    redirect to the new one. Returns True when the slug changed."""
+    base = slugify(paper.title or "")[:200] or "paper"
+    current = paper.slug or ""
+    if current == base or re.fullmatch(re.escape(base) + r"-[0-9a-f]+", current):
+        return False
+    new_slug = make_slug(paper.title or "", paper_id=paper.id)
+    if new_slug == current:
+        return False
+    reclaimed = db.session.get(PaperSlugAlias, new_slug)
+    if reclaimed is not None:  # renamed back to a title it had before
+        db.session.delete(reclaimed)
+    if current and db.session.get(PaperSlugAlias, current) is None:
+        db.session.add(PaperSlugAlias(slug=current, paper_id=paper.id))
+    paper.slug = new_slug
+    return True
 
 
 def make_blog_slug(title: str, exclude_id: int | None = None) -> str:
@@ -7260,6 +7289,39 @@ def register_routes(app: Flask) -> None:
         ensure_paper_qr(paper)
         return render_template("qr_page_paper.html", paper=paper)
 
+    _PROJECT_SLUG_RULES = ("/p/<slug>", "/projects/<slug>", "/papers/<slug>")
+
+    @app.before_request
+    def redirect_renamed_project_slug():
+        """Old slugs of renamed projects (printed QR codes, shared links)
+        redirect to the same page under the current slug."""
+        rule = request.url_rule
+        slug = (request.view_args or {}).get("slug")
+        if not slug or rule is None or not rule.rule.startswith(_PROJECT_SLUG_RULES):
+            return None
+        if Paper.query.filter_by(slug=slug).first() is not None:
+            return None
+        alias = db.session.get(PaperSlugAlias, slug)
+        if alias is None:
+            return None
+        paper = active_paper_query().filter_by(id=alias.paper_id).first()
+        if paper is None:
+            abort(404)
+        # Don't reveal a private or review-link project's new name in the URL.
+        disclosed = project_visibility(paper) == "public" or (
+            current_user.is_authenticated
+            and (current_user.is_admin or can_edit_project(paper))
+        )
+        if not disclosed and not rule.rule.startswith(("/projects/", "/papers/")):
+            return _private_project_response(paper)
+        if not disclosed:
+            return login_manager.unauthorized() if not current_user.is_authenticated else abort(403)
+        values = {**request.view_args, "slug": paper.slug}
+        target = url_for(request.endpoint, **values)
+        if request.query_string:
+            target += "?" + request.query_string.decode("latin-1")
+        return redirect(target, code=301 if request.method in ("GET", "HEAD") else 308)
+
     @app.route("/p/<slug>")
     def paper_public(slug):
         paper = active_paper_query().filter_by(slug=slug).first_or_404()
@@ -11367,11 +11429,19 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/papers/<slug>", endpoint="paper_detail")
     @app.route("/projects/<slug>", endpoint="project_detail")
-    @login_required
     def project_detail(slug):
         paper = active_paper_query().filter_by(slug=slug).first_or_404()
+        # /projects/<slug> is the editors' management page; the shareable
+        # project page is /p/<slug>. Anyone else who follows a management link
+        # lands on the public page (which handles private projects) instead of
+        # a login wall or "Forbidden". Signed-out visitors of a project that
+        # is not public still get the login page, since that may be the owner.
+        if not current_user.is_authenticated:
+            if project_visibility(paper) == "public":
+                return redirect(url_for("paper_public", slug=paper.slug))
+            return login_manager.unauthorized()
         if not can_edit_project(paper):
-            abort(403)
+            return redirect(url_for("paper_public", slug=paper.slug))
         # After a paid upgrade the provider redirects here with ?upgraded=<model_id>.
         # Show a success banner; its wording is based on the model's ACTUAL access
         # state (not just the URL param) so a webhook that hasn't landed yet reads
@@ -11576,7 +11646,12 @@ def register_routes(app: Flask) -> None:
                 paper.year = first_article.year if first_article else None
                 paper.doi = first_article.doi if first_article else None
                 paper.pmid = first_article.pmid if first_article else None
+                slug_changed = refresh_paper_slug(paper)
                 db.session.commit()
+                if slug_changed:
+                    # The project QR encodes /p/<slug>; regenerate it for the
+                    # new slug (the old one keeps redirecting).
+                    invalidate_paper_qr(paper)
                 log_audit("paper_updated", user_id=current_user.id, resource_id=str(paper.id))
                 track_event("project_updated", owner_user_id=current_user.id, project_id=paper.id)
             except (StorageError, ValueError, SQLAlchemyError) as exc:

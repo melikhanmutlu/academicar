@@ -97,8 +97,10 @@ def test_editor_edits_content_but_not_owner_controls(client, app, monkeypatch):
     client.post(f"/projects/{slug}/edit", data={"title": "Spine atlas v2", "visibility": "public"}, follow_redirects=True)
     client.post(f"/models/{model_id}/edit", data={"display_name": "L4 vertebra"}, follow_redirects=True)
     with app.app_context():
-        paper = Paper.query.filter_by(slug=slug).one()
+        paper = db.session.get(Paper, db.session.get(Model3D, model_id).paper_id)
         assert paper.title == "Spine atlas v2"
+        assert paper.slug == "spine-atlas-v2"  # renaming renames the link
+        slug = paper.slug
         assert paper.visibility == "unlisted"
         assert db.session.get(Model3D, model_id).display_name == "L4 vertebra"
 
@@ -137,7 +139,7 @@ def test_strangers_and_removed_editors_are_locked_out(client, app, monkeypatch):
     _capture_mail(monkeypatch)
     slug, model_id = _setup(app)
     _switch(client, "stranger@example.com")
-    assert client.get(f"/projects/{slug}").status_code == 403
+    assert client.get(f"/projects/{slug}").headers.get("Location", "").endswith(f"/p/{slug}")
     assert client.get(f"/models/{model_id}/edit").status_code == 403
 
     _switch(client, OWNER)
@@ -151,7 +153,7 @@ def test_strangers_and_removed_editors_are_locked_out(client, app, monkeypatch):
     html = client.post(f"/projects/{slug}/collaborators/{row_id}/remove", follow_redirects=True).get_data(as_text=True)
     assert "can no longer edit this project" in html
     _switch(client, EDITOR)
-    assert client.get(f"/projects/{slug}").status_code == 403
+    assert client.get(f"/projects/{slug}").headers.get("Location", "").endswith(f"/p/{slug}")
 
 
 def test_editor_can_leave(client, app, monkeypatch):
@@ -180,7 +182,7 @@ def test_unconfirmed_account_waits_until_it_confirms(client, app, monkeypatch):
         assert ProjectCollaborator.query.one().user_id is None
 
     _switch(client, EDITOR)
-    assert client.get(f"/projects/{slug}").status_code == 403
+    assert client.get(f"/projects/{slug}").headers.get("Location", "").endswith(f"/p/{slug}")
     from auth import generate_email_verification_token
 
     with app.app_context():
@@ -200,7 +202,7 @@ def test_invite_to_a_new_address_is_claimed_after_signup_and_confirmation(client
 
     client.post("/auth/logout")
     register(client, email="newcomer@example.com", username="Newcomer")
-    assert client.get(f"/projects/{slug}").status_code == 403  # not confirmed yet
+    assert client.get(f"/projects/{slug}").headers.get("Location", "").endswith(f"/p/{slug}")  # not confirmed yet
     link = next(line.strip() for line in sent[-1][2].splitlines() if "/auth/verify-email/" in line)
     client.get("/" + link.split("/", 3)[3], follow_redirects=True)
     assert client.get(f"/projects/{slug}").status_code == 200

@@ -124,6 +124,12 @@ class Paper(db.Model):
         cascade="all, delete-orphan",
         order_by="ProjectAttachment.order_index",
     )
+    slug_aliases = db.relationship(
+        "PaperSlugAlias",
+        backref="paper",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<Project {self.title[:40]}>"
@@ -131,6 +137,18 @@ class Paper(db.Model):
     @property
     def is_unlisted(self) -> bool:
         return self.visibility == "unlisted"
+
+
+class PaperSlugAlias(db.Model):
+    """A slug a project used before it was renamed. Printed QR codes and
+    shared links keep /p/<old-slug> working: requests are redirected to the
+    current slug, and the old slug is never handed to another project."""
+
+    __tablename__ = "paper_slug_aliases"
+
+    slug = db.Column(db.String(250), primary_key=True)
+    paper_id = db.Column(db.Integer, db.ForeignKey("papers.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
 
 # Product-facing name. ``Paper`` deliberately remains available as an alias
