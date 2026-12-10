@@ -4745,6 +4745,833 @@ changing the slides.
 *[Create a free account](/auth/register) and build a demo that holds up on stage.*
 """,
     },
+    {
+        "slug": "share-ai-generated-3d-models-glb-ar",
+        "title": "How to Share an AI-Generated 3D Model as a Link, QR Code and AR View",
+        "description": "Text-to-3D and image-to-3D tools make models in minutes. Here is how to check one, give it a real size, fix its look and share it as a link, QR code or AR view without an app.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["AI 3D", "GLB", "AR", "sharing", "how-to"],
+        "persona": "Students, designers & curious makers",
+        "read_minutes": 6,
+        "body": """\
+![A prompt card, an arrow, a small friendly robot model and a QR code on a white background](/static/images/blog/covers/share-ai-generated-3d-models-glb-ar.webp)
+
+Describe a chair, a creature or a product in a sentence, or give one photo, and a text-to-3D or image-to-3D tool returns a 3D model in a few minutes. Making the model has become the easy part. Getting it in front of other people, on their own phones, at a sensible size, is where most of these models get stuck: a file in a downloads folder, a screenshot in a chat.
+
+This guide takes a model from an AI generator to a link anyone can open.
+
+![Five steps: download, check, upload, set size and look, share](/static/images/blog/ai-3d-model-to-share-steps.svg)
+
+## 1. Download the right file
+
+Most generators offer several formats. Choose **GLB** when you can: it carries the shape, the colours and the textures in one file and is the format the viewer likes best. If you only get OBJ, FBX or STL, those work too, and our guide to [converting OBJ and FBX to GLB](/blog/convert-obj-fbx-to-glb) explains what happens to the textures. An OBJ needs its texture images and material file next to it, so keep the whole folder together.
+
+![A plain white mug beside the same mug drawn as a wireframe mesh](/static/images/blog/inline/share-ai-generated-3d-models-glb-ar-a.webp)
+
+## 2. Look at it before you share it
+
+AI models can look perfect in the generator's preview and strange up close. Rotate the model and check for:
+
+- holes or thin, paper-like surfaces where the tool guessed at the back of an object;
+- floating fragments and stray blobs around the main shape;
+- lighting baked into the texture, which makes one side permanently darker;
+- surfaces that look smooth in the preview but are very dense underneath.
+
+If the file is large, [reduce the GLB file size](/blog/reduce-glb-file-size) before you send it around. AcademicAR also optimises GLB files when you upload them.
+
+## 3. Upload it and set the real size
+
+Generators have no idea how big your object is, so the model arrives at an arbitrary scale. On the model's edit page, use **Resize model** and enter the real length of its longest side in centimetres. After that, the AR view places a mug the size of a mug, and a chair the size of a chair. The details are in our guide to [true-scale AR](/blog/true-scale-ar-real-size-3d-models).
+
+## 4. Fix the look in the viewer
+
+A model that looks flat or too dark can usually be rescued without going back to the generator:
+
+- pick one of the saved **lighting presets** (Studio, Soft, Dramatic, Bright, Flat or Dim) and save it with the model;
+- use the **finish presets** in the Layers panel to make surfaces more matt or more metallic;
+- switch on the **wireframe** toggle if you want to show the mesh itself.
+
+If the model still looks wrong, see [why a 3D model looks black, grey or the wrong size](/blog/fix-3d-model-black-grey-wrong-size-troubleshooting).
+
+![A hand holding a phone that shows a small robot model, with a ruler lying on the table next to it](/static/images/blog/inline/share-ai-generated-3d-models-glb-ar-b.webp)
+
+## 5. Say that it is AI-generated and check the terms
+
+Tell viewers how the model was made, in the description you write beside it or in the page where you share it. It builds trust and avoids confusion about who made what. Also read the terms of the generator you used: tools differ on commercial use, on attribution, and on what you may do with models made on a free tier. If your model is based on someone else's photo or artwork, you need the right to use that image too. Our guide to [choosing a licence for a 3D model](/blog/creative-commons-licence-3d-models-guide) helps you decide what others may do with yours.
+
+## 6. Share the link, the QR code or the AR view
+
+Open the model's page and copy the viewer link. Anyone with it can rotate the model in a browser, and on a supported iPhone or Android phone, start AR from a button on the page, with no app to install. You can also print the QR code on a poster, a sticker or a product label. For how the AR side works on each phone, read [view a 3D model in AR without an app](/blog/view-3d-model-in-ar-without-app).
+
+## Frequently asked questions
+
+### Which format should I download from an AI 3D generator?
+
+GLB when it is offered. It keeps shape, colours and textures in one file. OBJ and FBX also work, but keep their texture files with them. Check the viewer's supported formats before you export.
+
+### Can I publish an AI-generated model?
+
+Check the terms of the tool you used. Some limit commercial use or require credit. If you are unsure, share it with a review link instead of publishing it, and read the terms before you go public.
+
+### Why does my model look different in the viewer than in the generator?
+
+Generators use their own lighting and sometimes bake shading into the texture. Try a different lighting preset in the viewer, and use the finish presets in the Layers panel to adjust how shiny the surface is.
+
+### Will the QR code change if I replace the model?
+
+No. Replacing a model keeps the viewer link and the QR code, so printed material keeps working while you improve the model behind it.
+
+*[Create a free account](/auth/register) and turn your next AI-generated model into a link.*
+""",
+    },
+    {
+        "slug": "gaussian-splats-vs-meshes-share-3d-scan",
+        "title": "Gaussian Splats vs Meshes: Which One Should You Share Your 3D Scan As?",
+        "description": "Gaussian splatting gives striking scans, but a mesh is what most viewers, AR and 3D printers need. Learn the difference and how to get a shareable mesh from your capture.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["3D scanning", "photogrammetry", "gaussian splatting", "formats", "explainer"],
+        "persona": "Scanning hobbyists, researchers & heritage teams",
+        "read_minutes": 6,
+        "body": """\
+![A dotted point-cloud head of a classical bust beside a smooth surface version of the same head](/static/images/blog/covers/gaussian-splats-vs-meshes-share-3d-scan.webp)
+
+Phone scanning apps now offer two very different results from the same walk around an object. One is a **Gaussian splat**: a cloud of soft, coloured blobs that looks astonishingly photographic from the angles you captured. The other is a **mesh**: a surface made of triangles, usually with a texture, like the models in a game or a CAD program.
+
+They look similar on a phone screen. They are not interchangeable, and picking the wrong one for your purpose is a common reason a scan cannot be shared.
+
+![Five steps: capture, decide, get a mesh, upload, share](/static/images/blog/splats-vs-mesh-share-steps.svg)
+
+## 1. What a splat is good at
+
+A splat stores how a scene looks, not what shape it has. That makes it very good at things meshes struggle with: hair, foliage, reflections, glass, fuzzy and semi-transparent things. Viewing is smooth and the result feels like a photograph you can move around in. If your goal is a beautiful look-around of a scene, a splat is a strong choice.
+
+## 2. What a mesh is good at
+
+A mesh has real surfaces. That is what you need to measure it, cut a section through it, colour its parts, view it in AR on the floor of a room, print it, simulate it, or open it in almost any 3D program. Meshes are also the format that standard viewers and AR systems understand.
+
+![A magnifying glass over a dotted point-cloud head, showing how it is made of many separate points](/static/images/blog/inline/gaussian-splats-vs-meshes-share-3d-scan-a.webp)
+
+## 3. Which one does AcademicAR open?
+
+AcademicAR opens meshes: GLB, OBJ, FBX and STL for ordinary models, STEP for CAD, and medical formats for scans of the body. It does not open splat files. So if your capture ended as a splat, you will need a mesh version before you can put it in the viewer, use the section plane, measure it or show it in AR.
+
+## 4. How to get a mesh from the same capture
+
+- **Export a mesh if your app offers it.** Many scanning apps can output a textured mesh as well as, or instead of, a splat. Choose that export.
+- **Capture again with photogrammetry settings.** Photogrammetry builds a mesh from overlapping photos. Overlap, even light and a still subject matter more than a better camera. Our guide to [sharing photogrammetry scans](/blog/share-photogrammetry-3d-scan) covers the whole workflow.
+- **Use both.** Keep the splat as a showpiece for your own site or a video, and use the mesh for everything that needs real geometry.
+
+Meshes from scans are often heavy, so [reduce the file size](/blog/reduce-glb-file-size) if the upload is slow or the phone struggles.
+
+## 5. Check the mesh before you upload
+
+Rotate it and look for holes, noisy surfaces, floating fragments and missing back sides. Smooth, noisy-looking skin is normal for scans of people and soft objects, but loose bits around the model should be removed in your scanning software first. If a surface looks flat or too dark, the viewer's lighting presets often solve it; see [why a 3D model looks black, grey or the wrong size](/blog/fix-3d-model-black-grey-wrong-size-troubleshooting).
+
+![A classical bust, an arrow into a box of files, and a phone showing the same bust](/static/images/blog/inline/gaussian-splats-vs-meshes-share-3d-scan-b.webp)
+
+## 6. Upload, set the size and share
+
+Upload the GLB, use **Resize model** to enter the real length of the longest side in centimetres, and share the link or QR code. A person who opens it on a phone can rotate the model and, when the phone supports it, place it in AR with no app. If you scanned a person, a private home or a place with signs and number plates, read [scanning people and places: privacy and consent](/blog/scan-people-places-privacy-consent-3d) first.
+
+## Frequently asked questions
+
+### Can AcademicAR open a Gaussian splat file?
+
+No. It opens meshes such as GLB, OBJ, FBX and STL, STEP CAD files and medical image formats. Export a mesh from your scanning app or rebuild the capture with photogrammetry.
+
+### Is a mesh always better than a splat?
+
+No, they suit different jobs. A splat is excellent for a photographic look-around. A mesh is needed for measuring, sections, AR, 3D printing and most other uses.
+
+### Why does my scan have holes in the mesh?
+
+The camera did not see those areas, or they were shiny, transparent or moving. Capture more angles, keep the light even, and avoid reflective surfaces where you can.
+
+### Does a mesh from a splat app lose quality?
+
+It can, because a mesh needs real surfaces and splats do not have them. Capturing with enough overlap and exporting a textured mesh directly usually gives better results than converting afterwards.
+
+*[Create a free account](/auth/register) and share the mesh version of your scan.*
+""",
+    },
+    {
+        "slug": "fix-3d-model-black-grey-wrong-size-troubleshooting",
+        "title": "Why Your 3D Model Looks Black, Grey, Tiny or Huge (and How to Fix It)",
+        "description": "A practical checklist for the most common problems after uploading a 3D model: missing textures, dark or flat lighting, wrong scale, and surfaces that look odd, with the fix for each.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["troubleshooting", "3D viewer", "textures", "scale", "how-to"],
+        "persona": "Anyone uploading a 3D model",
+        "read_minutes": 6,
+        "body": """\
+![Two laptops showing the same chair, one as a flat black silhouette and one with leather and shine, with a wrench between them](/static/images/blog/covers/fix-3d-model-black-grey-wrong-size-troubleshooting.webp)
+
+You uploaded a model and it opens as a black shape, a plain grey one, a speck you can barely see, or something the size of a building. This is common, and it is almost never the file being broken. Different programs make different assumptions about colour, light and units, and the viewer simply shows what the file says.
+
+Work through the checklist below in order. Each problem has a short fix.
+
+![Five steps: look, name the problem, apply the fix, save, share](/static/images/blog/3d-model-troubleshooting-steps.svg)
+
+## 1. The model is grey or has lost its colours
+
+**Likely cause:** an OBJ file uploaded without its texture images and material (MTL) file, so the viewer has no colour information. Textures live in separate files and are easy to leave behind.
+
+**Fix:** upload the OBJ together with its MTL file and every texture image, as one ZIP or as the files your exporter produced. Better still, export a GLB, which carries colours and textures inside the single file. Our guide to [converting OBJ and FBX to GLB](/blog/convert-obj-fbx-to-glb) shows how.
+
+![A plain grey vase beside the same vase with a coloured pattern, with a small picture icon between them](/static/images/blog/inline/fix-3d-model-black-grey-wrong-size-troubleshooting-a.webp)
+
+## 2. The model is too dark or looks flat
+
+**Likely cause:** the model has no lighting of its own, so it depends on the viewer's light. A dark model against a dark setting, or a very matt material, can look dull.
+
+**Fix:** open the lighting presets and try **Studio**, **Soft**, **Bright** or **Dramatic**. A preset can be saved with the model so every visitor sees the same look. For a pure shape without shading, **Flat** is available. If the surfaces look dull or oddly shiny, the finish presets in the Layers panel change how matt or metallic each part is.
+
+## 3. The model is tiny, huge or the wrong proportions in AR
+
+**Likely cause:** 3D files often have no unit. One program counts in metres, another in millimetres, and a generator may use no real size at all.
+
+**Fix:** on the model's edit page choose **Resize model** and enter the real length of the longest side in centimetres. The viewer link and QR code do not change. See [true-scale AR](/blog/true-scale-ar-real-size-3d-models) for how to measure the right dimension.
+
+## 4. Part of the surface looks missing or inside out
+
+**Likely cause:** faces that point the wrong way, or thin surfaces that exist only on one side.
+
+**Fix:** turn on the **wireframe** toggle to see the mesh, then flip or thicken the faces in your modelling program and export again. Use **Replace model** to swap the file: the viewer link and the QR code stay the same.
+
+## 5. The model looks rough, jagged or has stray pieces
+
+**Likely cause:** very coarse geometry, or leftover fragments from scanning or generating.
+
+**Fix:** zoom in closely, which the viewer allows, to find the loose pieces and remove them in your own software. For scans, see [sharing photogrammetry scans](/blog/share-photogrammetry-3d-scan).
+
+![A tiny gear next to a ruler and a very large gear, showing how the same model can arrive at the wrong scale](/static/images/blog/inline/fix-3d-model-black-grey-wrong-size-troubleshooting-b.webp)
+
+## 6. The file is slow to load
+
+**Likely cause:** a model with millions of triangles or very large textures, which is hard on a phone.
+
+**Fix:** AcademicAR compresses GLB files on upload. If the file is still heavy, follow [reduce GLB file size](/blog/reduce-glb-file-size) before you upload again.
+
+## 7. Still stuck?
+
+Check the model in the viewer rather than in your program of origin. The viewer shows what any visitor will see, which is what matters. If the colours are right in the viewer, the file is fine. If you are sharing a model made by an AI tool, [this guide](/blog/share-ai-generated-3d-models-glb-ar) covers the extra checks they need.
+
+## Frequently asked questions
+
+### Why does my OBJ look grey after uploading?
+
+Its texture images and material file were probably not included. Upload them together with the OBJ, or export a GLB that carries them inside the file.
+
+### Does changing the lighting change the file itself?
+
+No. The lighting preset belongs to the viewer and is saved with the model's page. Your original file is not modified.
+
+### Will resizing the model break my QR code or link?
+
+No. Resizing and replacing a model keep the viewer link and QR code, so printed material keeps working.
+
+### How do I know the real size to enter?
+
+Measure the longest side of the real object, or take the figure from your design drawing, and enter it in centimetres in Resize model.
+
+*[Create a free account](/auth/register) and fix your model in the viewer.*
+""",
+    },
+    {
+        "slug": "3d-portfolio-students-designers-link",
+        "title": "How to Build a 3D Portfolio That Opens With One Link (Students and Designers)",
+        "description": "A 3D portfolio does not need a website builder. Organise your models in projects, give each a clean look and real size, and share one link on your CV, LinkedIn and applications.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["portfolio", "students", "designers", "sharing", "how-to"],
+        "persona": "Students, designers & job seekers",
+        "read_minutes": 6,
+        "body": """\
+![A laptop and a tablet showing a grid of 3D model thumbnails, with a small QR card on the desk](/static/images/blog/covers/3d-portfolio-students-designers-link.webp)
+
+If your work is in 3D, a PDF of screenshots hides what is best about it. A recruiter or a tutor cannot turn the model, cannot look underneath, and cannot see it at real size. A portfolio that lets them do that is often the difference between a polite reply and a conversation.
+
+You do not need a custom website for it. A set of models, each with a clean look and one link to share, is enough.
+
+![Five steps: pick the work, set the look, group it, share the link, keep it current](/static/images/blog/3d-portfolio-steps.svg)
+
+## 1. Pick five to eight pieces
+
+Quality beats quantity. Choose work that shows range and that you can talk about: a product, a character, a building, a mechanical part, a scan. Each piece should answer a question a reviewer would ask. A project you finished is stronger than ten sketches.
+
+Upload each as GLB, STL, OBJ, FBX or STEP. AcademicAR also takes CAD assemblies; see [STEP assemblies in AR](/blog/step-cad-assemblies-ar-engineering).
+
+![A grid of six small 3D model thumbnails: a chair, a building, a bracket, a vase, a car and a gear, with the car highlighted](/static/images/blog/inline/3d-portfolio-students-designers-link-a.webp)
+
+## 2. Give every piece a good first view
+
+People judge a model in the first second. For each one:
+
+- choose a **lighting preset** that flatters it and save it with the model;
+- set the angle you want visitors to see first;
+- use **Resize model** to give it its real size, so the AR view feels right on a desk or a floor;
+- if it has several parts, name the layers clearly, so a viewer can switch them on and off.
+
+If something looks off, [this troubleshooting checklist](/blog/fix-3d-model-black-grey-wrong-size-troubleshooting) covers the usual causes.
+
+## 3. Tell a short story with scenes
+
+A model can have up to twelve saved scenes. Use two or three: the whole piece, a detail you are proud of, and a view that shows how it works. Visitors can play them as a tour, so your reasoning is visible without a long text. More in [saved scenes and guided tours](/blog/saved-scenes-guided-tours-3d-teaching).
+
+## 4. Group your work in a project
+
+Put the pieces in one project and share the project rather than six separate links. A project can be private, shared with a **Review link** for people you choose, or public. For job applications a review link is a sensible choice: you decide who has it, and you can change the setting later.
+
+## 5. Put the link where people will find it
+
+Use one link in all of these places:
+
+- the first page of your CV and the footer of your PDF portfolio;
+- your LinkedIn featured section and email signature;
+- a **QR code** on a business card, a poster or the last slide of a presentation.
+
+![A paper CV with a pen and a coffee cup, with a small QR code in the corner of the page](/static/images/blog/inline/3d-portfolio-students-designers-link-b.webp)
+
+## 6. Keep it current without breaking links
+
+When you improve a model, use **Replace model**. The viewer link and QR code stay the same, so the CV you sent last month still opens the latest version. Retire pieces you no longer want shown by moving them out of the shared project.
+
+## 7. Add a line of honest context
+
+Next to each piece, say what you did: the whole model, one part of a team project, a model made with AI tools, a scan. Clear credit protects you and builds trust. If you used someone else's reference or textures, say so, and think about what others may do with your files; the [licence guide](/blog/creative-commons-licence-3d-models-guide) helps.
+
+## Frequently asked questions
+
+### Do reviewers need an account to open my portfolio?
+
+No. They open the link in a browser on a phone or computer. AR starts from a button on the page when their phone supports it.
+
+### Can I keep a portfolio private and still share it?
+
+Yes. Use a project's Review link, or keep the project private and share single models. You choose who gets the link.
+
+### How many models should a portfolio include?
+
+Five to eight strong ones is usually better than a long list. Show range, and make the first one your best.
+
+### Can I use it for a printed portfolio?
+
+Yes. Print the QR code next to a picture of the piece so a reader can open the live 3D model from the page.
+
+*[Create a free account](/auth/register) and build your 3D portfolio.*
+""",
+    },
+    {
+        "slug": "classroom-ar-3d-models-any-subject-teachers",
+        "title": "Classroom AR for Any Subject: How Teachers Can Use 3D Models Without Special Equipment",
+        "description": "Teachers can use 3D models and augmented reality in biology, geography, history, physics and art with the phones and tablets students already have. A simple plan for one lesson.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["teaching", "classroom", "AR", "education", "how-to"],
+        "persona": "Teachers, lecturers & school coordinators",
+        "read_minutes": 6,
+        "body": """\
+![A teacher pointing at a 3D volcano cross-section on a board while three students look at models on their tablets](/static/images/blog/covers/classroom-ar-3d-models-any-subject-teachers.webp)
+
+Augmented reality in school has a reputation for needing headsets, a budget and a technical coordinator. It does not. A 3D model and a link are enough, and the devices are already in the room: students' phones and the tablets the school owns.
+
+This guide describes one lesson you can run with that, in any subject.
+
+![Five steps: choose a model, set the views, share the link, run the lesson, check understanding](/static/images/blog/classroom-ar-steps.svg)
+
+## 1. Choose a model that answers a question
+
+The best classroom model is one that explains something a flat picture cannot: the layers of a volcano, the inside of a cell, a crystal lattice, a Roman building, a skeleton, a machine part. Pick one question per model, for example *"What happens inside this volcano before an eruption?"*.
+
+Models come from your own work, from colleagues, or from open collections, as GLB, STL, OBJ or FBX. If you need to convert a file, see [how to convert STL to GLB](/blog/convert-stl-to-glb).
+
+![A tablet showing a crystal lattice with an orange plane cutting through it, next to a notebook](/static/images/blog/inline/classroom-ar-3d-models-any-subject-teachers-a.webp)
+
+## 2. Prepare the views for the lesson
+
+A model without guidance is a toy. With three or four saved scenes it becomes a lesson: *outside, cut open, the part that matters, the whole system*. Each scene stores a camera angle, the layers that are on and, if you want, a section cut. Students can play them as a tour or move on their own. [Saved scenes and guided tours](/blog/saved-scenes-guided-tours-3d-teaching) explains how to set them up.
+
+For parts that need an inside view, the **section plane** lets students slide a cut through the model. For a slice in two dimensions, there is the [slice view](/blog/section-plane-slice-view-cross-sections).
+
+## 3. Share the link in a way that works in a classroom
+
+Make the model part of a project and share the **Review link**, so only your class has it, or put the **QR code** on a slide, a worksheet or the board. Students scan with the phone camera and the model opens in the browser, with no app and no account. Test it on one student phone and one tablet first, since screen sizes and settings differ.
+
+## 4. Run the lesson in ten minutes
+
+1. **Predict (2 min):** ask students to say what they think they will see.
+2. **Explore (4 min):** in pairs, they open the link, rotate, zoom and switch layers on and off.
+3. **Place it (2 min):** with AR, they put the model on the desk and walk around it. Resize the model to its real size when scale is the point.
+4. **Explain (2 min):** each pair says one thing that surprised them.
+
+![A T. rex skull model on a display stand, a phone showing it in AR and a printed poster with a small QR code](/static/images/blog/inline/classroom-ar-3d-models-any-subject-teachers-b.webp)
+
+## 5. Plan for the room, not the ideal
+
+Some students will have older phones, and some will have no data. Have the model already open on two or three tablets, and print the QR code on a handout. Keep a screenshot of each scene as a backup. For a talk or lesson where the network is unreliable, [presenting 3D without Wi-Fi](/blog/present-3d-without-wifi-offline-powerpoint-presenter) shows what is possible.
+
+## 6. Check what they learned
+
+Ask a question that needs the model to answer, not memory: *"Which layer is thickest?"* or *"Where would you cut to see the chamber?"* Students can take a screenshot of the view that supports their answer, which makes assessment simple and visible.
+
+## 7. Good practice with young learners
+
+Use a private link rather than a public listing, and share only models you are allowed to use. Avoid models of people, and never use real patient data in school. For more on AR for anatomy and science, read [augmented reality in anatomy education](/blog/augmented-reality-anatomy-education).
+
+## Frequently asked questions
+
+### Do students need to install an app?
+
+No. They scan a QR code or open the link in the phone's browser. AR starts from a button on the page when the phone supports it.
+
+### What if some students cannot use AR?
+
+They can still rotate and zoom the model in the browser, and the scenes work without AR. AR adds a sense of scale and place, but it is not required for the lesson to work.
+
+### Can I use the same model in many classes?
+
+Yes. One link works for every class, and Replace model lets you improve the model without changing it.
+
+### Which subjects work best?
+
+Anything with structure or scale: biology, geography, history, physics, chemistry, engineering, art and design.
+
+*[Create a free account](/auth/register) and bring your first model into the classroom.*
+""",
+    },
+    {
+        "slug": "present-3d-without-wifi-offline-powerpoint-presenter",
+        "title": "How to Present a 3D Model Without Wi-Fi: PowerPoint Download and Offline Presenter Mode",
+        "description": "Venue Wi-Fi fails at the worst moment. Two ways to show a live 3D model in a talk with no internet: a PowerPoint-ready file inside your deck, or presenter mode with slides and 3D in one window.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["presentations", "offline", "PowerPoint", "conference talks", "how-to"],
+        "persona": "Presenters, lecturers & conference speakers",
+        "read_minutes": 7,
+        "body": """\
+![A lectern with a laptop and a projection screen showing a 3D heart model](/static/images/blog/covers/present-3d-without-wifi-offline-powerpoint-presenter.webp)
+
+Two things go wrong in talks that include a 3D model: the venue network, and the moment you leave your slides to open another window. Both break the flow, and the first one can end the demo entirely. A good plan removes both.
+
+AcademicAR offers two routes for this. Each one fits a different kind of talk.
+
+![Five steps: choose a route, prepare it, save for offline, test with the network off, present](/static/images/blog/offline-3d-presenting-steps.svg)
+
+## 1. Route A: a PowerPoint-ready file inside your deck
+
+On a model's edit page, the **Download for PowerPoint** button prepares a GLB file made for PowerPoint. In the background it removes the compression a deck cannot read, applies the default layer view you saved, and simplifies very heavy models so the slide stays responsive. When it is ready, you download it and insert it with **Insert, 3D Models** in PowerPoint.
+
+Once inserted, the model is stored inside your deck. It works with no internet, and you can rotate it live on the slide.
+
+**Be aware:** support for 3D models depends on your PowerPoint version and platform, and the PowerPoint file is a plain model, not the full viewer, so tools such as the section plane are not included. We have prepared the file for PowerPoint but have not tested it in every version, so test it on the computer you will present from. Our guide to [adding a 3D model to PowerPoint](/blog/add-3d-model-to-powerpoint) compares the four routes.
+
+![A row of three slides with the middle one holding a 3D model, joined by small arrows](/static/images/blog/inline/present-3d-without-wifi-offline-powerpoint-presenter-a.webp)
+
+## 2. Route B: presenter mode, with slides and 3D in one window
+
+If you want the real viewer (layers, section plane, colours) and want to avoid switching windows, use presenter mode. It plays your slides as full-screen pages and puts live 3D slides between them.
+
+1. In a project, add your slides as a PDF or PowerPoint file to the library. A PowerPoint file gets a PDF preview first.
+2. Open the material and choose **Present with 3D**. This is available to editors of the project.
+3. In the **3D slides** panel, choose **Add after this slide** and pick the model. You can add up to 40 model slides, and changes are saved automatically.
+4. Choose **Start presenting**.
+
+During the talk, use the arrow keys, Page Up and Page Down or your clicker to move between slides, **F** for full screen and **B** to blank the screen. On a model slide you can use the viewer as usual.
+
+The project's plan must include the PDF and PowerPoint library; check the Pricing page for what each plan has.
+
+## 3. Make it available offline
+
+While you are still online, choose **Make available offline** in presenter mode. The presentation is saved in that browser on that computer, so use the same computer and browser at the venue. A saved presentation controls only the presenter pages, so the rest of the site is not affected.
+
+## 4. Test with the network off
+
+This step decides whether you are safe.
+
+- Turn off Wi-Fi, close the browser and open it again.
+- Open the presentation and go through every slide, including each 3D slide.
+- Check the full screen on the real projector or an HDMI adapter, if you can.
+
+If a model does not load offline, go back online, open that slide once and try again.
+
+![A USB stick and a file card with an orange arrow pointing into a laptop](/static/images/blog/inline/present-3d-without-wifi-offline-powerpoint-presenter-b.webp)
+
+## 5. Prepare the backups anyway
+
+Offline mode lowers the risk, it does not remove it. Keep a screen recording of the scene tour inside your deck, a screenshot of each key view, and the QR code for the audience on your last slide so they can open the live model later. More on this in [running a 3D demo in a talk or thesis defence](/blog/conference-talk-thesis-defence-3d-demo), and on [saved scenes and tours](/blog/saved-scenes-guided-tours-3d-teaching) as your script.
+
+## 6. Which route should you choose?
+
+- **PowerPoint download:** you must stay in your existing deck, you need no extra tools and a simple rotating model is enough.
+- **Presenter mode:** you want slice, section, layers or colours live, with no window switching, and you can use your own computer.
+- **Both:** use presenter mode and keep the PowerPoint file as a second plan.
+
+## Frequently asked questions
+
+### Does the PowerPoint file include the layers and section tools?
+
+No. It is a plain GLB with your saved default layer view applied. For the full viewer tools, use presenter mode.
+
+### Can I present from another computer?
+
+Presenter mode saves for offline use in the browser you prepared it in, so use that same computer. The PowerPoint route travels with the deck file.
+
+### What if my model is very heavy?
+
+For the PowerPoint file, models above a set number of triangles are simplified automatically. You can also [reduce the file size](/blog/reduce-glb-file-size) before you upload.
+
+### Do I need an account to present?
+
+You need to be an editor of the project to prepare presenter mode. The audience needs no account to open a link or QR code.
+
+*[Create a free account](/auth/register) and prepare a talk that works with no network.*
+""",
+    },
+    {
+        "slug": "creative-commons-licence-3d-models-guide",
+        "title": "Which Creative Commons Licence Should You Use for a 3D Model?",
+        "description": "CC BY, CC BY-SA, CC BY-NC, CC BY-ND or CC0? A plain-language guide to choosing a licence for a 3D model, what each lets others do, and how to state it clearly next to your link.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["licensing", "Creative Commons", "open access", "sharing", "explainer"],
+        "persona": "Creators, researchers & open-science teams",
+        "read_minutes": 6,
+        "body": """\
+![Two hands passing a small figurine to each other, with a person icon on the figurine](/static/images/blog/covers/creative-commons-licence-3d-models-guide.webp)
+
+When you share a 3D model, you are also saying what other people may do with it. If you say nothing, the default is "all rights reserved": they can look at it, and not much more. That is rarely what a researcher, a teacher or a designer wants. A clear licence takes two minutes and prevents most later arguments.
+
+This is general information, not legal advice. If a lot depends on the answer, ask your institution's copyright or legal office.
+
+![Five steps: check what is yours, decide what you allow, pick a licence, state it, keep a record](/static/images/blog/3d-licence-choice-steps.svg)
+
+## 1. First check that the model is yours to license
+
+You can only license what you own or have permission to license. Check:
+
+- **Your own design:** usually yours, unless an employer or funder says otherwise.
+- **A scan of an object:** the scan is yours, but the object may belong to a museum, a collection or an artist who has a say.
+- **Textures, photos and parts from others:** they bring their own terms with them.
+- **AI-generated models:** read the generator's terms about use and credit.
+- **Medical or personal scans:** these need consent and anonymisation first; see [anonymising medical 3D models](/blog/anonymise-medical-3d-models-ethics-checklist).
+
+![A pale vase with four small icons beneath it, one of them, an open book, highlighted in orange](/static/images/blog/inline/creative-commons-licence-3d-models-guide-a.webp)
+
+## 2. The main Creative Commons choices
+
+Creative Commons licences are built from a few simple conditions:
+
+- **CC0:** you give up your rights as far as the law allows. Anyone can use it for anything, with no credit needed. It suits data you want to spread as widely as possible.
+- **CC BY:** anyone can use and change the model, even commercially, if they credit you. It is the standard choice for research outputs.
+- **CC BY-SA:** the same as CC BY, but anything built from your model must be shared under the same licence.
+- **CC BY-NC:** others can use and adapt it if they credit you and do not use it commercially. "Non-commercial" can be hard to define at the edges, so it can cause doubt.
+- **CC BY-ND:** others can share it with credit but cannot change it. For 3D models this also limits remixing and printing a modified version.
+
+## 3. Which one fits which situation
+
+- **Funded research data:** many funders and journals expect CC BY or CC0. Check your policy before you choose a more restrictive one.
+- **Teaching material:** CC BY or CC BY-SA lets colleagues reuse and improve it.
+- **Heritage and museum objects:** the owner's rules come first, and they often prefer BY-NC or a custom permission.
+- **Portfolio work:** many people keep all rights, or use CC BY-ND, and allow viewing only.
+- **Not sure:** choose the most restrictive licence you can live with now. It is easier to open up later than to take back.
+
+## 4. State the licence where people will see it
+
+A licence nobody can find does not help. Put it next to every place the model appears:
+
+- in the description you write for the model and in the page where you share the link;
+- in your paper, thesis or poster, next to the figure's caption;
+- in the repository or archive where you deposit the files.
+
+The shortest form is the licence name plus a link to its page and a credit line: *"3D model by A. Author, CC BY 4.0."*
+
+![A person at a laptop beside a floating 3D shape with an open padlock](/static/images/blog/inline/creative-commons-licence-3d-models-guide-b.webp)
+
+## 5. A link to view is not a licence to reuse
+
+Sharing a viewer link lets people look at a model, rotate it and, with AR, place it in a room. It does not by itself say they may download, print or redistribute it. Say so in words. AcademicAR does not issue DOIs or licences for you, so if you want a citable, long-term copy with its own licence, deposit the files in a repository and link both ways; our guide to [citing and archiving 3D models](/blog/cite-and-archive-3d-models-zenodo-fair) shows how.
+
+## 6. Keep a record
+
+Write down which licence you chose, when, and who the rights holders are. If you change the licence later, new copies can follow the new terms, but copies already shared keep the old one. That is another reason to decide carefully the first time.
+
+## Frequently asked questions
+
+### Which licence is best for research 3D data?
+
+CC BY is the most common choice, and CC0 is used when you want no conditions at all. Check your funder's and journal's policy first.
+
+### Does AcademicAR assign a Creative Commons licence to my model?
+
+No. The viewer lets people view and explore a model. State your licence in the description and the page where you share it, and in the repository if you deposit the files.
+
+### Can I change the licence later?
+
+You can offer new copies under new terms, but people who already received the model keep the licence they were given. Choose carefully before you publish.
+
+### What if my model includes a scan of someone else's artwork or object?
+
+You need the owner's permission to share it, and they may set conditions. Get it in writing before you choose a licence.
+
+*[Create a free account](/auth/register) and share your model with clear terms.*
+""",
+    },
+    {
+        "slug": "send-large-3d-file-whatsapp-email-link",
+        "title": "How to Send a Large 3D File by Email or WhatsApp (Send a Link Instead)",
+        "description": "3D files are too big for most email and chat attachments, and many people cannot open them anyway. Send a viewer link instead: it opens on any phone, shows AR, and stays up to date.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["sharing", "email", "WhatsApp", "file size", "how-to"],
+        "persona": "Anyone sharing 3D files with colleagues, clients or students",
+        "read_minutes": 5,
+        "body": """\
+![Two chat windows side by side, one with a plain file attachment and one with a rotating 3D cube preview](/static/images/blog/covers/send-large-3d-file-whatsapp-email-link.webp)
+
+You have a 3D model and you need someone to see it. You attach the file to an email and it bounces, or you drop it in a chat and the other person replies: *"What do I do with this?"* Both are common, because 3D files have two problems at once: they are often big, and most people have nothing on their phone that opens them.
+
+A link solves both.
+
+![Five steps: upload, set who can see it, copy the link, send it with one line, update the model later](/static/images/blog/send-3d-file-link-steps.svg)
+
+## 1. Why the attachment fails
+
+- **Size limits.** Email and chat apps limit attachment sizes, and the limits change, so a model that went through last year may not go through now.
+- **Blocked or renamed files.** Some mail systems block or alter unusual file types such as GLB, STL or ZIP archives.
+- **Nothing to open it with.** A phone has no built-in way to rotate an STL or a GLB, so the recipient is stuck.
+- **Many versions.** Every time you improve the model you send another file, and soon nobody knows which one is the latest.
+
+![An envelope on a kitchen scale with a progress bar beneath it, showing it is too heavy to send](/static/images/blog/inline/send-large-3d-file-whatsapp-email-link-a.webp)
+
+## 2. What a viewer link does instead
+
+Upload the model to AcademicAR once. You get a link that opens in the browser on any phone or computer, with no app and no account. The recipient can rotate and zoom the model, switch layers on and off, play your saved scenes and, on a supported phone, place it in AR on their own table. Because the file stays on the server, there is no attachment size to worry about.
+
+For a very large model, [reducing the file size](/blog/reduce-glb-file-size) first still helps the link load faster on a mobile connection.
+
+## 3. Choose who can open it
+
+Before you send the link, decide who should be able to open it:
+
+- **Private:** only you, while you are working.
+- **Review link:** anyone who has the link, but it is not listed publicly. This is the right choice for clients, reviewers and colleagues.
+- **Public:** visible to everyone.
+
+You can change the setting later without changing the link.
+
+## 4. Write a message that gets the model opened
+
+Say what it is, and what you want, in one line:
+
+*"Here is the bracket model from our meeting. Open the link, turn it around and tell me if the fit looks right: [link]."*
+
+On a phone, tell people they can tap the AR button to see it at real size. Set the real size first with **Resize model**; see [true-scale AR](/blog/true-scale-ar-real-size-3d-models).
+
+## 5. Send the same link everywhere
+
+The link works in email, chat, a calendar invite, a slide or a document. In print, use the **QR code**. For a web page, you can [embed the model](/blog/embed-3d-model-website). If you only need to show an STL quickly, [view an STL online with a share link](/blog/view-stl-online-share-link) is a short route.
+
+![A laptop, a tablet and a phone joined by an orange chain, each showing the same 3D model](/static/images/blog/inline/send-large-3d-file-whatsapp-email-link-b.webp)
+
+## 6. Update the model without sending a new link
+
+When you improve the model, use **Replace model**. The link and the QR code stay the same, so everyone who has them sees the latest version. No more "which file is the right one?".
+
+## 7. When you still need to send the real file
+
+A link lets people look. If someone needs the actual file, to print, edit or archive it, send it through a file-transfer service or a shared drive, and add the viewer link so they can preview it first. For printing, [DICOM to STL for 3D printing](/blog/dicom-to-stl-3d-printing) explains what to send.
+
+## Frequently asked questions
+
+### Will the link work on iPhone and Android?
+
+Yes. It opens in the phone's browser. AR starts from a button on the page when the phone supports it.
+
+### Do I need to tell people to install something?
+
+No. There is no app and no account for viewers.
+
+### Is the link safe to share?
+
+Use a Review link and share it only with the people who should see the model, and do not post it publicly. Remember that anyone who has the link can pass it on.
+
+### Can I stop sharing later?
+
+Yes. Change the project's visibility to private and the link stops working for others.
+
+*[Create a free account](/auth/register) and send your next model as a link.*
+""",
+    },
+    {
+        "slug": "scan-people-places-privacy-consent-3d",
+        "title": "Scanning People and Places: Privacy and Consent When You Share 3D Models",
+        "description": "A 3D scan can capture faces, homes, number plates and documents without you noticing. A practical guide to consent, minimising what you capture and sharing scans with care.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["privacy", "consent", "3D scanning", "ethics", "guide"],
+        "persona": "Researchers, heritage teams & anyone scanning people or places",
+        "read_minutes": 6,
+        "body": """\
+![A person holding a phone and scanning a room, with a small orange shield beside them](/static/images/blog/covers/scan-people-places-privacy-consent-3d.webp)
+
+Phones can now scan a face, a room or a whole street in a minute. The result is a 3D model that looks like the real thing, and that is exactly the problem: a scan can hold much more personal information than the person who made it realised. A texture may show a face, a name tag, a letter on a desk, a number plate or a photo on a wall.
+
+This guide is practical, not legal advice. Rules differ between countries and institutions, so check yours.
+
+![Five steps: decide what you need, ask permission, capture less, share narrowly, honour requests](/static/images/blog/3d-scan-privacy-consent-steps.svg)
+
+## 1. Decide what you actually need
+
+Before you scan, ask what the model is for. A model of an object does not need the person holding it. A model of a room for a lesson does not need the family photographs. The less you capture, the less you have to protect. Plan the capture so the people and personal items are not in it.
+
+## 2. What counts as personal in a scan
+
+- **Faces and bodies:** a high-resolution face scan identifies a person, and so can a distinctive body shape, tattoos or scars.
+- **Homes and private spaces:** interiors, documents, screens and post on tables.
+- **Text and numbers:** number plates, house numbers, name badges, signs.
+- **Location:** a recognisable street, building or site can show where someone lives or works.
+- **Health information:** scans of patients are a special case; see [anonymising medical 3D models](/blog/anonymise-medical-3d-models-ethics-checklist).
+
+![A framed portrait on a wall being rubbed out by a large orange eraser](/static/images/blog/inline/scan-people-places-privacy-consent-3d-a.webp)
+
+## 3. Ask for consent in a way that holds up
+
+Good consent is informed, specific and given freely. In practice:
+
+- explain what you are scanning, why, who will see the model and for how long;
+- say whether it will be public, shared by link or kept private, and whether AR is involved;
+- get it in writing, and from a parent or guardian for children;
+- tell people they can change their mind, and how;
+- do not make consent a condition of something unrelated, such as access to a service.
+
+For places, get permission from the owner or the manager. Museums, churches, private land and many heritage sites have their own rules for scanning and publishing.
+
+## 4. Capture and edit with care
+
+- Scan from angles that leave bystanders and private items out.
+- Cover or remove papers, screens and photographs before you start.
+- Remove or blur faces, number plates and text in the texture before upload.
+- Remove the background and stray parts of the scene.
+- Use a lower resolution when fine detail is not needed. A face needs less detail to show a head's shape than to be recognised.
+
+## 5. Share narrowly
+
+Choose the smallest audience that serves the purpose. Keep the project private while you work, use a **Review link** for named people, and go public only when consent and rights cover it. When you upload to AcademicAR you confirm that the model is anonymised where needed, that you have the rights and that you take ethical responsibility; treat that as a real check, not a click-through. Our guide to [archaeology excavation finds](/blog/archaeology-excavation-finds-3d-report) shows how teams handle sensitive sites.
+
+![A consent form with a tick mark and a signature, next to a phone](/static/images/blog/inline/scan-people-places-privacy-consent-3d-b.webp)
+
+## 6. Honour requests to remove or change
+
+If someone withdraws consent, act quickly: remove the model or replace it with a version that no longer contains them. **Replace model** keeps the viewer link and QR code, so printed material does not break, but remember that copies people already downloaded or screenshots they took cannot be recalled. This is one more reason to share narrowly in the first place.
+
+## 7. Keep a short record
+
+Keep a list of what you scanned, the permission you had and where the model went. It protects you if a question comes up later, and it helps your institution's ethics or data protection office if they ask.
+
+## Frequently asked questions
+
+### Do I need consent to scan a person for a 3D model?
+
+Almost always, yes, and often in writing. The exact rules depend on your country and institution, so ask your ethics board or data protection officer.
+
+### Is a 3D scan of a building a privacy problem?
+
+It can be, if the building is a home, or if the scan shows interiors, people or text. Public buildings are usually less sensitive, but still check the owner's rules.
+
+### Can I make a scan anonymous?
+
+You can reduce the risk by removing faces, text and context from the texture and the shape, but a detailed scan of a person can still identify them. When in doubt, do not publish it.
+
+### What if someone asks me to remove their scan?
+
+Remove or replace the model, tell them what you did, and note it in your record. Copies already made by others cannot be recalled.
+
+*[Create a free account](/auth/register) and share scans with care.*
+""",
+    },
+    {
+        "slug": "3d-research-outreach-press-social-media",
+        "title": "How to Share Your Research in 3D With the Press, Social Media and the Public",
+        "description": "A 3D model can turn a dense paper into something a journalist, a student or a neighbour understands in seconds. How to prepare a story, a link and a few images for outreach.",
+        "date": "2026-12-10",
+        "author": "AcademicAR Team",
+        "tags": ["outreach", "science communication", "social media", "press", "how-to"],
+        "persona": "Researchers, press officers & science communicators",
+        "read_minutes": 6,
+        "body": """\
+![A researcher showing a tablet with a 3D model to a child at a stand with a roll-up banner and QR code](/static/images/blog/covers/3d-research-outreach-press-social-media.webp)
+
+Journalists, funders and the public do not read methods sections. They look at a picture, and decide in a few seconds if they want to know more. A 3D model of your work can be that picture, and unlike a photograph it lets them turn it, look inside and see how big it is.
+
+This guide shows how to prepare one model for outreach, so the same effort serves a press release, a social post and an open day.
+
+![Five steps: find the story, pick one view, make the link, make the images, share and follow up](/static/images/blog/research-outreach-3d-steps.svg)
+
+## 1. Start with one sentence
+
+Before you touch the model, write down the finding in a sentence a smart outsider would understand: *"This skull shows the animal could bite far harder than we thought."* Everything you prepare should support that sentence. If the model needs a paragraph of explanation, it is the wrong model for outreach.
+
+## 2. Pick one hero view and two supporting scenes
+
+Save a **hero view**: the angle and lighting that make the point at a glance. Then add two more scenes, for example *"the detail that matters"* and *"how it compares"*. A model can hold up to twelve scenes, and visitors can play them as a tour, but for outreach three is plenty. See [saved scenes and guided tours](/blog/saved-scenes-guided-tours-3d-teaching). Pick a **lighting preset** that looks good on a small screen, and use **Resize model** so the AR view shows the real size.
+
+![A social media post card showing a skull model with a play button over it](/static/images/blog/inline/3d-research-outreach-press-social-media-a.webp)
+
+## 3. Make the link the press can use
+
+Put the viewer link in your press release and your media kit, and write one line beside it saying what to do: *"Open on a phone and tap AR to see it at life size."* Use a **Review link** if the model is embargoed, and switch it to public when the embargo ends. The link does not change, so material you sent earlier keeps working. Journalists who write online can also [embed the model in a web page](/blog/embed-3d-model-website).
+
+## 4. Make still images and a short video
+
+Not every channel can open a 3D link, so prepare:
+
+- two or three **still images** of the key views, with alt text that describes what they show;
+- a **15 to 30 second screen recording** of the scene tour, with captions, since many people watch with the sound off;
+- a square or vertical crop for each social platform.
+
+The viewer's figure tools help you export clean images; see [publication-ready 3D figures](/blog/publication-ready-3d-figures-comparisons).
+
+## 5. Use QR codes for real-world audiences
+
+At an open day, a science festival, a museum corner or a school visit, a QR code on a banner or poster lets people open the model on their own phone and take it home. Print it large enough to scan from a short distance, and test it from your usual standing position. Our guide to [QR codes on posters](/blog/qr-codes-on-academic-posters-guide) has layout advice.
+
+![A newspaper-style page with a portrait photo and a standing microphone beside it](/static/images/blog/inline/3d-research-outreach-press-social-media-b.webp)
+
+## 6. Write the post
+
+On social media, lead with the finding, not with the tool. A good post has the sentence from step 1, the short video, the link, and a call to action such as *"Try it on your phone."* Tag your institution and your collaborators, and add the DOI of the paper if there is one. Keep a pinned post with the link so new followers can find it.
+
+## 7. Check permissions before you publish
+
+Public attention is not the time to find a rights problem. Check that you have the right to publish the model and its textures, that nothing in it identifies a person or a private place, and that your institution's press office has approved what you say. For scans of people, places or patients, read [scanning people and places: privacy and consent](/blog/scan-people-places-privacy-consent-3d) first.
+
+## 8. Follow up
+
+Replace the model if a reviewer or a reader finds an error: **Replace model** keeps the link and QR code. When a talk or interview is coming up, [a 3D demo that works](/blog/conference-talk-thesis-defence-3d-demo) shows how to prepare it.
+
+## Frequently asked questions
+
+### Do journalists need an account to open the model?
+
+No. They open the link in a browser. AR starts from a button on the page when their phone supports it.
+
+### Can I share the model before the paper is published?
+
+Yes, with a Review link that you give only to people under embargo. Switch the project to public when the embargo ends.
+
+### What should I put in a media kit?
+
+The link, a QR code, two or three stills with captions and alt text, a short video, and a one-sentence summary of the finding.
+
+### How do I show the real size on social media?
+
+Use a scale object in a still image, or send people to the link and tell them to tap AR. Set the real size first with Resize model.
+
+*[Create a free account](/auth/register) and prepare your model for the public.*
+""",
+    },
 ]
 
 
