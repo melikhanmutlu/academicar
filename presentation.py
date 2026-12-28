@@ -11,7 +11,9 @@ Two routes, both for project editors:
   as full-screen slides with live 3D model slides
   and title / text slides between them (``ProjectAttachment.model_slides``),
   and optionally the full viewer beside a slide. A service worker (``/present-sw.js``)
-  keeps the page, the PDF and the models so it also runs offline.
+  keeps the page, the PDF and the models so it also runs offline. "Download
+  talk" (``static/js/present-package.js``) builds one HTML file in the browser
+  that opens on another computer without internet.
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ logger = logging.getLogger(__name__)
 presentation_bp = Blueprint("presentation", __name__)
 
 POWERPOINT_JOB = "powerpoint_glb"
+# The viewer's font stylesheet (templates/viewer.html), so both share one saved copy.
+FONTS_URL = "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
 MAX_MODEL_SLIDES = 40
 MAX_SPLIT_PAGES = 300
 MAX_TEXT_SLIDES = 100
@@ -338,6 +342,7 @@ def present_material(slug, attachment_id):
         models=[_model_payload(m, slug, attachment.id) for m in models],
         model_slides=slides,
         save_url=url_for("presentation.save_model_slides", slug=slug, attachment_id=attachment.id),
+        fonts_url=FONTS_URL,
         reader_url=url_for("project_attachment_reader", slug=slug, attachment_id=attachment.id),
     )
 

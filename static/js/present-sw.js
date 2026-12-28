@@ -50,6 +50,8 @@ async function savedFirst(event) {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || request.headers.has('range')) return;
+  // "Make available offline" and "Download talk" ask for the current file.
+  if (request.cache === 'reload' && request.mode !== 'navigate') return;
   if (request.mode === 'navigate') event.respondWith(pageFirst(request));
   else event.respondWith(savedFirst(event));
 });

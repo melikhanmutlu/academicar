@@ -311,7 +311,14 @@ function ensureFrame(binding) {
   frame.title = `3D viewer: ${modelsById[binding.model_id].name}`;
   frameLoaded = false;
   openingView = null;
-  frame.src = frameUrl(binding);
+  if (data.package) {
+    // A downloaded talk carries the viewer inside itself.
+    window.__talk.viewer(frameUrl(binding)).then((html) => {
+      if (frameModel === binding.model_id) frame.srcdoc = html;
+    });
+  } else {
+    frame.src = frameUrl(binding);
+  }
   frameModel = binding.model_id;
   frameScene = binding.scene_id;
 }
@@ -663,6 +670,9 @@ function save() {
   return saving;
 }
 
+// Everything typed so far is on the server.
+const savesDone = () => (saveTimer ? save() : saving);
+
 async function sendSlides() {
   const body = JSON.stringify({ page_count: pageCount, slides: [...slides, ...beside.values()] });
   savedMsg.textContent = 'Saving…';
@@ -694,7 +704,7 @@ function setOffline(state, text) {
 }
 
 function offlineUrls() {
-  const urls = [location.href, data.pdfjs, data.pdfjs_worker, data.model_viewer, data.presenter_js, ...data.draco];
+  const urls = [location.href, data.pdfjs, data.pdfjs_worker, data.model_viewer, data.presenter_js, data.fonts, ...data.draco];
   if (data.pdf_url) urls.push(data.pdf_url);
   for (const m of data.models) {
     const inViewer = viewerModels().includes(m);
@@ -714,11 +724,11 @@ function viewerModels() {
   return [...new Set(bound)].map((id) => modelsById[id]).filter(Boolean);
 }
 
-async function saveViewer(model) {
+async function openViewer(model, whenLoaded = () => {}) {
   // Open the viewer once, unseen but inside the window (model-viewer loads its
-  // model only when on screen), under the service worker: everything
-  // it loads (model-viewer, styles, fonts, the Draco decoder, the model) is
-  // kept, so it opens without internet. Its page is saved by offlineUrls.
+  // model only when on screen). Under the service worker everything it loads
+  // (model-viewer, styles, fonts, the Draco decoder, the model) is kept, so it
+  // opens without internet. Its page is saved by offlineUrls.
   const probe = document.createElement('iframe');
   probe.setAttribute('aria-hidden', 'true');
   probe.tabIndex = -1;
@@ -731,9 +741,26 @@ async function saveViewer(model) {
     await Promise.race([viewerReady(probe.contentWindow), new Promise((resolve) => setTimeout(resolve, 60000))]);
     if (!probe.contentDocument?.querySelector('model-viewer')?.loaded) throw new Error(`The viewer did not load: ${model.name}`);
     await new Promise((resolve) => setTimeout(resolve, 1500)); // late requests (fonts, panels)
+    return whenLoaded(probe.contentWindow);
   } finally {
     probe.remove();
   }
+}
+
+// The current file from the site, past every cache.
+async function fetchFile(url) {
+  const cross = new URL(url, location.href).origin !== location.origin;
+  const response = await fetch(url, { cache: 'reload', mode: cross ? 'cors' : 'same-origin', credentials: cross ? 'omit' : 'same-origin' });
+  // A signed-out session answers with the login page: never save that.
+  if (!response.ok || new URL(response.url).pathname.startsWith('/auth/')) throw new Error(`${response.status} ${url}`);
+  return response;
+}
+
+// The Latin faces (basic and extended, e.g. Turkish) of a Google Fonts stylesheet.
+async function fontFiles(url) {
+  const css = await (await fetchFile(url)).text();
+  return [...css.matchAll(/\/\* (latin|latin-ext) \*\/\s*(@font-face\s*{[^}]*})/g)]
+    .map(([, , face]) => ({ css: face, url: face.match(/url\(([^)]+)\)/)[1] }));
 }
 
 async function cachedBytes(cache) {
@@ -755,7 +782,8 @@ async function makeOffline() {
   try {
     await navigator.serviceWorker.register(data.sw_url, { scope: location.pathname });
     await navigator.serviceWorker.ready;
-    const urls = offlineUrls();
+    await savesDone();
+    const urls = [...new Set([...offlineUrls(), ...(await fontFiles(data.fonts)).map((face) => face.url)])];
     const cache = await caches.open('academicar-present-v1');
     if (!navigator.serviceWorker.controller) {
       // The first save: the worker only controls frames opened after it took over.
@@ -767,15 +795,11 @@ async function makeOffline() {
     const viewersToSave = viewerModels();
     for (const [n, model] of viewersToSave.entries()) {
       setOffline('busy', `Saving the 3D viewer… ${n + 1}/${viewersToSave.length}`);
-      await saveViewer(model);
+      await openViewer(model);
     }
     for (const [n, url] of urls.entries()) {
       setOffline('busy', `Saving for offline… ${n + 1}/${urls.length}`);
-      const cross = new URL(url, location.href).origin !== location.origin;
-      const response = await fetch(url, { cache: 'reload', mode: cross ? 'cors' : 'same-origin', credentials: cross ? 'omit' : 'same-origin' });
-      // A signed-out session answers with the login page: never save that.
-      if (!response.ok || new URL(response.url).pathname.startsWith('/auth/')) throw new Error(`${response.status} ${url}`);
-      await cache.put(url, response);
+      await cache.put(url, await fetchFile(url));
     }
     const bytes = await cachedBytes(cache);
     await navigator.storage?.persist?.();
@@ -790,9 +814,47 @@ async function makeOffline() {
   }
 }
 
-offlineBtn.addEventListener('click', makeOffline);
+offlineBtn?.addEventListener('click', makeOffline);
+
+// ---- the talk as one file ------------------------------------------------
+
+const packageBtn = document.getElementById('package-btn');
+
+async function downloadTalk() {
+  packageBtn.disabled = true;
+  offlineBtn.disabled = true;
+  try {
+    await savesDone();
+    const { buildTalk } = await import(data.package_js);
+    const viewers = viewerModels();
+    const file = await buildTalk({
+      data,
+      models: data.models.filter((m) => viewers.includes(m) || slides.some((s) => s.model_id === m.id)),
+      viewers,
+      slides: [...slides, ...beside.values()],
+      fetchFile,
+      fontFiles,
+      openViewer,
+      progress: (text) => setOffline('busy', text),
+    });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = `${data.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Talk'}.html`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    setOffline('ready', `Talk downloaded · ${(file.size / 1048576).toFixed(0)} MB`);
+  } catch (error) {
+    console.warn('Talk download failed', error);
+    setOffline('', navigator.onLine ? 'The talk could not be downloaded. Try again.' : 'Connect to the internet to download the talk');
+  } finally {
+    packageBtn.disabled = false;
+    offlineBtn.disabled = false;
+  }
+}
+packageBtn?.addEventListener('click', downloadTalk);
 
 async function checkOffline() {
+  if (data.package) return;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null'); } catch { /* ignore */ }
   if (!saved || !window.caches) return;

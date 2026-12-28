@@ -1,5 +1,6 @@
 """PowerPoint-ready GLB download and the offline presenter mode (presentation.py)."""
 import os
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -262,6 +263,22 @@ def test_presenter_viewer_is_served_under_the_presenter_page(app, client):
     assert client.get(f"/p/{slug}/materials/{aid}/present/viewer/{other}?embed=1&presenter=1").status_code == 404
     page = client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
     assert f"/p/{slug}/materials/{aid}/present/viewer/{mid}" in page
+
+
+def test_presenter_can_save_its_fonts_with_the_talk(app, client):
+    mid, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id)
+    _login(client)
+    response = client.get(f"/p/{slug}/materials/{aid}/present")
+    html = response.get_data(as_text=True)
+    assert 'id="package-btn"' in html and "present-package.js" in html
+    policy = next(v for k, v in response.headers if k.lower().startswith("content-security-policy"))
+    connect = next(part for part in policy.split(";") if part.strip().startswith("connect-src"))
+    assert "https://fonts.googleapis.com" in connect and "https://fonts.gstatic.com" in connect
+    # One stylesheet for the presenter and its viewer: saved once.
+    viewer = client.get(f"/view/{mid}?embed=1").get_data(as_text=True)
+    fonts = re.search(r'href="(https://fonts.googleapis.com/css2[^"]+)"', html).group(1)
+    assert fonts.replace("&amp;", "&") in viewer.replace("&amp;", "&")
 
 
 def test_presenter_page_and_saving_slides(app, client):

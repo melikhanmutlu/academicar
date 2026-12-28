@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Present: {{ attachment.title or attachment.original_filename }} - AcademicAR</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
+  <link href="{{ fonts_url }}" rel="stylesheet">
   <script type="module" src="https://unpkg.com/@google/model-viewer@4.3.0/dist/model-viewer.min.js" crossorigin="anonymous"></script>
   <style>
     :root { --ink:#202020; --muted:#6b6b6b; --line:#e8e8e8; --soft:#f5f5f5; --mist:#efefef; --accent:#ff682c; }
@@ -25,6 +26,7 @@
     .p-btn[aria-pressed="true"] { border-color:var(--ink); background:var(--soft); }
     .p-btn.is-primary { background:var(--ink); border-color:var(--ink); color:#fff; }
     .p-btn:disabled { opacity:.55; cursor:default; }
+    .p-short { display:none; }
     .p-offline { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; }
     .p-offline i { width:8px; height:8px; border-radius:50%; background:#c9c9c9; display:inline-block; }
     .p-offline.is-ready i { background:#16a34a; }
@@ -131,7 +133,10 @@
       .p-divider::after { width:36px; height:4px; }
       .p-nav { flex-wrap:wrap; }
       .p-model-hint { display:none; }
-      .p-actions .p-btn { padding:6px 12px; }
+      .p-actions { gap:6px; }
+      .p-actions .p-btn { padding:6px 11px; font-size:13px; }
+      .p-long { display:none; }
+      .p-short { display:inline; }
     }
   </style>
 </head>
@@ -145,7 +150,8 @@
     </div>
     <div class="p-actions">
       <span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>
-      <button type="button" class="p-btn" id="offline-btn" title="Save the slides and the 3D models in this browser so the talk runs without internet">Make available offline</button>
+      <button type="button" class="p-btn" id="offline-btn" title="Save the slides and the 3D models in this browser so the talk runs without internet"><span class="p-long">Make available offline</span><span class="p-short">Save offline</span></button>
+      {% if pdf_url %}<button type="button" class="p-btn" id="package-btn" title="One file with the slides, the 3D viewer and the models. Copy it to any computer and open it in Chrome or Edge, without internet.">Download talk</button>{% endif %}
       {% if pdf_url %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
       <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">Start presenting</button>
     </div>
@@ -237,6 +243,9 @@
   "draco": ["https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_wasm_wrapper.js",
             "https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_decoder.wasm"],
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
+  "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
+  "fonts": fonts_url,
+  "title": attachment.title or attachment.original_filename or 'Talk',
   "studio_environment": url_for('static', filename='environments/studio.webp'),
 } | tojson }}</script>
 <script type="module" src="{{ url_for('static', filename='js/presenter.js', v=asset_version) }}"></script>

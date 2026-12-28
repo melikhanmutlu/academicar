@@ -356,6 +356,11 @@ def create_app(test_config: dict | None = None) -> Flask:
             if embed_viewer:
                 ancestors = (app.config.get("EMBED_FRAME_ANCESTORS") or "*").strip()
                 policy = policy.replace("frame-ancestors 'none'", f"frame-ancestors {ancestors}")
+            elif request.endpoint == "presentation.present_material":
+                # The presenter saves the font files with the talk (offline, "Download talk").
+                policy = policy.replace(
+                    "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+                )
             elif presenter_viewer:
                 policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
             response.headers.setdefault(header_name, policy)

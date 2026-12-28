@@ -1674,6 +1674,8 @@
       #controlPanel .viewer-panel-header p { display:none; }
       #controlPanel .viewer-panel-header h1 { font-size:1rem; line-height:1.4rem; margin-top:0; }
       .slice-toolbar { flex-wrap:wrap; }
+      /* Other models are chosen per slide; these would leave the presenter's viewer. */
+      #galleryBtn, #splitBtn { display:none !important; }
     </style>
     {% endif %}
     <section id="controlPanel" class="viewer-control-panel absolute left-4 right-4 bottom-4 z-30 sm:left-6 sm:right-auto sm:w-[380px] rounded-xl border border-white/10 bg-[#111111]/75 p-4 backdrop-blur-2xl" data-collapsed="false">
