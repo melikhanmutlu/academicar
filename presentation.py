@@ -8,8 +8,9 @@ Two routes, both for project editors:
   so the deck works offline on any congress computer. ``powerpoint.json`` next
   to it records which GLB / default layer view it was built from.
 * Presenter mode (``/p/<slug>/materials/<id>/present``): a material's PDF pages
-  as full-screen slides with live 3D model slides between them
-  (``ProjectAttachment.model_slides``). A service worker (``/present-sw.js``)
+  as full-screen slides with live 3D model slides
+  and title / text slides between them (``ProjectAttachment.model_slides``),
+  and optionally the full viewer beside a slide. A service worker (``/present-sw.js``)
   keeps the page, the PDF and the models so it also runs offline.
 """
 
@@ -41,6 +42,9 @@ presentation_bp = Blueprint("presentation", __name__)
 POWERPOINT_JOB = "powerpoint_glb"
 MAX_MODEL_SLIDES = 40
 MAX_SPLIT_PAGES = 300
+MAX_TEXT_SLIDES = 100
+MAX_SLIDE_TITLE = 200
+MAX_SLIDE_TEXT = 2000
 
 
 # --------------------------------------------------------------------------
@@ -204,41 +208,61 @@ def _presentable_models(project: Paper) -> list[Model3D]:
 
 
 def clean_model_slides(raw, page_count: int | None, model_ids: set[str], scene_ids: dict | None = None) -> list[dict]:
-    """Whitelist the material's 3D slides. Two kinds share the list:
+    """Whitelist the slides added to a material's pages. Three kinds share the list:
 
     * ``{"after": int, "model_id": str}``: a full-slide 3D model after page
       ``after`` (0..page_count), sorted, capped at MAX_MODEL_SLIDES;
+    * ``{"after": int, "title": str, "text": str, "model_id": str | None,
+      "scene_id": int | None}``: a title / text slide, optionally with the real
+      viewer beside it, sorted in with the 3D slides, capped at MAX_TEXT_SLIDES;
     * ``{"page": int, "model_id": str, "scene_id": int | None}``: the real
       viewer beside page ``page`` (split view), one per page, capped at
       MAX_SPLIT_PAGES. ``scene_id`` must be one of that model's scenes
       (``scene_ids`` maps model id to its scene ids), otherwise it is dropped.
 
-    Known models only; full slides come first, then the split pages in page order."""
+    Known models only (a text slide outlives its model); slides with ``after``
+    come first, then the split pages in page order."""
     slides, split = [], {}
+
+    def known_scene(model_id, scene_id):
+        if isinstance(scene_id, bool) or not isinstance(scene_id, int):
+            return None
+        return scene_id if scene_id in (scene_ids or {}).get(model_id, set()) else None
+
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
         model_id = item.get("model_id")
-        if model_id not in model_ids:
-            continue
+        is_text = "title" in item and "page" not in item
+        if not isinstance(model_id, str) or model_id not in model_ids:
+            if not is_text:
+                continue
+            model_id = None
         if "page" in item:
             page = item.get("page")
             if isinstance(page, bool) or not isinstance(page, int) or page < 1:
                 continue
             if (page_count is not None and page > page_count) or page in split or len(split) >= MAX_SPLIT_PAGES:
                 continue
-            scene_id = item.get("scene_id")
-            known = (scene_ids or {}).get(model_id, set())
-            if isinstance(scene_id, bool) or not isinstance(scene_id, int) or scene_id not in known:
-                scene_id = None
-            split[page] = {"page": page, "model_id": model_id, "scene_id": scene_id}
+            split[page] = {"page": page, "model_id": model_id, "scene_id": known_scene(model_id, item.get("scene_id"))}
             continue
         after = item.get("after")
         if isinstance(after, bool) or not isinstance(after, int):
             continue
         if after < 0 or (page_count is not None and after > page_count):
             continue
-        if len(slides) >= MAX_MODEL_SLIDES:
+        if is_text:
+            title, text = item.get("title"), item.get("text", "")
+            if not isinstance(title, str) or not isinstance(text, str):
+                continue
+            if sum("title" in s for s in slides) >= MAX_TEXT_SLIDES:
+                continue
+            slides.append({
+                "after": after, "title": title[:MAX_SLIDE_TITLE], "text": text[:MAX_SLIDE_TEXT],
+                "model_id": model_id, "scene_id": known_scene(model_id, item.get("scene_id")),
+            })
+            continue
+        if sum("title" not in s for s in slides) >= MAX_MODEL_SLIDES:
             continue
         slides.append({"after": after, "model_id": model_id})
     slides.sort(key=lambda s: s["after"])  # stable: keeps the order within a gap
@@ -291,7 +315,7 @@ def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
             embed=1, presenter=1,
         ),
         "scenes": [
-            {"id": scene.id, "title": scene.title} for scene in model.scenes
+            {"id": scene.id, "title": scene.title, "description": scene.description or ""} for scene in model.scenes
         ] if scenes_enabled(model) else [],
     }
 
@@ -332,7 +356,7 @@ def save_model_slides(slug, attachment_id):
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return jsonify({"ok": False, "error": "Could not save the 3D slides."}), 503
+        return jsonify({"ok": False, "error": "Could not save the slides."}), 503
     return jsonify({"ok": True, "slides": slides})
 
 

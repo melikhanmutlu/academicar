@@ -189,6 +189,27 @@ def test_clean_model_slides_keeps_one_viewer_per_page():
     ]
 
 
+def test_clean_model_slides_text_slides():
+    raw = [
+        {"after": 2, "model_id": "a"},
+        {"after": 0, "title": "Welcome", "text": "One\nTwo"},
+        {"after": 2, "title": "", "text": "With 3D", "model_id": "a", "scene_id": 7, "junk": 1},
+        {"after": 1, "title": "Model is gone", "text": "", "model_id": "zzz", "scene_id": 7},
+        {"after": 9, "title": "Past the end"}, {"after": 1, "title": 5}, {"after": 1, "title": "x", "text": []},
+        {"after": 3, "title": "t" * 500, "text": "b" * 5000}, {"after": 1, "model_id": ["a"]},
+    ]
+    cleaned = clean_model_slides(raw, 5, {"a"}, {"a": {7}})
+    assert cleaned[:4] == [
+        {"after": 0, "title": "Welcome", "text": "One\nTwo", "model_id": None, "scene_id": None},
+        {"after": 1, "title": "Model is gone", "text": "", "model_id": None, "scene_id": None},
+        {"after": 2, "model_id": "a"},
+        {"after": 2, "title": "", "text": "With 3D", "model_id": "a", "scene_id": 7},
+    ]
+    assert len(cleaned) == 5 and (len(cleaned[4]["title"]), len(cleaned[4]["text"])) == (200, 2000)
+    assert clean_model_slides(cleaned, 5, {"a"}, {"a": {7}}) == cleaned
+    assert len(clean_model_slides([{"after": 0, "title": "x"}] * 500, 5, set())) == 100
+
+
 def test_presenter_saves_the_viewer_beside_a_page(app, client):
     from models import ModelScene
 

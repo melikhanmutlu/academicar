@@ -19,9 +19,11 @@ const modelsById = Object.fromEntries((data.models || []).map((m) => [m.id, m]))
 
 let pdf = null;
 let pageCount = 0;
-// Full-slide 3D models ({after, model_id}) and the viewer beside a page
-// ({page, model_id, scene_id}) arrive in one list.
-let slides = (data.slides || []).filter((s) => modelsById[s.model_id] && !('page' in s));
+// One list holds full-slide 3D models ({after, model_id}), title / text slides
+// ({after, title, text, model_id?, scene_id?}) and the viewer beside a page
+// ({page, model_id, scene_id}).
+const isText = (s) => 'title' in s;
+let slides = (data.slides || []).filter((s) => !('page' in s) && (isText(s) || modelsById[s.model_id]));
 const beside = new Map((data.slides || []).filter((s) => modelsById[s.model_id] && 'page' in s).map((s) => [s.page, s]));
 let sequence = [];
 let index = 0;
@@ -37,7 +39,9 @@ function buildSequence() {
   for (let after = 0; after <= pageCount; after += 1) {
     if (after > 0) seq.push({ type: 'page', page: after, key: `p${after}` });
     slides.forEach((s, i) => {
-      if (s.after === after) seq.push({ type: 'model', model: modelsById[s.model_id], slide: i, key: `m${i}-${s.model_id}` });
+      if (s.after !== after) return;
+      if (isText(s)) seq.push({ type: 'text', slide: i, key: `t${i}` });
+      else seq.push({ type: 'model', model: modelsById[s.model_id], slide: i, key: `m${i}-${s.model_id}` });
     });
   }
   sequence = seq;
@@ -50,6 +54,7 @@ let aspect = 16 / 9;
 // Shape of the slide on screen: a page keeps its own shape (photos combined
 // into one PDF mix portrait and landscape), 3D slides use the deck's.
 let slideAspect = null;
+let slideFills = false; // a text slide beside the viewer reflows to its whole pane
 
 function fitSlide() {
   if (!slideEl) return;
@@ -58,11 +63,12 @@ function fitSlide() {
   const w = box.clientWidth - pad;
   const h = box.clientHeight - pad;
   let sw = w;
-  const shape = slideAspect || aspect;
+  const shape = slideFills ? w / h : slideAspect || aspect;
   let sh = w / shape;
   if (sh > h) { sh = h; sw = h * shape; }
   slideEl.style.width = `${Math.floor(sw)}px`;
   slideEl.style.height = `${Math.floor(sh)}px`;
+  fitText();
 }
 
 function ensureSlideEl() {
@@ -136,8 +142,13 @@ async function show(i) {
   countEl.textContent = `${index + 1} / ${sequence.length}`;
   updateList();
 
+  slideFills = item.type === 'text' && Boolean(bindingOf(item));
+  el.classList.toggle('is-text', item.type === 'text');
+  if (item.type !== 'page') slideAspect = null;
   setLayout(item);
-  if (item.type === 'page') {
+  if (item.type === 'text') {
+    renderText(slides[item.slide], el);
+  } else if (item.type === 'page') {
     const pageBox = (await pdf.getPage(item.page)).getViewport({ scale: 1 });
     if (token !== renderToken) return;
     slideAspect = pageBox.width / pageBox.height;
@@ -149,8 +160,6 @@ async function show(i) {
     if (token !== renderToken) return;
     el.replaceChildren(canvas);
   } else {
-    slideAspect = null;
-    fitSlide();
     const viewer = modelViewerFor(item);
     const label = document.createElement('div');
     label.className = 'p-model-label';
@@ -162,6 +171,44 @@ async function show(i) {
     el.replaceChildren(viewer, label, hint);
   }
   preloadAround(index);
+}
+
+function renderText(slide, el) {
+  const box = document.createElement('div');
+  box.className = 'p-text';
+  const lines = slide.text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const editing = !document.fullscreenElement && editPanel && !editPanel.hidden;
+  if (slide.title.trim() || (editing && !lines.length)) {
+    const title = document.createElement('h2');
+    title.textContent = slide.title.trim() || 'Title';
+    title.classList.toggle('is-empty', !slide.title.trim());
+    box.append(title);
+  }
+  if (lines.length === 1) {
+    const p = document.createElement('p');
+    p.textContent = lines[0];
+    box.append(p);
+  } else if (lines.length) {
+    const ul = document.createElement('ul');
+    ul.append(...lines.map((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }));
+    box.append(ul);
+  }
+  el.replaceChildren(box);
+  fitText();
+}
+
+function fitText() {
+  // Long text shrinks until it fits its slide.
+  const box = slideEl?.querySelector('.p-text');
+  if (!box) return;
+  for (let fit = 1; fit >= 0.25; fit -= 0.05) {
+    box.style.setProperty('--fit', fit.toFixed(2));
+    if (box.scrollHeight <= box.clientHeight) break;
+  }
 }
 
 function resetViewers() {
@@ -269,13 +316,20 @@ function ensureFrame(binding) {
   frameScene = binding.scene_id;
 }
 
+// The viewer bound to a page or a text slide, if any.
+function bindingOf(item) {
+  if (item?.type === 'page') return beside.get(item.page) || null;
+  if (item?.type === 'text' && modelsById[slides[item.slide].model_id]) return slides[item.slide];
+  return null;
+}
+
 function applyShare() {
   const share = !shareChosen && stacked() ? 0.6 : splitShare;
   split.style.setProperty('--split-3d', `${(share * 100).toFixed(2)}%`);
 }
 
 function setLayout(item) {
-  const binding = item?.type === 'page' ? beside.get(item.page) : null;
+  const binding = bindingOf(item);
   const mode = binding ? layoutMode : 'slide';
   if (binding && mode !== 'slide') ensureFrame(binding);
   split.dataset.mode = mode;
@@ -288,7 +342,7 @@ function setLayout(item) {
 }
 
 function setMode(mode) {
-  if (!beside.get(sequence[index]?.page) || sequence[index]?.type !== 'page') return false;
+  if (!bindingOf(sequence[index])) return false;
   layoutMode = mode;
   rememberSplit();
   show(index);
@@ -391,10 +445,10 @@ let resizeTimer = null;
 window.addEventListener('resize', () => {
   fitSlide();
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (sequence[index]?.type === 'page') show(index); }, 150);
+  resizeTimer = setTimeout(() => { if (sequence[index] && sequence[index].type !== 'model') show(index); }, 150);
 });
 
-// ---- 3D slide editing ----------------------------------------------------
+// ---- slide editing ----------------------------------------------------
 
 const editBtn = document.getElementById('edit-btn');
 const editPanel = document.getElementById('edit-panel');
@@ -421,13 +475,27 @@ const besideEl = document.getElementById('beside');
 const besideModel = document.getElementById('beside-model');
 const besideScene = document.getElementById('beside-scene');
 
+const textEdit = document.getElementById('text-edit');
+const textTitle = document.getElementById('text-title');
+const textBody = document.getElementById('text-body');
+const textFromScene = document.getElementById('text-from-scene');
+
+const boundScene = (binding) => modelsById[binding?.model_id]?.scenes.find((sc) => sc.id === binding.scene_id);
+
 function updateBeside() {
   const item = sequence[index];
+  const binding = bindingOf(item);
+  textEdit.hidden = item?.type !== 'text';
+  if (!textEdit.hidden) {
+    const slide = slides[item.slide];
+    if (textTitle.value !== slide.title) textTitle.value = slide.title;
+    if (textBody.value !== slide.text) textBody.value = slide.text;
+    if (textFromScene) textFromScene.hidden = !boundScene(binding);
+  }
   if (!besideEl) return;
-  besideEl.hidden = item?.type !== 'page';
+  besideEl.hidden = !['page', 'text'].includes(item?.type);
   if (besideEl.hidden) return;
-  document.getElementById('beside-title').textContent = `Beside slide ${item.page}`;
-  const binding = beside.get(item.page);
+  document.getElementById('beside-title').textContent = item.type === 'page' ? `Beside slide ${item.page}` : 'Beside this text';
   besideModel.value = binding?.model_id || '';
   const scenes = binding ? modelsById[binding.model_id].scenes || [] : [];
   const opening = new Option('Opening view', '');
@@ -438,8 +506,9 @@ function updateBeside() {
 
 function setBeside(binding) {
   const item = sequence[index];
-  if (item?.type !== 'page') return;
-  if (binding) beside.set(item.page, { page: item.page, ...binding });
+  if (item?.type === 'text') Object.assign(slides[item.slide], binding || { model_id: null, scene_id: null });
+  else if (item?.type !== 'page') return;
+  else if (binding) beside.set(item.page, { page: item.page, ...binding });
   else beside.delete(item.page);
   if (binding && layoutMode === 'slide') layoutMode = 'split';
   save();
@@ -450,10 +519,50 @@ besideModel?.addEventListener('change', () => {
   setBeside(besideModel.value ? { model_id: besideModel.value, scene_id: null } : null);
 });
 besideScene?.addEventListener('change', () => {
-  const item = sequence[index];
-  const binding = beside.get(item?.page);
+  const binding = bindingOf(sequence[index]);
   if (binding) setBeside({ model_id: binding.model_id, scene_id: besideScene.value ? Number(besideScene.value) : null });
 });
+
+function editText() {
+  const item = sequence[index];
+  if (item?.type !== 'text') return;
+  Object.assign(slides[item.slide], { title: textTitle.value, text: textBody.value });
+  renderText(slides[item.slide], slideEl);
+  const label = list.querySelector('.is-current .p-name');
+  if (label) label.textContent = textTitle.value.trim() || 'Text slide';
+  saveSoon();
+}
+textTitle?.addEventListener('input', editText);
+textBody?.addEventListener('input', editText);
+textFromScene?.addEventListener('click', () => {
+  const scene = boundScene(bindingOf(sequence[index]));
+  if (!scene) return;
+  textTitle.value = scene.title;
+  textBody.value = scene.description;
+  editText();
+});
+
+function slidesChanged(at) {
+  resetViewers();
+  buildSequence();
+  save();
+  show(at === undefined ? index : sequence.findIndex((s) => s.slide === at));
+}
+
+// One step up or down: past a page it joins the next gap (the list is sorted
+// by gap, so it keeps its place), past another added slide they swap.
+function moveSlide(i, step) {
+  const at = sequence[i].slide;
+  const neighbour = sequence[i + step];
+  if (!neighbour) return;
+  if (neighbour.type === 'page') {
+    slides[at].after += step;
+    slidesChanged(at);
+  } else {
+    [slides[at], slides[neighbour.slide]] = [slides[neighbour.slide], slides[at]];
+    slidesChanged(neighbour.slide);
+  }
+}
 
 function updateList() {
   if (!list || editPanel.hidden) return;
@@ -465,70 +574,106 @@ function updateList() {
     thumb.className = 'p-thumb';
     const name = document.createElement('span');
     name.className = 'p-name';
+    li.append(thumb, name);
+    const bound = bindingOf(item);
+    if (bound) {
+      const tag = document.createElement('span');
+      tag.className = 'p-tag';
+      tag.textContent = '+ 3D';
+      tag.title = `${modelsById[bound.model_id].name} beside this slide`;
+      li.append(tag);
+    }
     if (item.type === 'page') {
       name.textContent = `Slide ${item.page}`;
-      const bound = beside.get(item.page);
-      if (bound) {
-        const tag = document.createElement('span');
-        tag.className = 'p-tag';
-        tag.textContent = '+ 3D';
-        tag.title = `${modelsById[bound.model_id].name} beside this slide`;
-        queueMicrotask(() => name.after(tag));
-      }
       thumbFor(item.page).then((url) => {
         const img = new Image();
         img.alt = '';
         img.src = url;
         thumb.replaceChildren(img);
       });
+    } else if (item.type === 'text') {
+      thumb.textContent = 'Text';
+      name.textContent = slides[item.slide].title.trim() || 'Text slide';
     } else {
       thumb.textContent = '3D';
       name.textContent = item.model.name;
     }
-    li.append(thumb, name);
-    if (item.type === 'model') {
+    if (item.type !== 'page') {
+      for (const [step, arrow, label] of [[-1, '↑', 'up'], [1, '↓', 'down']]) {
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.className = 'p-move';
+        move.textContent = arrow;
+        move.setAttribute('aria-label', `Move ${name.textContent} ${label}`);
+        move.disabled = !sequence[i + step];
+        move.addEventListener('click', (event) => { event.stopPropagation(); moveSlide(i, step); });
+        li.append(move);
+      }
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'p-remove';
-      remove.setAttribute('aria-label', `Remove the 3D slide ${item.model.name}`);
+      remove.setAttribute('aria-label', `Remove the slide ${name.textContent}`);
       remove.textContent = '✕';
       remove.addEventListener('click', (event) => {
         event.stopPropagation();
         slides.splice(item.slide, 1);
-        resetViewers();
-        buildSequence();
-        save();
-        show(index);
+        slidesChanged();
       });
       li.append(remove);
     }
     li.addEventListener('click', () => show(i));
-    if (i === index) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest' }));
+    // On a phone the whole panel scrolls: leave it where the person is editing.
+    if (i === index && !stacked()) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest' }));
     return li;
   }));
 }
 
-document.getElementById('add-btn')?.addEventListener('click', () => {
-  const modelId = document.getElementById('add-model').value;
+function addSlide(entry) {
   const current = sequence[index];
-  // After the current page; a 3D slide goes after the page it follows.
+  // After the current page; after an added slide, in the same gap.
   const after = current ? (current.type === 'page' ? current.page : slides[current.slide].after) : 0;
-  const insertAt = current?.type === 'model' ? current.slide + 1 : slides.filter((s) => s.after <= after).length;
-  slides.splice(insertAt, 0, { after, model_id: modelId });
-  resetViewers();
-  buildSequence();
-  save();
-  show(sequence.findIndex((s) => s.type === 'model' && s.slide === insertAt));
+  const insertAt = current && current.type !== 'page'
+    ? current.slide + 1 : slides.filter((s) => s.after < after).length;
+  slides.splice(insertAt, 0, { after, ...entry });
+  slidesChanged(insertAt);
+}
+
+document.getElementById('add-btn')?.addEventListener('click', () => {
+  addSlide({ model_id: document.getElementById('add-model').value });
+});
+document.getElementById('add-text-btn')?.addEventListener('click', () => {
+  addSlide({ title: '', text: '', model_id: null, scene_id: null });
+  textTitle.focus();
 });
 
-async function save() {
+let saveTimer = null;
+let saving = Promise.resolve();
+function saveSoon() {
+  clearTimeout(saveTimer);
+  savedMsg.textContent = 'Saving…';
+  saveTimer = setTimeout(save, 600);
+}
+window.addEventListener('pagehide', () => { if (saveTimer) sendSlides(); });
+
+// One save at a time, so an older one cannot land last.
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  saving = saving.then(sendSlides);
+  return saving;
+}
+
+async function sendSlides() {
+  const body = JSON.stringify({ page_count: pageCount, slides: [...slides, ...beside.values()] });
   savedMsg.textContent = 'Saving…';
   try {
     const response = await fetch(data.save_url, {
       method: 'POST',
+      // Typed text still saves when the page closes (browsers cap this at 64 KB).
+      keepalive: body.length < 20000,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': data.csrf },
-      body: JSON.stringify({ page_count: pageCount, slides: [...slides, ...beside.values()] }),
+      body,
     });
     if (!response.ok) throw new Error(String(response.status));
     savedMsg.textContent = 'Saved. Make the talk available offline again to keep the change.';
@@ -552,7 +697,7 @@ function offlineUrls() {
   const urls = [location.href, data.pdfjs, data.pdfjs_worker, data.model_viewer, data.presenter_js, ...data.draco];
   if (data.pdf_url) urls.push(data.pdf_url);
   for (const m of data.models) {
-    const inViewer = [...beside.values()].some((b) => b.model_id === m.id);
+    const inViewer = viewerModels().includes(m);
     if (!inViewer && !slides.some((s) => s.model_id === m.id)) continue;
     urls.push(m.src);
     if (m.poster) urls.push(m.poster);
@@ -565,7 +710,8 @@ function offlineUrls() {
 }
 
 function viewerModels() {
-  return [...new Set([...beside.values()].map((b) => b.model_id))].map((id) => modelsById[id]);
+  const bound = [...beside.values(), ...slides.filter(isText)].map((b) => b.model_id);
+  return [...new Set(bound)].map((id) => modelsById[id]).filter(Boolean);
 }
 
 async function saveViewer(model) {

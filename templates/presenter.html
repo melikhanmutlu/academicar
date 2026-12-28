@@ -52,6 +52,15 @@
     .p-views.is-on { display:inline-flex; }
     .p-views .p-btn { padding:6px 12px; }
     .p-slide { position:relative; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); overflow:hidden; }
+    /* Title / text slide: sized by its own box, so it reads the same full
+       screen, beside the viewer and in the editor (--fit shrinks long text). */
+    .p-slide.is-text { container-type:size; }
+    .p-text { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:safe center; gap:calc(var(--fit, 1) * max(2.6cqw, 3.4cqmin)); padding:6cqmin 7cqw; overflow:hidden; }
+    .p-text h2 { margin:0; font-size:calc(var(--fit, 1) * max(5cqw, 7cqmin)); line-height:1.12; letter-spacing:-.02em; font-weight:600; overflow-wrap:anywhere; text-wrap:balance; }
+    .p-text p, .p-text ul { margin:0; font-size:calc(var(--fit, 1) * max(2.5cqw, 3.9cqmin)); line-height:1.45; color:#4a4a4a; overflow-wrap:anywhere; }
+    .p-text ul { padding-left:1.1em; display:grid; gap:.45em; }
+    .p-text li::marker { color:var(--accent); }
+    .p-text .is-empty { color:#b5b5b5; }
     .p-slide canvas { display:block; width:100%; height:100%; object-fit:contain; }
     .p-slide model-viewer { position:absolute; inset:0; width:100%; height:100%; background:#fff; --poster-color:#fff; }
     .p-model-label { position:absolute; left:16px; bottom:14px; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:999px; padding:5px 12px 5px 8px; pointer-events:none; }
@@ -62,23 +71,30 @@
     .p-msg strong { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
     .p-nav { display:flex; align-items:center; justify-content:center; gap:10px; padding:10px 16px; background:#fff; border-top:1px solid var(--line); }
     .p-count { min-width:84px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted); }
-    .p-edit { width:300px; flex:none; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+    .p-edit { width:320px; flex:none; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
     .p-edit[hidden] { display:none; }
     .p-edit-head { padding:14px 16px; border-bottom:1px solid var(--line); }
-    .p-edit-head h2 { margin:0 0 4px; font-size:15px; }
-    .p-edit-head p { margin:0 0 10px; color:var(--muted); font-size:13px; }
-    .p-add { display:grid; grid-template-columns:1fr; gap:8px; }
+    .p-edit-head h2 { margin:0 0 10px; font-size:15px; }
+    .p-add { display:grid; grid-template-columns:1fr auto; gap:8px; }
     .p-add select { width:100%; min-width:0; min-height:36px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; }
-    @media (max-width: 760px) { .p-add { grid-template-columns:1fr auto; } }
     .p-beside { padding:12px 16px 14px; border-bottom:1px solid var(--line); display:grid; gap:8px; }
     .p-beside[hidden] { display:none; }
     .p-beside h3 { margin:0; font-size:13px; }
-    .p-beside p { margin:0; color:var(--muted); font-size:12px; }
     .p-beside label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
     .p-beside select { width:100%; min-width:0; min-height:36px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; color:var(--ink); }
+    .p-beside input, .p-beside textarea { width:100%; min-width:0; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; color:var(--ink); }
+    .p-beside textarea { min-height:92px; resize:vertical; }
+    .p-beside .p-btn { justify-self:start; font-size:13px; }
+    .p-add .p-btn { white-space:normal; }
+    .p-move { appearance:none; border:0; background:none; color:var(--muted); cursor:pointer; padding:4px 5px; border-radius:6px; }
+    .p-move:hover { color:var(--ink); background:var(--mist); }
+    .p-move:disabled { opacity:.3; cursor:default; }
     .p-beside select:disabled { background:var(--soft); color:var(--muted); }
     .p-list .p-tag { flex:none; font-size:11px; color:var(--accent); border:1px solid currentColor; border-radius:999px; padding:1px 6px; }
-    .p-list { list-style:none; margin:0; padding:8px; overflow:auto; flex:1; }
+    .p-list { list-style:none; margin:0; padding:8px; overflow:auto; flex:1 1 0; min-height:190px; }
+    /* The slide list always stays in view; the forms under it scroll. */
+    .p-forms { flex:0 1 auto; min-height:0; overflow:auto; border-top:1px solid var(--line); }
+    .p-forms > :last-child { border-bottom:0; }
     .p-list li { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:8px; cursor:pointer; }
     .p-list li:hover { background:var(--soft); }
     .p-list li.is-current { background:var(--mist); }
@@ -105,7 +121,9 @@
     @media (max-width: 760px) {
       .p-main { flex-direction:column; }
       .p-edit { width:auto; border-left:0; border-top:1px solid var(--line); max-height:42vh; overflow:auto; }
-      .p-list { flex:none; overflow:visible; }
+      .p-list { flex:none; min-height:0; overflow:visible; order:1; }
+      .p-forms { flex:none; overflow:visible; border-top:0; border-bottom:1px solid var(--line); }
+      .p-saved { order:2; }
       .p-pane-slide { padding:10px; }
       .p-split { flex-direction:column; }
       .p-divider { width:auto; height:12px; margin:-4px 0; cursor:row-resize; }
@@ -128,7 +146,7 @@
     <div class="p-actions">
       <span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>
       <button type="button" class="p-btn" id="offline-btn" title="Save the slides and the 3D models in this browser so the talk runs without internet">Make available offline</button>
-      {% if models %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">3D slides</button>{% endif %}
+      {% if pdf_url %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
       <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">Start presenting</button>
     </div>
   </header>
@@ -152,21 +170,31 @@
       <div class="p-black" id="black" aria-hidden="true"></div>
     </main>
 
-    {% if models %}
-    <aside class="p-edit" id="edit-panel" hidden aria-label="3D slides">
+    {% if pdf_url %}
+    <aside class="p-edit" id="edit-panel" hidden aria-label="Edit slides">
+      <ol class="p-list" id="slide-list"></ol>
+      <div class="p-forms">
       <div class="p-edit-head">
-        <h2>3D slides</h2>
-        <p>Place a live 3D model after any slide. It opens in place during the talk, so there is no window switch.</p>
-        <div class="p-add">
+        <h2>Add after this slide</h2>
+        <button type="button" class="p-btn" id="add-text-btn" style="width:100%">Text slide</button>
+        {% if models %}
+        <div class="p-add" style="margin-top:8px">
           <select id="add-model" aria-label="Model">
             {% for m in models %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
           </select>
-          <button type="button" class="p-btn" id="add-btn">Add after this slide</button>
+          <button type="button" class="p-btn" id="add-btn">3D slide</button>
         </div>
+        {% endif %}
       </div>
+      <div class="p-beside" id="text-edit" hidden>
+        <h3>Text on this slide</h3>
+        <label>Title <input id="text-title" type="text" maxlength="200" autocomplete="off"></label>
+        <label>Text <textarea id="text-body" maxlength="2000" placeholder="One line per bullet"></textarea></label>
+        {% if models %}<button type="button" class="p-btn" id="text-from-scene" hidden>Use the scene's title and description</button>{% endif %}
+      </div>
+      {% if models %}
       <div class="p-beside" id="beside" hidden>
-        <h3 id="beside-title">Beside this slide</h3>
-        <p>Shows the full viewer, with all its tools, next to the slide. Drag the divider to resize.</p>
+        <h3 id="beside-title" title="The full viewer, with all its tools, next to the slide. Drag the divider to resize.">Beside this slide</h3>
         <label>Model
           <select id="beside-model">
             <option value="">None</option>
@@ -177,7 +205,8 @@
           <select id="beside-scene" disabled><option value="">Opening view</option></select>
         </label>
       </div>
-      <ol class="p-list" id="slide-list"></ol>
+      {% endif %}
+      </div>
       <div class="p-saved" id="saved-msg">Changes are saved automatically.</div>
     </aside>
     {% endif %}
