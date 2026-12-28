@@ -6974,6 +6974,11 @@ def register_routes(app: Flask) -> None:
                 except ValueError:  # bad JSON (JSONDecodeError) or bad settings
                     preview = None
             embed_cfg = effective_embed_config(model, preview)
+            # The presenter's split view (presentation.py) frames the full
+            # viewer with every visitor tool, whatever the embed settings say;
+            # only for the project's editors, who present their own talk.
+            if can_edit and request.args.get("presenter") == "1":
+                embed_cfg = {**embed_cfg, "layout": "full"}
             can_edit = False
         return render_template(
             "viewer.html", model=model, paper=model.paper, has_usdz=has_usdz,

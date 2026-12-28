@@ -40,6 +40,7 @@ presentation_bp = Blueprint("presentation", __name__)
 
 POWERPOINT_JOB = "powerpoint_glb"
 MAX_MODEL_SLIDES = 40
+MAX_SPLIT_PAGES = 300
 
 
 # --------------------------------------------------------------------------
@@ -202,24 +203,52 @@ def _presentable_models(project: Paper) -> list[Model3D]:
     return [m for m in project.models if model_access_status(m) == "active"]
 
 
-def clean_model_slides(raw, page_count: int | None, model_ids: set[str]) -> list[dict]:
-    """Whitelist ``[{"after": int, "model_id": str}]``: known models only,
-    ``after`` within 0..page_count, sorted, capped at MAX_MODEL_SLIDES."""
-    slides = []
+def clean_model_slides(raw, page_count: int | None, model_ids: set[str], scene_ids: dict | None = None) -> list[dict]:
+    """Whitelist the material's 3D slides. Two kinds share the list:
+
+    * ``{"after": int, "model_id": str}``: a full-slide 3D model after page
+      ``after`` (0..page_count), sorted, capped at MAX_MODEL_SLIDES;
+    * ``{"page": int, "model_id": str, "scene_id": int | None}``: the real
+      viewer beside page ``page`` (split view), one per page, capped at
+      MAX_SPLIT_PAGES. ``scene_id`` must be one of that model's scenes
+      (``scene_ids`` maps model id to its scene ids), otherwise it is dropped.
+
+    Known models only; full slides come first, then the split pages in page order."""
+    slides, split = [], {}
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
         model_id = item.get("model_id")
+        if model_id not in model_ids:
+            continue
+        if "page" in item:
+            page = item.get("page")
+            if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+                continue
+            if (page_count is not None and page > page_count) or page in split or len(split) >= MAX_SPLIT_PAGES:
+                continue
+            scene_id = item.get("scene_id")
+            known = (scene_ids or {}).get(model_id, set())
+            if isinstance(scene_id, bool) or not isinstance(scene_id, int) or scene_id not in known:
+                scene_id = None
+            split[page] = {"page": page, "model_id": model_id, "scene_id": scene_id}
+            continue
         after = item.get("after")
-        if model_id not in model_ids or isinstance(after, bool) or not isinstance(after, int):
+        if isinstance(after, bool) or not isinstance(after, int):
             continue
         if after < 0 or (page_count is not None and after > page_count):
             continue
-        slides.append({"after": after, "model_id": model_id})
         if len(slides) >= MAX_MODEL_SLIDES:
-            break
+            continue
+        slides.append({"after": after, "model_id": model_id})
     slides.sort(key=lambda s: s["after"])  # stable: keeps the order within a gap
-    return slides
+    return slides + [split[page] for page in sorted(split)]
+
+
+def _scene_ids(models: list[Model3D]) -> dict[str, set[int]]:
+    from scenes import scenes_enabled
+
+    return {m.id: {scene.id for scene in m.scenes} if scenes_enabled(m) else set() for m in models}
 
 
 def _presenter_material_or_abort(slug: str, attachment_id: int) -> tuple[Paper, ProjectAttachment]:
@@ -238,6 +267,8 @@ def _model_payload(model: Model3D) -> dict:
     from app import model_asset_token
     from viewer_lighting import model_lighting
 
+    from scenes import scenes_enabled
+
     hidden, faded = default_ar_materials(model)
     lighting = model_lighting(model)
     environment = lighting.get("environment")
@@ -252,6 +283,12 @@ def _model_payload(model: Model3D) -> dict:
         "shadow_intensity": lighting.get("shadow_intensity", 1),
         "shadow_softness": lighting.get("shadow_softness", 1),
         "environment": url_for("static", filename="environments/studio.webp") if environment == "studio" else environment,
+        # The real viewer for the split view: the embed in its full layout,
+        # with every visitor tool (see view_model's ``presenter`` flag).
+        "viewer_url": url_for("view_model", model_id=model.id, embed=1, presenter=1),
+        "scenes": [
+            {"id": scene.id, "title": scene.title} for scene in model.scenes
+        ] if scenes_enabled(model) else [],
     }
 
 
@@ -260,7 +297,7 @@ def _model_payload(model: Model3D) -> dict:
 def present_material(slug, attachment_id):
     project, attachment = _presenter_material_or_abort(slug, attachment_id)
     models = _presentable_models(project)
-    slides = clean_model_slides(attachment.model_slides, None, {m.id for m in models})
+    slides = clean_model_slides(attachment.model_slides, None, {m.id for m in models}, _scene_ids(models))
     return render_template(
         "presenter.html",
         paper=project,
@@ -284,7 +321,8 @@ def save_model_slides(slug, attachment_id):
     payload = request.get_json(silent=True) or {}
     page_count = payload.get("page_count")
     page_count = page_count if isinstance(page_count, int) and not isinstance(page_count, bool) and page_count >= 0 else None
-    slides = clean_model_slides(payload.get("slides"), page_count, {m.id for m in _presentable_models(project)})
+    models = _presentable_models(project)
+    slides = clean_model_slides(payload.get("slides"), page_count, {m.id for m in models}, _scene_ids(models))
     attachment.model_slides = slides or None
     try:
         db.session.commit()

@@ -2,16 +2,27 @@
 // with live <model-viewer> slides placed between them. A service worker
 // (/present-sw.js) keeps everything the page loads, so after
 // "Make available offline" the talk runs without internet.
+// A page can also carry the real viewer beside it (split view): the embed in
+// its full layout in an iframe, on the page's model and scene, with a
+// draggable divider and Slide / Split / 3D layouts.
 const data = JSON.parse(document.getElementById('presenter-data').textContent);
 const shell = document.getElementById('presenter');
 const stage = document.getElementById('stage');
+const split = document.getElementById('split');
+const slidePane = document.getElementById('slide-pane');
+const viewerPane = document.getElementById('viewer-pane');
+const divider = document.getElementById('divider');
+const viewsEl = document.getElementById('views');
 const countEl = document.getElementById('count');
 const blackEl = document.getElementById('black');
 const modelsById = Object.fromEntries((data.models || []).map((m) => [m.id, m]));
 
 let pdf = null;
 let pageCount = 0;
-let slides = (data.slides || []).filter((s) => modelsById[s.model_id]);
+// Full-slide 3D models ({after, model_id}) and the viewer beside a page
+// ({page, model_id, scene_id}) arrive in one list.
+let slides = (data.slides || []).filter((s) => modelsById[s.model_id] && !('page' in s));
+const beside = new Map((data.slides || []).filter((s) => modelsById[s.model_id] && 'page' in s).map((s) => [s.page, s]));
 let sequence = [];
 let index = 0;
 let slideEl = null;
@@ -42,10 +53,10 @@ let slideAspect = null;
 
 function fitSlide() {
   if (!slideEl) return;
-  const fs = document.fullscreenElement === shell;
-  const pad = fs ? 0 : parseFloat(getComputedStyle(stage).paddingLeft) * 2;
-  const w = stage.clientWidth - pad;
-  const h = stage.clientHeight - pad;
+  const box = slidePane;
+  const pad = parseFloat(getComputedStyle(box).paddingLeft) * 2;
+  const w = box.clientWidth - pad;
+  const h = box.clientHeight - pad;
   let sw = w;
   const shape = slideAspect || aspect;
   let sh = w / shape;
@@ -56,10 +67,10 @@ function fitSlide() {
 
 function ensureSlideEl() {
   if (slideEl) return slideEl;
-  stage.querySelector('#loading-msg')?.remove();
+  slidePane.querySelector('#loading-msg')?.remove();
   slideEl = document.createElement('div');
   slideEl.className = 'p-slide';
-  stage.insertBefore(slideEl, blackEl);
+  slidePane.appendChild(slideEl);
   fitSlide();
   return slideEl;
 }
@@ -125,6 +136,7 @@ async function show(i) {
   countEl.textContent = `${index + 1} / ${sequence.length}`;
   updateList();
 
+  setLayout(item);
   if (item.type === 'page') {
     const pageBox = (await pdf.getPage(item.page)).getViewport({ scale: 1 });
     if (token !== renderToken) return;
@@ -170,6 +182,146 @@ function preloadAround(i) {
   }
 }
 
+// ---- split view (the real viewer beside a page) ---------------------------
+
+const SPLIT_KEY = 'academicar-present:split';
+let layoutMode = 'split'; // slide | split | model, for pages that carry a viewer
+let splitShare = 0.5;     // the viewer's share of the stage
+let shareChosen = false;  // until the divider is moved, a phone gives the viewer more room
+try {
+  const savedSplit = JSON.parse(localStorage.getItem(SPLIT_KEY) || 'null');
+  if (savedSplit && ['slide', 'split', 'model'].includes(savedSplit.mode)) layoutMode = savedSplit.mode;
+  if (savedSplit && savedSplit.share >= 0.2 && savedSplit.share <= 0.8) { splitShare = savedSplit.share; shareChosen = true; }
+} catch { /* ignore */ }
+const rememberSplit = () => {
+  try { localStorage.setItem(SPLIT_KEY, JSON.stringify({ mode: layoutMode, share: shareChosen ? splitShare : null })); } catch { /* private mode */ }
+};
+
+let frame = null;      // the one viewer iframe, kept while moving between pages
+let frameModel = null;
+let frameScene = null;
+
+function frameUrl(binding) {
+  const url = new URL(modelsById[binding.model_id].viewer_url, location.href);
+  if (binding.scene_id) url.searchParams.set('scene', String(binding.scene_id));
+  return url.pathname + url.search;
+}
+
+function forwardKeys(win) {
+  // A clicker keeps working after a click in the viewer moved the focus there.
+  win.addEventListener('keydown', (event) => {
+    if (event.target.closest?.('select, input, textarea, [contenteditable]')) return;
+    const onButton = event.target.closest?.('button, a, [role="button"]');
+    if (onButton && [' ', 'Enter'].includes(event.key)) return;
+    if (handleKey(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+}
+
+async function showScene(binding) {
+  // Same model as on the previous page: switch the scene in place (no reload).
+  const win = frame?.contentWindow;
+  const scenes = win?.viewerScenes;
+  const scene = scenes?.list().find((s) => s.id === binding.scene_id);
+  if (scene) await scenes.show(scene);
+}
+
+function ensureFrame(binding) {
+  if (frame && frameModel === binding.model_id) {
+    if (binding.scene_id && binding.scene_id !== frameScene) showScene(binding).catch(() => {});
+    frameScene = binding.scene_id || frameScene;
+    return;
+  }
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
+    frame.addEventListener('load', () => {
+      try { forwardKeys(frame.contentWindow); } catch { /* not same-origin */ }
+    });
+    viewerPane.appendChild(frame);
+  }
+  frame.title = `3D viewer: ${modelsById[binding.model_id].name}`;
+  frame.src = frameUrl(binding);
+  frameModel = binding.model_id;
+  frameScene = binding.scene_id;
+}
+
+function applyShare() {
+  const share = !shareChosen && stacked() ? 0.6 : splitShare;
+  split.style.setProperty('--split-3d', `${(share * 100).toFixed(2)}%`);
+}
+
+function setLayout(item) {
+  const binding = item?.type === 'page' ? beside.get(item.page) : null;
+  const mode = binding ? layoutMode : 'slide';
+  if (binding && mode !== 'slide') ensureFrame(binding);
+  split.dataset.mode = mode;
+  viewsEl.classList.toggle('is-on', Boolean(binding));
+  for (const button of viewsEl.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  }
+  applyShare();
+  fitSlide();
+}
+
+function setMode(mode) {
+  if (!beside.get(sequence[index]?.page) || sequence[index]?.type !== 'page') return false;
+  layoutMode = mode;
+  rememberSplit();
+  show(index);
+  return true;
+}
+
+viewsEl.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-mode]');
+  if (button) setMode(button.dataset.mode);
+});
+
+const stacked = () => getComputedStyle(split).flexDirection === 'column';
+
+function shareAt(event) {
+  const rect = split.getBoundingClientRect();
+  const share = stacked() ? (rect.bottom - event.clientY) / rect.height : (rect.right - event.clientX) / rect.width;
+  return Math.min(0.8, Math.max(0.2, share));
+}
+
+divider.addEventListener('pointerdown', (event) => {
+  event.preventDefault(); // no focus: a clicker's arrow keys must still change slides
+  divider.setPointerCapture(event.pointerId);
+  divider.classList.add('is-dragging');
+  split.classList.add('is-dragging');
+});
+divider.addEventListener('pointermove', (event) => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  splitShare = shareAt(event);
+  shareChosen = true;
+  applyShare();
+  fitSlide();
+});
+const endDrag = (event) => {
+  if (!divider.hasPointerCapture?.(event.pointerId)) return;
+  divider.releasePointerCapture(event.pointerId);
+  divider.classList.remove('is-dragging');
+  split.classList.remove('is-dragging');
+  rememberSplit();
+  show(index); // re-render the page sharp at its new size
+};
+divider.addEventListener('pointerup', endDrag);
+divider.addEventListener('pointercancel', endDrag);
+divider.addEventListener('dblclick', () => { splitShare = 0.5; shareChosen = true; rememberSplit(); show(index); });
+divider.addEventListener('keydown', (event) => {
+  const step = { ArrowLeft: 0.05, ArrowUp: 0.05, ArrowRight: -0.05, ArrowDown: -0.05 }[event.key];
+  if (step === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  splitShare = Math.min(0.8, Math.max(0.2, splitShare + step));
+  shareChosen = true;
+  rememberSplit();
+  show(index);
+}, true);
+
 // ---- navigation ----------------------------------------------------------
 
 const next = () => show(index + 1);
@@ -182,18 +334,22 @@ document.getElementById('present-btn').addEventListener('click', () => {
   else shell.requestFullscreen?.().catch(() => {});
 });
 
-window.addEventListener('keydown', (event) => {
-  if (event.target.closest?.('select, input, textarea')) return;
-  const key = event.key;
-  let handled = true;
+function handleKey(key) {
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) next();
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) prev();
   else if (key === 'Home') show(0);
   else if (key === 'End') show(sequence.length - 1);
   else if (key === 'f' || key === 'F') document.getElementById('present-btn').click();
   else if (key === 'b' || key === 'B' || key === '.') blackEl.classList.toggle('is-on');
-  else handled = false;
-  if (handled) {
+  else if (['1', '2', '3'].includes(key)) return setMode(['slide', 'split', 'model'][Number(key) - 1]);
+  else return false;
+  return true;
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.target.closest?.('select, input, textarea')) return;
+  if (event.target === divider && event.key.startsWith('Arrow')) return;
+  if (handleKey(event.key)) {
     // Capture phase: keep model-viewer from also turning the model on arrow keys.
     event.preventDefault();
     event.stopPropagation();
@@ -240,8 +396,47 @@ async function thumbFor(pageNumber) {
   return url;
 }
 
+const besideEl = document.getElementById('beside');
+const besideModel = document.getElementById('beside-model');
+const besideScene = document.getElementById('beside-scene');
+
+function updateBeside() {
+  const item = sequence[index];
+  if (!besideEl) return;
+  besideEl.hidden = item?.type !== 'page';
+  if (besideEl.hidden) return;
+  document.getElementById('beside-title').textContent = `Beside slide ${item.page}`;
+  const binding = beside.get(item.page);
+  besideModel.value = binding?.model_id || '';
+  const scenes = binding ? modelsById[binding.model_id].scenes || [] : [];
+  const opening = new Option('Opening view', '');
+  besideScene.replaceChildren(opening, ...scenes.map((sc) => new Option(sc.title, String(sc.id))));
+  besideScene.value = binding?.scene_id ? String(binding.scene_id) : '';
+  besideScene.disabled = !scenes.length;
+}
+
+function setBeside(binding) {
+  const item = sequence[index];
+  if (item?.type !== 'page') return;
+  if (binding) beside.set(item.page, { page: item.page, ...binding });
+  else beside.delete(item.page);
+  if (binding && layoutMode === 'slide') layoutMode = 'split';
+  save();
+  show(index);
+}
+
+besideModel?.addEventListener('change', () => {
+  setBeside(besideModel.value ? { model_id: besideModel.value, scene_id: null } : null);
+});
+besideScene?.addEventListener('change', () => {
+  const item = sequence[index];
+  const binding = beside.get(item?.page);
+  if (binding) setBeside({ model_id: binding.model_id, scene_id: besideScene.value ? Number(besideScene.value) : null });
+});
+
 function updateList() {
   if (!list || editPanel.hidden) return;
+  updateBeside();
   list.replaceChildren(...sequence.map((item, i) => {
     const li = document.createElement('li');
     li.className = `${item.type === 'model' ? 'is-model' : ''} ${i === index ? 'is-current' : ''}`;
@@ -251,6 +446,14 @@ function updateList() {
     name.className = 'p-name';
     if (item.type === 'page') {
       name.textContent = `Slide ${item.page}`;
+      const bound = beside.get(item.page);
+      if (bound) {
+        const tag = document.createElement('span');
+        tag.className = 'p-tag';
+        tag.textContent = '+ 3D';
+        tag.title = `${modelsById[bound.model_id].name} beside this slide`;
+        queueMicrotask(() => name.after(tag));
+      }
       thumbFor(item.page).then((url) => {
         const img = new Image();
         img.alt = '';
@@ -304,7 +507,7 @@ async function save() {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': data.csrf },
-      body: JSON.stringify({ page_count: pageCount, slides }),
+      body: JSON.stringify({ page_count: pageCount, slides: [...slides, ...beside.values()] }),
     });
     if (!response.ok) throw new Error(String(response.status));
     savedMsg.textContent = 'Saved. Make the talk available offline again to keep the change.';
@@ -398,11 +601,12 @@ async function start() {
     const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
     aspect = first.width / first.height;
     slides = slides.filter((s) => s.after <= pageCount);
+    for (const page of [...beside.keys()]) if (page > pageCount) beside.delete(page);
     buildSequence();
     await show(0);
   } catch (error) {
     console.error(error);
-    const msg = stage.querySelector('#loading-msg');
+    const msg = slidePane.querySelector('#loading-msg');
     if (msg) msg.innerHTML = '<strong>The slides could not be loaded.</strong>' +
       (navigator.onLine ? 'Reload the page to try again.' : 'You are offline and this talk was not saved for offline use.');
   }

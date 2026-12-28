@@ -174,6 +174,57 @@ def test_clean_model_slides():
     assert clean_model_slides("nope", 5, ids) == []
 
 
+def test_clean_model_slides_keeps_one_viewer_per_page():
+    ids = {"a", "b"}
+    raw = [
+        {"page": 2, "model_id": "a", "scene_id": 7}, {"page": 2, "model_id": "b"},  # second for page 2: dropped
+        {"page": 1, "model_id": "b", "scene_id": 7},  # scene 7 is not b's: kept without it
+        {"page": 9, "model_id": "a"}, {"page": 0, "model_id": "a"}, {"page": True, "model_id": "a"},
+        {"page": 3, "model_id": "zzz"}, {"after": 1, "model_id": "a"},
+    ]
+    assert clean_model_slides(raw, 5, ids, {"a": {7}, "b": set()}) == [
+        {"after": 1, "model_id": "a"},
+        {"page": 1, "model_id": "b", "scene_id": None},
+        {"page": 2, "model_id": "a", "scene_id": 7},
+    ]
+
+
+def test_presenter_saves_the_viewer_beside_a_page(app, client):
+    from models import ModelScene
+
+    mid, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id)
+    with app.app_context():
+        scene = ModelScene(model_id=mid, title="Front", state={"v": 1}, public_id=uuid.uuid4().hex[:20])
+        db.session.add(scene)
+        db.session.commit()
+        scene_id = scene.id
+    _login(client)
+
+    html = client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
+    assert f"/view/{mid}?embed=1" in html and "presenter=1" in html
+    assert '"title": "Front"' in html or '"title":"Front"' in html
+
+    saved = client.post(
+        f"/p/{slug}/materials/{aid}/present/slides",
+        json={"page_count": 4, "slides": [{"page": 2, "model_id": mid, "scene_id": scene_id}]},
+    ).get_json()
+    assert saved["slides"] == [{"page": 2, "model_id": mid, "scene_id": scene_id}]
+
+
+def test_presenter_viewer_embed_uses_the_full_layout_for_editors(app, client):
+    mid, _, _ = _make_model(app)
+    # A visitor's ?presenter=1 changes nothing: the compact embed.
+    visitor = client.get(f"/view/{mid}?embed=1&presenter=1")
+    assert visitor.status_code == 200
+    assert "data-embed', '1'" in visitor.get_data(as_text=True)
+    _login(client)
+    editor = client.get(f"/view/{mid}?embed=1&presenter=1")
+    assert editor.status_code == 200
+    assert "X-Frame-Options" not in editor.headers
+    assert "data-embed', '1'" not in editor.get_data(as_text=True)
+
+
 def test_presenter_page_and_saving_slides(app, client):
     mid, paper_id, slug = _make_model(app)
     aid = _attachment(app, paper_id)
