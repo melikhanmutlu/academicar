@@ -1673,6 +1673,7 @@
     <style>
       #controlPanel .viewer-panel-header p { display:none; }
       #controlPanel .viewer-panel-header h1 { font-size:1rem; line-height:1.4rem; margin-top:0; }
+      .slice-toolbar { flex-wrap:wrap; }
     </style>
     {% endif %}
     <section id="controlPanel" class="viewer-control-panel absolute left-4 right-4 bottom-4 z-30 sm:left-6 sm:right-auto sm:w-[380px] rounded-xl border border-white/10 bg-[#111111]/75 p-4 backdrop-blur-2xl" data-collapsed="false">
@@ -5794,6 +5795,12 @@
         activeId: () => activeSceneId,
         markActive: markActiveScene,
         show: (scene) => { markActiveScene(scene.id); return window.viewerView.applyState(scene.state); },
+        // Resolves once the model is loaded and its opening camera captured
+        // (the presenter applies a slide's scene after that).
+        ready: async () => {
+          await waitForViewerLoad();
+          for (let i = 0; i < 60 && !initialCamera; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+        },
       };
       renderScenes();
 

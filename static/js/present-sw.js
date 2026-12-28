@@ -1,6 +1,7 @@
 // Presenter-mode service worker (served at /present-sw.js, registered with the
 // presenter page as its scope by static/js/presenter.js). It only controls
-// presenter pages, never the rest of the site.
+// presenter pages (and the viewer beside a slide, served under the presenter
+// page's path), never the rest of the site.
 //
 // Pages: network first (4 s), then the saved copy, so a slow congress Wi-Fi
 // cannot hold up the talk. Everything else the page loads (PDF, pdf.js,
@@ -12,8 +13,10 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 function storable(request, response) {
-  return request.method === 'GET' && response && response.status === 200 &&
-    (response.type === 'basic' || response.type === 'cors');
+  return (request.method === 'GET' && response && response.status === 200 &&
+    (response.type === 'basic' || response.type === 'cors')) ||
+    // No-CORS loads (the viewer's font stylesheet) come back opaque: status 0.
+    (request.method === 'GET' && response && response.type === 'opaque');
 }
 
 async function fromNetwork(request, cache) {

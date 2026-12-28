@@ -334,7 +334,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Instead we relax CSP frame-ancestors to a configurable allowlist for
         # those responses only; every other page stays frame-denied.
         embed_viewer = request.endpoint == "view_model" and request.args.get("embed")
-        if not embed_viewer:
+        # The presenter's own viewer (split view) is framed by the presenter page only.
+        presenter_viewer = request.endpoint == "presentation.present_viewer"
+        if presenter_viewer:
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        elif not embed_viewer:
             response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if app.config.get("APP_ENV") in {"production", "prod", "pilot"}:
@@ -352,6 +356,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             if embed_viewer:
                 ancestors = (app.config.get("EMBED_FRAME_ANCESTORS") or "*").strip()
                 policy = policy.replace("frame-ancestors 'none'", f"frame-ancestors {ancestors}")
+            elif presenter_viewer:
+                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
             response.headers.setdefault(header_name, policy)
         return apply_analytics_cookie(response)
 

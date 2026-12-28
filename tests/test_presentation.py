@@ -202,7 +202,7 @@ def test_presenter_saves_the_viewer_beside_a_page(app, client):
     _login(client)
 
     html = client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
-    assert f"/view/{mid}?embed=1" in html and "presenter=1" in html
+    assert f"/present/viewer/{mid}?embed=1" in html and "presenter=1" in html
     assert '"title": "Front"' in html or '"title":"Front"' in html
 
     saved = client.post(
@@ -223,6 +223,24 @@ def test_presenter_viewer_embed_uses_the_full_layout_for_editors(app, client):
     assert editor.status_code == 200
     assert "X-Frame-Options" not in editor.headers
     assert "data-embed', '1'" not in editor.get_data(as_text=True)
+
+
+def test_presenter_viewer_is_served_under_the_presenter_page(app, client):
+    mid, paper_id, slug = _make_model(app)
+    other, _, _ = _make_model(app)  # another project's model
+    aid = _attachment(app, paper_id)
+    url = f"/p/{slug}/materials/{aid}/present/viewer/{mid}?embed=1&presenter=1"
+    assert client.get(url).status_code in (302, 401)
+    _login(client)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in response.headers.get("Content-Security-Policy", "frame-ancestors 'self'")
+    html = response.get_data(as_text=True)
+    assert f"/files/{mid}/model.glb" in html and "Publish your own 3D model" not in html
+    assert client.get(f"/p/{slug}/materials/{aid}/present/viewer/{other}?embed=1&presenter=1").status_code == 404
+    page = client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
+    assert f"/p/{slug}/materials/{aid}/present/viewer/{mid}" in page
 
 
 def test_presenter_page_and_saving_slides(app, client):
@@ -264,3 +282,5 @@ def test_service_worker_is_served_from_the_root(client):
     response = client.get("/present-sw.js")
     assert response.status_code == 200
     assert "javascript" in response.headers["Content-Type"]
+    # Otherwise the worker's fetch of the viewer's font stylesheet is refused.
+    assert "connect-src 'self' https:" in response.headers["Content-Security-Policy"]

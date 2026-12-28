@@ -263,7 +263,7 @@ def _presenter_material_or_abort(slug: str, attachment_id: int) -> tuple[Paper, 
     return project, attachment
 
 
-def _model_payload(model: Model3D) -> dict:
+def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
     from app import model_asset_token
     from viewer_lighting import model_lighting
 
@@ -284,8 +284,12 @@ def _model_payload(model: Model3D) -> dict:
         "shadow_softness": lighting.get("shadow_softness", 1),
         "environment": url_for("static", filename="environments/studio.webp") if environment == "studio" else environment,
         # The real viewer for the split view: the embed in its full layout,
-        # with every visitor tool (see view_model's ``presenter`` flag).
-        "viewer_url": url_for("view_model", model_id=model.id, embed=1, presenter=1),
+        # with every visitor tool (see view_model's ``presenter`` flag), served
+        # under the presenter page so its service worker keeps it offline.
+        "viewer_url": url_for(
+            "presentation.present_viewer", slug=slug, attachment_id=attachment_id, model_id=model.id,
+            embed=1, presenter=1,
+        ),
         "scenes": [
             {"id": scene.id, "title": scene.title} for scene in model.scenes
         ] if scenes_enabled(model) else [],
@@ -307,7 +311,7 @@ def present_material(slug, attachment_id):
             if attachment.preview_pdf_path else None
         ),
         preview_pending=(not attachment.preview_pdf_path and attachment.preview_status in {"pending", "processing"}),
-        models=[_model_payload(m) for m in models],
+        models=[_model_payload(m, slug, attachment.id) for m in models],
         model_slides=slides,
         save_url=url_for("presentation.save_model_slides", slug=slug, attachment_id=attachment.id),
         reader_url=url_for("project_attachment_reader", slug=slug, attachment_id=attachment.id),
@@ -332,6 +336,19 @@ def save_model_slides(slug, attachment_id):
     return jsonify({"ok": True, "slides": slides})
 
 
+@presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/viewer/<model_id>")
+@login_required
+def present_viewer(slug, attachment_id, model_id):
+    """The viewer beside a slide (split view). The same page as
+    ``/view/<id>?embed=1&presenter=1``, but under the presenter page's path:
+    the presenter's service worker only controls that path, so this is what
+    lets the full viewer, with its tools, run offline."""
+    project, _ = _presenter_material_or_abort(slug, attachment_id)
+    if model_id not in {m.id for m in _presentable_models(project)}:
+        abort(404)
+    return current_app.view_functions["view_model"](model_id)
+
+
 @presentation_bp.route("/present-sw.js")
 def presenter_service_worker():
     """Served from the site root so it may control the presenter pages
@@ -340,4 +357,7 @@ def presenter_service_worker():
         os.path.join(current_app.root_path, "static", "js"), "present-sw.js", mimetype="text/javascript",
     )
     response.headers["Cache-Control"] = "no-cache"
+    # The worker's own fetches follow its own policy: it re-fetches what the
+    # pages load (fonts, images, CDN scripts), which the pages' policies allow.
+    response.headers["Content-Security-Policy"] = "default-src 'none'; connect-src 'self' https:"
     return response

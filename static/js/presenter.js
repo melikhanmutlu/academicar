@@ -201,10 +201,16 @@ let frame = null;      // the one viewer iframe, kept while moving between pages
 let frameModel = null;
 let frameScene = null;
 
-function frameUrl(binding) {
-  const url = new URL(modelsById[binding.model_id].viewer_url, location.href);
-  if (binding.scene_id) url.searchParams.set('scene', String(binding.scene_id));
-  return url.pathname + url.search;
+// One URL per model (the scene is applied once it has loaded), so the
+// offline copy of the viewer serves every slide that shows that model.
+const frameUrl = (binding) => modelsById[binding.model_id].viewer_url;
+
+async function viewerReady(win) {
+  // The model is loaded and the viewer is ready to take a scene.
+  for (let i = 0; i < 1200 && !win.viewerScenes && !win.document.querySelector('model-viewer')?.loaded; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await win.viewerScenes?.ready?.();
 }
 
 function forwardKeys(win) {
@@ -220,18 +226,29 @@ function forwardKeys(win) {
   }, true);
 }
 
-async function showScene(binding) {
-  // Same model as on the previous page: switch the scene in place (no reload).
-  const win = frame?.contentWindow;
-  const scenes = win?.viewerScenes;
-  const scene = scenes?.list().find((s) => s.id === binding.scene_id);
-  if (scene) await scenes.show(scene);
+let frameLoaded = false;
+let openingView = null; // the viewer's state before any scene, for "Opening view" slides
+
+async function applyFrameScene() {
+  const win = frame.contentWindow;
+  const model = frameModel;
+  const sceneId = frameScene;
+  await viewerReady(win);
+  if (frameModel !== model || !win.viewerScenes) return;
+  openingView = openingView || win.viewerView.getState();
+  if (frameScene !== sceneId) return; // moved on meanwhile
+  const scene = win.viewerScenes.list().find((s) => s.id === sceneId);
+  if (scene) await win.viewerScenes.show(scene);
+  else await win.viewerView.applyState(openingView);
 }
 
 function ensureFrame(binding) {
   if (frame && frameModel === binding.model_id) {
-    if (binding.scene_id && binding.scene_id !== frameScene) showScene(binding).catch(() => {});
-    frameScene = binding.scene_id || frameScene;
+    // Same model as before: switch the scene in place, without a reload.
+    if (binding.scene_id !== frameScene) {
+      frameScene = binding.scene_id;
+      if (frameLoaded) applyFrameScene().catch(() => {});
+    }
     return;
   }
   if (!frame) {
@@ -239,10 +256,14 @@ function ensureFrame(binding) {
     frame.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
     frame.addEventListener('load', () => {
       try { forwardKeys(frame.contentWindow); } catch { /* not same-origin */ }
+      frameLoaded = true;
+      applyFrameScene().catch(() => {});
     });
     viewerPane.appendChild(frame);
   }
   frame.title = `3D viewer: ${modelsById[binding.model_id].name}`;
+  frameLoaded = false;
+  openingView = null;
   frame.src = frameUrl(binding);
   frameModel = binding.model_id;
   frameScene = binding.scene_id;
@@ -531,12 +552,51 @@ function offlineUrls() {
   const urls = [location.href, data.pdfjs, data.pdfjs_worker, data.model_viewer, data.presenter_js, ...data.draco];
   if (data.pdf_url) urls.push(data.pdf_url);
   for (const m of data.models) {
-    if (!slides.some((s) => s.model_id === m.id)) continue;
+    const inViewer = [...beside.values()].some((b) => b.model_id === m.id);
+    if (!inViewer && !slides.some((s) => s.model_id === m.id)) continue;
     urls.push(m.src);
     if (m.poster) urls.push(m.poster);
     if (m.environment && m.environment.startsWith('/')) urls.push(m.environment);
+    // The viewer beside a slide: its page (its scripts, styles and fonts are
+    // saved while it loads, see saveViewer) and the studio lighting preset.
+    if (inViewer) urls.push(new URL(m.viewer_url, location.href).href, data.studio_environment);
   }
   return [...new Set(urls)];
+}
+
+function viewerModels() {
+  return [...new Set([...beside.values()].map((b) => b.model_id))].map((id) => modelsById[id]);
+}
+
+async function saveViewer(model) {
+  // Open the viewer once, unseen but inside the window (model-viewer loads its
+  // model only when on screen), under the service worker: everything
+  // it loads (model-viewer, styles, fonts, the Draco decoder, the model) is
+  // kept, so it opens without internet. Its page is saved by offlineUrls.
+  const probe = document.createElement('iframe');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.tabIndex = -1;
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;opacity:0;z-index:-1;pointer-events:none';
+  const loaded = new Promise((resolve) => probe.addEventListener('load', resolve, { once: true }));
+  probe.src = model.viewer_url;
+  document.body.appendChild(probe);
+  try {
+    await loaded;
+    await Promise.race([viewerReady(probe.contentWindow), new Promise((resolve) => setTimeout(resolve, 60000))]);
+    if (!probe.contentDocument?.querySelector('model-viewer')?.loaded) throw new Error(`The viewer did not load: ${model.name}`);
+    await new Promise((resolve) => setTimeout(resolve, 1500)); // late requests (fonts, panels)
+  } finally {
+    probe.remove();
+  }
+}
+
+async function cachedBytes(cache) {
+  let total = 0;
+  for (const request of await cache.keys()) {
+    const response = await cache.match(request);
+    if (response) total += (await response.blob()).size;
+  }
+  return total;
 }
 
 async function makeOffline() {
@@ -551,16 +611,27 @@ async function makeOffline() {
     await navigator.serviceWorker.ready;
     const urls = offlineUrls();
     const cache = await caches.open('academicar-present-v1');
-    let bytes = 0;
+    if (!navigator.serviceWorker.controller) {
+      // The first save: the worker only controls frames opened after it took over.
+      await new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+        setTimeout(resolve, 3000);
+      });
+    }
+    const viewersToSave = viewerModels();
+    for (const [n, model] of viewersToSave.entries()) {
+      setOffline('busy', `Saving the 3D viewer… ${n + 1}/${viewersToSave.length}`);
+      await saveViewer(model);
+    }
     for (const [n, url] of urls.entries()) {
       setOffline('busy', `Saving for offline… ${n + 1}/${urls.length}`);
       const cross = new URL(url, location.href).origin !== location.origin;
       const response = await fetch(url, { cache: 'reload', mode: cross ? 'cors' : 'same-origin', credentials: cross ? 'omit' : 'same-origin' });
-      if (!response.ok) throw new Error(`${response.status} ${url}`);
-      const blob = await response.clone().blob();
-      bytes += blob.size;
+      // A signed-out session answers with the login page: never save that.
+      if (!response.ok || new URL(response.url).pathname.startsWith('/auth/')) throw new Error(`${response.status} ${url}`);
       await cache.put(url, response);
     }
+    const bytes = await cachedBytes(cache);
     await navigator.storage?.persist?.();
     const mb = (bytes / 1048576).toFixed(bytes > 10485760 ? 0 : 1);
     try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({ at: Date.now(), mb, slides })); } catch { /* private mode */ }
