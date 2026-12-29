@@ -9503,6 +9503,8 @@ body.project-detail-page { overflow-x: clip; }
 .shared-project-list li:last-child { border-bottom: 0; }
 .shared-project-list a { font-weight: 600; color: var(--color-midnight-graphite); text-decoration: none; overflow-wrap: anywhere; }
 .shared-project-list a:hover { color: var(--color-sunset-orange); }
+.dashboard-talk { min-width: 0; }
+.dashboard-talk small { display: block; margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }
 .shared-project-list small { color: var(--color-dark-shale, #4d4d4d); flex-shrink: 0; }
 
 /* Insights (overview + per-model detail) */

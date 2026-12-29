@@ -204,6 +204,7 @@
             <div class="topic-document-actions">
               <a href="{{ talk_url }}" class="is-primary">Present</a>
               <a href="{{ talk_url }}?edit=1">Edit</a>
+              <form method="POST" action="{{ url_for('presentation.copy_talk', slug=paper.slug, attachment_id=talk.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Copy</button></form>
               {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the talk “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
             </div>
           </article>
@@ -220,7 +221,12 @@
       <fieldset class="talk-starts">
         <legend>Start with</legend>
         <label><input type="radio" name="start" value="draft" checked><span><strong>A draft from this project</strong><small>Title, abstract, a slide for each saved scene and the references. You edit it from there.</small></span></label>
-        <label><input type="radio" name="start" value="blank"><span><strong>An empty talk</strong><small>One title slide.</small></span></label>
+        {% for value, label, about in [
+          ('case', 'A case presentation', 'Patient, imaging, 3D model, findings, management, outcome.'),
+          ('thesis', 'A thesis defence', 'Background, aim, methods, 3D model, results, discussion, conclusion.'),
+          ('lecture', 'A lecture', 'Learning goals, a slide for each 3D view, a question for the class, summary.'),
+        ] %}<label><input type="radio" name="start" value="{{ value }}"><span><strong>{{ label }}</strong><small>{{ about }}</small></span></label>
+        {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty talk</strong><small>One title slide.</small></span></label>
         <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
       </fieldset>
       <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>

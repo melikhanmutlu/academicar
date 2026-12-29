@@ -60,7 +60,10 @@ const ownModel = (slide) => [slide?.model_id, slide?.b?.model_id].find((id) => m
 const heldFrom = (slide) => (slide?.hold && !ownModel(slide)
   ? slides.slice(0, Math.max(0, slides.indexOf(slide))).reverse().find(ownModel) : null);
 const has3D = (slide) => Boolean(ownModel(slide) || heldFrom(slide));
-const hasNothing = (slide) => (slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
+// A QR slide's code comes from the site like a picture; the viewer link may be off.
+const qrName = (slide) => (slide.layout === 'qr' && (slide.target !== 'talk' || data.links.talk) ? `qr-${slide.target}.png` : null);
+const qrLink = (slide) => data.links[slide.target] || modelsById[slide.target]?.link || '';
+const hasNothing = (slide) => (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
   : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
     : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
 
@@ -183,10 +186,12 @@ function mediaElement(slide, thumb) {
 
 // A slide made here, drawn in its box: the same for the stage and a thumbnail
 // (every size in it follows the box).
-function drawMade(slide, el, { thumb = false } = {}) {
+function drawMade(slide, el, { thumb = false, final = false } = {}) {
+  const placeholders = !final && (isEditing() || thumb);
+  // The audience never sees an empty picture frame: the text takes its place.
+  if (!placeholders && !slide.media && ['text_media', 'media'].includes(slide.layout)) slide = { ...slide, layout: 'text' };
   el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
   Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
-  const placeholders = isEditing() || thumb;
   const parts = [];
   const text = document.createElement('div');
   text.className = 'p-text';
@@ -213,6 +218,22 @@ function drawMade(slide, el, { thumb = false } = {}) {
     parts.push(text);
   }
   if (slide.layout === 'media' || slide.layout === 'text_media') parts.push(mediaElement(slide, thumb));
+  if (slide.layout === 'qr') {
+    const card = document.createElement('div');
+    card.className = 'p-qr';
+    const name = qrName(slide);
+    if (name) {
+      const code = new Image();
+      code.alt = `QR code for ${qrLink(slide)}`;
+      mediaUrl(name).then((url) => { code.src = url; }).catch(() => { card.textContent = 'The QR code could not be loaded.'; });
+      card.append(code);
+      const address = document.createElement('p');
+      address.className = 'p-address';
+      address.textContent = qrLink(slide).replace(/^https?:\/\//, '');
+      text.append(address);
+    } else card.textContent = 'Turn on the viewer link first (Save and share).';
+    parts.push(card);
+  }
   if (thumb && has3D(slide)) {
     for (const id of slide.layout === 'compare' ? [slide.model_id, slide.b?.model_id] : [ownModel(slide) || ownModel(heldFrom(slide))]) {
       const box = document.createElement('div');
@@ -433,7 +454,8 @@ async function playView(frame, glide) {
   if (!win.viewerScenes && !win.viewerMotion) return;
   frame.opening = frame.opening || win.viewerView.getState(); // for "Opening view"
   if (!view || frame.view !== view) return; // moved on meanwhile
-  const scene = win.viewerScenes?.list().find((s) => s.id === view.scene_id);
+  // Its own view (set with "Use the view on screen"), a saved scene, or how it opened.
+  const scene = view.state ? { id: null, state: view.state } : win.viewerScenes?.list().find((s) => s.id === view.scene_id);
   win.viewerScenes?.markActive(scene ? scene.id : null);
   if (view.replay) await win.viewerMotion.go(frame.opening, { duration: 0 });
   await win.viewerMotion.go(scene ? scene.state : frame.opening, {
@@ -449,7 +471,7 @@ function showViewers(slide, replay = false) {
   const source = heldFrom(slide);
   // Held: the last view of the slide it comes from, so on the way from there
   // nothing moves and the model stays as the speaker left it.
-  if (source) slide = { ...source, layout: slide.layout, model_id: ownModel(source), scene_id: modelsById[source.model_id] ? source.scene_id : source.b.scene_id };
+  if (source) slide = { ...source, layout: slide.layout, model_id: ownModel(source), scene_id: (modelsById[source.model_id] ? source : source.b).scene_id, view: (modelsById[source.model_id] ? source : source.b).view };
   // Another model picked by the speaker, until they leave this slide.
   const swapped = picked && picked.k === viewKey(shown) && picked.id !== slide.model_id;
   if (swapped) slide = { layout: slide.layout, model_id: picked.id, scene_id: null };
@@ -470,7 +492,7 @@ function showViewers(slide, replay = false) {
   });
   viewerPane.querySelectorAll('.p-side').forEach((label) => label.remove());
   next.forEach((frame, n) => {
-    const { side, model_id: modelId, scene_id: sceneId, motion } = wanted[n];
+    const { side, model_id: modelId, scene_id: sceneId, view: state, motion } = wanted[n];
     const scene = side && modelsById[modelId].scenes.find((item) => item.id === sceneId);
     if (scene) { // the viewer itself shows the model's name
       const label = document.createElement('span');
@@ -479,9 +501,9 @@ function showViewers(slide, replay = false) {
       label.textContent = scene.title;
       viewerPane.append(label);
     }
-    const key = JSON.stringify([slide._k, sceneId, motion || null, at]);
+    const key = JSON.stringify([slide._k, sceneId, motion || null, at, state || null]);
     if (!replay && frame.view && (free || swapped || frame.view.key === key)) return; // only redrawn: the speaker's view stays
-    frame.view = { key, scene_id: sceneId, motion, replay };
+    frame.view = { key, scene_id: sceneId, state, motion, replay };
     if (frame.loaded) playView(frame, before.includes(frame)).catch(() => {});
   });
 }
@@ -780,6 +802,9 @@ async function toggleEditor(open = !editor?.open) {
     const { createEditor } = await import(data.editor_js);
     editor = createEditor({
       data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
+      qrLink, notify,
+      // What the viewer on screen shows now: side 0, or 1 for the second of two.
+      viewNow(side = 0) { return active[side]?.el.contentWindow?.viewerView?.getState() || null; },
       get slides() { return slides; },
       get deck() { return deck; },
       get step() { return step; },
@@ -823,7 +848,7 @@ function setOffline(state, text) {
   offlineStatus.querySelector('span').textContent = text;
 }
 
-const mediaNames = () => [...new Set([deck.logo, ...slides.map((s) => s.media)].filter(Boolean))];
+const mediaNames = () => [...new Set([deck.logo, ...slides.map((s) => s.media || qrName(s))].filter(Boolean))];
 
 function viewerModels() {
   const bound = slides.flatMap((s) => [s.model_id, s.b?.model_id]);
@@ -861,7 +886,7 @@ async function openViewer(model, whenLoaded = () => {}) {
     await Promise.race([viewerReady(probe.contentWindow), new Promise((resolve) => setTimeout(resolve, 60000))]);
     if (!probe.contentDocument?.querySelector('model-viewer')?.loaded) throw new Error(`The viewer did not load: ${model.name}`);
     await new Promise((resolve) => setTimeout(resolve, 1500)); // late requests (fonts, panels)
-    return whenLoaded(probe.contentWindow);
+    return await whenLoaded(probe.contentWindow);
   } finally {
     probe.remove();
   }
@@ -975,7 +1000,7 @@ packageBtn?.addEventListener('click', downloadTalk);
 
 // Whether this browser holds the talk exactly as it is now.
 async function checkOffline() {
-  if (data.package) return false;
+  if (data.package || data.public) return false;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null'); } catch { /* ignore */ }
   if (!saved || !window.caches) return false;
@@ -996,8 +1021,10 @@ document.getElementById('check-btn')?.addEventListener('click', async () => {
   if (!checker) {
     const { createCheck } = await import(data.check_js);
     checker = createCheck({
-      mediaNames, mediaUrl, isVideo, hasNothing, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
-      packaged: Boolean(data.package),
+      mediaNames, mediaUrl, isVideo, hasNothing, has3D, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
+      packaged: Boolean(data.package), qrName,
+      qrProblem: (slide) => (slide.layout !== 'qr' ? '' : slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so the QR slide is left out.'
+        : slide.target !== 'talk' && (modelsById[slide.target] ? modelsById[slide.target].private : data.private) ? 'The project is private: phones that scan the code cannot open it.' : ''),
       // Only what the talk shows: a talk without 3D needs no graphics.
       shownModels: () => (slides.some(ownModel) ? viewerModels() : []),
       get slides() { return slides; },
@@ -1008,6 +1035,74 @@ document.getElementById('check-btn')?.addEventListener('click', async () => {
     });
   }
   checker.open();
+});
+
+// ---- the viewer link and the PDF -----------------------------------------
+
+const shareDialog = document.getElementById('share-dialog');
+if (shareDialog) {
+  const field = document.getElementById('share-url');
+  const toggle = document.getElementById('share-toggle');
+  const state = document.getElementById('share-state');
+  const draw = () => {
+    const on = Boolean(data.links.talk);
+    state.textContent = on ? 'The link is on. Anyone who has it can go through the slides and turn the 3D models.'
+      : data.share_url ? 'The link is off. Turn it on to give your audience the talk.'
+        : 'The link is off. Only the owner of the project can turn it on.';
+    document.getElementById('share-row').hidden = !on;
+    field.value = data.links.talk || '';
+    if (toggle) toggle.textContent = on ? 'Turn the link off' : 'Turn the link on';
+  };
+  document.getElementById('share-btn').addEventListener('click', () => { draw(); shareDialog.showModal(); });
+  document.getElementById('share-close').addEventListener('click', () => shareDialog.close());
+  document.getElementById('share-copy').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    field.select();
+    try { await navigator.clipboard.writeText(field.value); button.textContent = 'Copied'; } catch { button.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+  toggle?.addEventListener('click', async () => {
+    toggle.disabled = true;
+    try {
+      await savesDone(); // an older save must not land after the link
+      const response = await fetch(data.share_url, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': data.csrf },
+        body: JSON.stringify({ on: !data.links.talk }),
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(answer.error);
+      data.links.talk = answer.url;
+      mediaUrls.delete('qr-talk.png');
+      draw();
+      buildSequence();
+      show(index);
+    } catch (error) {
+      state.textContent = error.message || 'The link could not be changed. Try again.';
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+}
+
+const pdfBtn = document.getElementById('pdf-btn');
+pdfBtn?.addEventListener('click', async () => {
+  pdfBtn.disabled = true;
+  const before = offlineStatus.cloneNode(true);
+  try {
+    const { printTalk } = await import(data.pdf_js);
+    await printTalk({
+      slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)),
+      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, openViewer, isVideo, theme: deck.theme,
+      progress: (text) => setOffline('busy', text),
+    });
+  } catch (error) {
+    console.warn('PDF failed', error);
+    notify('The PDF could not be prepared. Check the connection and try again.');
+  } finally {
+    offlineStatus.className = before.className;
+    offlineStatus.querySelector('span').textContent = before.querySelector('span').textContent;
+    pdfBtn.disabled = false;
+  }
 });
 
 // "Save and share": closes on a choice, a click elsewhere or Esc.
@@ -1039,7 +1134,7 @@ async function openPdf() {
 
 async function start() {
   if (!data.ready) return;
-  const wantsEditor = new URLSearchParams(location.search).get('edit') === '1';
+  const wantsEditor = new URLSearchParams(location.search).get('edit') === '1' && Boolean(editBtn);
   // The address without ?edit=1 is the one saved offline.
   if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {

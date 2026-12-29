@@ -251,7 +251,7 @@ export function createStage(p) {
     tick();
   }
 
-  $('speaker-btn').addEventListener('click', openDesk);
+  $('speaker-btn')?.addEventListener('click', openDesk);
   window.addEventListener('pagehide', () => desk?.close());
 
   return {
@@ -271,7 +271,7 @@ export function createStage(p) {
       if (key === 'l' || key === 'L') setTool(laser ? null : 'laser');
       else if (key === 'd' || key === 'D') setTool(drawing ? null : 'draw');
       else if (key === 'c' || key === 'C') clearInk();
-      else if (key === 's' || key === 'S') openDesk();
+      else if ((key === 's' || key === 'S') && $('speaker-btn')) openDesk();
       else return false;
       return true;
     },

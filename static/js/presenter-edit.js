@@ -5,17 +5,17 @@
 
 const MAX_STEPS = 12;
 const HISTORY = 100;
-const PLAIN = ['title', 'text', 'text_media', 'media', 'model', 'compare', 'references'];
+const PLAIN = ['title', 'text', 'text_media', 'media', 'model', 'compare', 'qr', 'references'];
 const NAMES = {
   page: 'PDF page', title: 'Title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
-  model: '3D model', compare: 'Two models', references: 'References',
+  model: '3D model', compare: 'Two models', qr: 'QR code', references: 'References',
 };
 const TEXT_LABEL = { title: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
 const $ = (id) => document.getElementById(id);
 
 export function createEditor(p) {
   const { data, modelsById } = p;
-  const models = Object.values(modelsById);
+  let models = Object.values(modelsById); // grows with models from other projects
   const rail = $('rail');
   const list = $('slide-list');
   const panel = $('edit-panel');
@@ -174,6 +174,7 @@ export function createEditor(p) {
       b: { model_id: (models[1] || models[0])?.id || null, scene_id: null },
     } : {}),
     ...(layout === 'references' ? { title: 'References' } : {}),
+    ...(layout === 'qr' ? { title: 'Open it on your phone', target: models[0]?.id || 'project' } : {}),
   });
 
   function add(layout) {
@@ -184,7 +185,7 @@ export function createEditor(p) {
     });
     menu.hidden = true;
     $('add-slide').setAttribute('aria-expanded', 'false');
-    if (['title', 'text', 'text_media'].includes(layout)) $('slide-title').focus();
+    if (['title', 'text', 'text_media', 'qr'].includes(layout)) $('slide-title').focus();
   }
   $('add-slide').addEventListener('click', () => {
     menu.hidden = !menu.hidden;
@@ -231,11 +232,12 @@ export function createEditor(p) {
   layoutSelect.addEventListener('change', () => change((slide) => {
     // Text, pictures and models stay with the slide where the new layout has them.
     const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
-    if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
+    if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'view', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
     if (kept.layout !== 'text') delete kept.hold;
     if (kept.layout !== 'compare') delete kept.b;
     else { delete kept.steps; delete kept.motion; }
     if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
+    if (kept.layout !== 'qr') delete kept.target;
     if (!['text_media', 'media'].includes(kept.layout)) { delete kept.media; delete kept.loop; }
     Object.keys(slide).forEach((key) => delete slide[key]);
     Object.assign(slide, kept);
@@ -330,32 +332,112 @@ export function createEditor(p) {
   });
 
   // ---- the 3D viewer ----
-  const sceneOptions = (model) => [new Option('Opening view', ''), ...(model?.scenes || []).map((scene) => new Option(scene.title, String(scene.id)))];
-  const modelOptions = (none) => [...(none ? [new Option('None', '')] : []), ...models.map((model) => new Option(model.name, model.id))];
+  const sceneOptions = (model, view) => [
+    new Option('Opening view', ''),
+    ...(view?.view ? [new Option('The view you set', 'view')] : []),
+    ...(model?.scenes || []).map((scene) => new Option(scene.title, String(scene.id))),
+  ];
+  const fillScene = (select, model, view) => fill(select, sceneOptions(model, view), view.view ? 'view' : view.scene_id ? String(view.scene_id) : '');
+  const setScene = (view, select) => {
+    if (select.value === 'view') return;
+    view.scene_id = select.value ? Number(select.value) : null;
+    delete view.view;
+  };
+  const modelOptions = (none) => [
+    ...(none ? [new Option('None', '')] : []), ...models.map((model) => new Option(model.name, model.id)),
+    new Option('From another project…', 'other'),
+  ];
   const motionOptions = (model) => [
     new Option('No movement', ''), new Option('Slow turn', 'turn'), new Option('Move closer', 'closer'),
     new Option('Section sweep', 'sweep'), ...(model?.parts > 1 ? [new Option('Separate the parts', 'explode')] : []),
   ];
   const fill = (select, options, value) => { select.replaceChildren(...options); select.value = value ?? ''; };
-  const sceneValue = (select) => (select.value ? Number(select.value) : null);
 
-  const pickModel = (id, side) => $(id).addEventListener('change', () => change((slide) => {
+  // Models of the person's other projects, fetched when first asked for.
+  let others = null;
+  const borrow = $('models-dialog');
+  $('models-close').addEventListener('click', () => borrow.close());
+  function pickOther(done) {
+    const listEl = $('models-list');
+    const search = $('models-search');
+    search.value = '';
+    const draw = () => {
+      const wanted = search.value.trim().toLowerCase();
+      listEl.replaceChildren();
+      for (const project of others) {
+        const found = project.models.filter((model) => `${model.name} ${project.title}`.toLowerCase().includes(wanted));
+        if (!found.length) continue;
+        const heading = document.createElement('h3');
+        heading.textContent = project.title;
+        listEl.append(heading, ...found.map((model) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          const picture = document.createElement('span');
+          if (model.poster) { const img = new Image(); img.alt = ''; img.loading = 'lazy'; img.src = model.poster; picture.append(img); }
+          button.append(picture, model.name);
+          button.addEventListener('click', () => {
+            if (!modelsById[model.id]) { modelsById[model.id] = model; models = Object.values(modelsById); }
+            borrow.close();
+            done(model.id);
+          });
+          return button;
+        }));
+      }
+      if (!listEl.childElementCount) listEl.textContent = others.length ? 'No model with this name.' : 'Your other projects have no 3D model that can be shown.';
+    };
+    search.oninput = draw;
+    borrow.showModal();
+    if (others) { draw(); return; }
+    listEl.textContent = 'Loading…';
+    fetch(data.other_models_url, { credentials: 'same-origin' }).then((response) => {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    }).then((answer) => { others = answer.projects; draw(); }).catch(() => { listEl.textContent = 'The models could not be loaded. Check the connection and try again.'; });
+  }
+  // A model select, with "From another project…" at its end.
+  const onModel = (id, set) => $(id).addEventListener('change', () => {
+    if ($(id).value !== 'other') { set($(id).value); return; }
+    const slide = p.current;
+    shown(slide); // the select shows the current model until another is chosen
+    pickOther((modelId) => { if (p.current === slide) set(modelId); });
+  });
+
+  const pickModel = (id, side) => onModel(id, (value) => change((slide) => {
     const view = side ? slide.b : slide;
-    Object.assign(view, { model_id: $(id).value || null, scene_id: null });
-    delete view.motion;
-    delete view.steps;
+    Object.assign(view, { model_id: value || null, scene_id: null });
+    ['view', 'motion', 'steps'].forEach((key) => delete view[key]);
     p.ensureSplit();
   }));
   const pickScene = (id, side) => $(id).addEventListener('change', () => {
-    change((slide) => { (side ? slide.b : slide).scene_id = sceneValue($(id)); });
+    change((slide) => setScene(side ? slide.b : slide, $(id)));
     p.goToStep(0);
   });
-  $('view-model').addEventListener('change', (event) => change((slide) => {
-    const { value } = event.target;
-    ['motion', 'steps', 'hold'].forEach((key) => delete slide[key]);
+  onModel('view-model', (value) => change((slide) => {
+    ['view', 'motion', 'steps', 'hold'].forEach((key) => delete slide[key]);
     Object.assign(slide, { model_id: value === 'hold' ? null : value || null, scene_id: null }, value === 'hold' ? { hold: true } : {});
     p.ensureSplit();
   }));
+  // The viewer as it stands now (camera, layers, cut, colours, light) becomes the slide's own view.
+  const keepView = (view, side) => {
+    const state = p.viewNow(side);
+    if (!state) return false;
+    view.view = state;
+    view.scene_id = null;
+    return true;
+  };
+  const viewKept = (ok) => p.notify(ok ? 'The slide now opens with this view.' : 'Open the 3D viewer beside the slide first (Split or 3D).');
+  $('use-view').addEventListener('click', () => {
+    let ok = false;
+    const at = p.step;
+    change((slide) => { ok = keepView(p.viewsOf(slide)[Math.min(at, p.viewsOf(slide).length - 1)], 0); });
+    viewKept(ok);
+  });
+  $('use-views').addEventListener('click', () => {
+    let ok = false;
+    change((slide) => { ok = keepView(slide, 0) && keepView(slide.b, 1); });
+    viewKept(ok);
+  });
+  $('qr-target').addEventListener('change', () => change((slide) => { slide.target = $('qr-target').value; }));
   // The slides after this one that can keep its model: up to the next slide with a model.
   const followers = () => {
     const rest = p.slides.slice(p.index + 1);
@@ -402,8 +484,8 @@ export function createEditor(p) {
       go.addEventListener('click', () => p.goToStep(n + 1));
       const scene = document.createElement('select');
       scene.setAttribute('aria-label', `Scene on click ${n + 1}`);
-      fill(scene, sceneOptions(model), entry.scene_id ? String(entry.scene_id) : '');
-      scene.addEventListener('change', () => { change(() => { entry.scene_id = sceneValue(scene); }); p.goToStep(n + 1); });
+      fillScene(scene, model, entry);
+      scene.addEventListener('change', () => { change(() => setScene(entry, scene)); p.goToStep(n + 1); });
       const motion = document.createElement('select');
       motion.setAttribute('aria-label', `Movement on click ${n + 1}`);
       fill(motion, motionOptions(model), entry.motion || '');
@@ -477,6 +559,16 @@ export function createEditor(p) {
       show('text-from-scene', layout === 'text' && Boolean(modelsById[slide.model_id]?.scenes.some((s) => s.id === slide.scene_id)));
     }
     setValue($('slide-notes'), slide.notes || '');
+    show('form-qr', layout === 'qr');
+    if (layout === 'qr') {
+      const own = modelsById[slide.target];
+      fill($('qr-target'), [
+        ...models.map((model) => new Option(model.name, model.id)), new Option('The project page', 'project'),
+        ...(data.links.talk || slide.target === 'talk' ? [new Option('This talk (viewer link)', 'talk')] : []),
+      ], slide.target);
+      $('qr-note').textContent = slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so this slide is left out. Turn it on under Save and share.'
+        : slide.target !== 'talk' && (own ? own.private : data.private) ? 'This project is private: phones that scan the code cannot open it. Change its visibility before the talk.' : '';
+    }
     const media = ['text_media', 'media'].includes(layout);
     show('form-media', media);
     if (media) {
@@ -504,7 +596,7 @@ export function createEditor(p) {
       show('view-options', Boolean(model));
       show('no-models', !models.length);
       if (model) {
-        fill($('view-scene'), sceneOptions(model), slide.scene_id ? String(slide.scene_id) : '');
+        fillScene($('view-scene'), model, slide);
         fill($('view-motion'), motionOptions(model), slide.motion || '');
         $('add-step').disabled = (slide.steps || []).length >= MAX_STEPS;
         drawSteps(slide);
@@ -515,7 +607,7 @@ export function createEditor(p) {
       for (const [side, view] of [['left', slide], ['right', slide.b || {}]]) {
         const model = modelsById[view.model_id];
         fill($(`${side}-model`), modelOptions(!model), model ? model.id : '');
-        fill($(`${side}-scene`), sceneOptions(model), view.scene_id ? String(view.scene_id) : '');
+        fillScene($(`${side}-scene`), model, view);
       }
     }
     for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).value = p.deck[key];

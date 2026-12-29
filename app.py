@@ -335,7 +335,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         # those responses only; every other page stays frame-denied.
         embed_viewer = request.endpoint == "view_model" and request.args.get("embed")
         # The presenter's own viewer (split view) is framed by the presenter page only.
-        presenter_viewer = request.endpoint == "presentation.present_viewer"
+        presenter_viewer = request.endpoint in {"presentation.present_viewer", "presentation.shared_talk_viewer"}
         if presenter_viewer:
             response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         elif not embed_viewer:
@@ -356,7 +356,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             if embed_viewer:
                 ancestors = (app.config.get("EMBED_FRAME_ANCESTORS") or "*").strip()
                 policy = policy.replace("frame-ancestors 'none'", f"frame-ancestors {ancestors}")
-            elif request.endpoint == "presentation.present_material":
+            elif request.endpoint in {"presentation.present_material", "presentation.shared_talk"}:
                 # The presenter saves the font files with the talk (offline, "Download talk").
                 policy = policy.replace(
                     "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
@@ -6988,8 +6988,9 @@ def register_routes(app: Flask) -> None:
             embed_cfg = effective_embed_config(model, preview)
             # The presenter's split view (presentation.py) frames the full
             # viewer with every visitor tool, whatever the embed settings say;
-            # only for the project's editors, who present their own talk.
-            if can_edit and request.args.get("presenter") == "1":
+            # only for the project's editors, who present their own talk, and for
+            # visitors of a talk its owner shared (shared_talk_viewer).
+            if (can_edit or g.get("talk_viewer")) and request.args.get("presenter") == "1":
                 embed_cfg = {**embed_cfg, "layout": "full"}
             can_edit = False
         return render_template(
@@ -7656,10 +7657,24 @@ def register_routes(app: Flask) -> None:
         )
         # Invites sent to this (confirmed) address before the account existed.
         claim_pending_collaborations(current_user)
+        shared_projects = shared_projects_for(current_user)
+        talk_projects = [p for p in [*papers, *shared_projects] if project_supports_feature(p, "presentation_library")]
+        talks = (
+            ProjectAttachment.query
+            .options(selectinload(ProjectAttachment.project))
+            .filter(
+                ProjectAttachment.project_id.in_([p.id for p in talk_projects]),
+                ProjectAttachment.file_type == TALK_TYPE,
+            )
+            .order_by(ProjectAttachment.id.desc())
+            .limit(6)
+            .all()
+        ) if talk_projects else []
         return render_template(
             "dashboard.html",
             papers=papers,
-            shared_projects=shared_projects_for(current_user),
+            shared_projects=shared_projects,
+            talks=talks,
             latest_models=latest_models,
             analytics=analytics_snapshot(current_user.id),
             institution_membership=get_active_membership(current_user.id),

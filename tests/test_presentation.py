@@ -370,7 +370,7 @@ def test_motion_engine_is_only_in_the_presenter_viewer(app, client):
 
 def test_presenter_viewer_is_served_under_the_presenter_page(app, client):
     mid, paper_id, slug = _make_model(app)
-    other, _, _ = _make_model(app)  # another project's model
+    other, _, _ = _make_model(app, email="someone@example.com")  # another person's model
     aid = _attachment(app, paper_id)
     url = f"/p/{slug}/materials/{aid}/present/viewer/{mid}?embed=1&presenter=1"
     assert client.get(url).status_code in (302, 401)
@@ -452,3 +452,155 @@ def test_service_worker_is_served_from_the_root(client):
     assert "javascript" in response.headers["Content-Type"]
     # Otherwise the worker's fetch of the viewer's font stylesheet is refused.
     assert "connect-src 'self' https:" in response.headers["Content-Security-Policy"]
+
+
+def test_outlines_start_with_the_projects_models_and_notes(app, client):
+    mid, paper_id, slug = _make_model(app)
+    _login(client)
+    for kind, title in (("case", "Patient"), ("thesis", "Aim"), ("lecture", "Learning goals")):
+        client.post(f"/projects/{slug}/talks", data={"start": kind})
+        with app.app_context():
+            talk = ProjectAttachment.query.filter_by(project_id=paper_id).order_by(ProjectAttachment.id.desc()).first()
+            slides = talk.model_slides["slides"]
+        slide = next(s for s in slides if s["title"] == title)
+        assert slide["notes"] and not slide["text"]
+        assert any(s.get("model_id") == mid for s in slides)
+        assert next(s for s in slides if s["layout"] == "qr")["target"] == mid
+
+
+def test_copied_talk_has_its_own_files_and_no_link(app, client):
+    _, paper_id, slug = _make_model(app)
+    _login(client)
+    aid = _new_talk(client, slug, start="blank")
+    base = f"/p/{slug}/materials/{aid}/present"
+    name = client.post(f"{base}/media", data={"file": (io.BytesIO(_png()), "a.png", "image/png")}).get_json()["name"]
+    client.post(f"{base}/slides", json={"slides": [{"layout": "media", "media": name}], "page_count": 0})
+    assert client.post(f"{base}/share", json={"on": True}).get_json()["url"]
+    assert client.post(f"/projects/{slug}/talks/{aid}/copy").status_code == 302
+    with app.app_context():
+        copy = ProjectAttachment.query.filter_by(project_id=paper_id).order_by(ProjectAttachment.id.desc()).first()
+        assert copy.id != aid and copy.title.endswith("(copy)") and "share" not in copy.model_slides
+        media = copy.model_slides["slides"][0]["media"]
+        assert media.startswith(f"talk_{copy.id}_")
+        assert os.path.exists(os.path.join(app.config["PDF_FOLDER"], media))
+
+
+def test_talk_can_use_models_of_the_persons_other_projects_only(app, client):
+    mid, paper_id, slug = _make_model(app)
+    other, _, _ = _make_model(app)
+    stranger, _, _ = _make_model(app, email="stranger@example.com")
+    aid = _attachment(app, paper_id)
+    _login(client)
+    base = f"/p/{slug}/materials/{aid}/present"
+    listed = client.get(f"{base}/models").get_json()["projects"]
+    assert [m["id"] for p in listed for m in p["models"]] == [other]
+    saved = client.post(f"{base}/slides", json={"page_count": 4, "slides": [
+        {"layout": "page", "page": n + 1, "model_id": m} for n, m in enumerate((mid, other, stranger))]}).get_json()
+    assert [s["model_id"] for s in saved["slides"]] == [mid, other, None]
+    assert client.get(f"{base}/viewer/{other}?embed=1&presenter=1").status_code == 200
+    assert client.get(f"{base}/viewer/{stranger}?embed=1&presenter=1").status_code == 404
+    # A model that cannot be shown for now keeps its place in the talk.
+    with app.app_context():
+        db.session.get(Model3D, other).access_expires_at = datetime.now(UTC) - timedelta(days=1)
+        db.session.commit()
+    again = client.post(f"{base}/slides", json={"page_count": 4, "slides": saved["slides"]}).get_json()
+    assert again["slides"][1]["model_id"] == other
+
+
+def test_slide_keeps_its_own_view(app, client):
+    mid, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id)
+    _login(client)
+    view = {"camera": {"orbit": "10deg 70deg 2m"}, "junk": 1}
+    slide = client.post(f"/p/{slug}/materials/{aid}/present/slides", json={"page_count": 4, "slides": [
+        {"layout": "page", "page": 1, "model_id": mid, "view": view, "steps": [{"view": view}]}]}).get_json()["slides"][0]
+    assert slide["view"] == slide["steps"][0]["view"] and slide["scene_id"] is None
+    assert slide["view"]["camera"] == {"orbit": "10deg 70deg 2m"} and "junk" not in slide["view"]
+
+
+def _pdf_with_text(path, words):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    for word in words:
+        page = writer.add_blank_page(width=400, height=225)
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 20 Tf 20 100 Td ({word}) Tj ET".encode())
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+    writer.write(path)
+
+
+def test_viewer_link_is_the_owners_choice_and_hides_what_is_private(app, client):
+    mid, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id)
+    with app.app_context():
+        attachment = db.session.get(ProjectAttachment, aid)
+        _pdf_with_text(os.path.join(app.config["PDF_FOLDER"], attachment.preview_pdf_path), ["Shown", "Secretpage"])
+        db.session.get(Paper, paper_id).visibility = "public"
+        db.session.commit()
+    _login(client)
+    base = f"/p/{slug}/materials/{aid}/present"
+    visitor = app.test_client()
+    slides = [
+        {"layout": "page", "page": 1, "model_id": mid, "notes": "Whisper"}, {"layout": "page", "page": 2, "skip": True},
+        {"layout": "text", "title": "Hiddentitle", "skip": True}, {"layout": "qr", "title": "Scan", "target": "talk"},
+    ]
+    client.post(f"{base}/slides", json={"page_count": 2, "slides": slides})
+    assert "/t/" not in client.get(base).get_data(as_text=True).split('"links"')[1][:300]
+    link = client.post(f"{base}/share", json={"on": True}).get_json()["url"]
+    path = "/t/" + link.split("/t/")[1]
+    client.post(f"{base}/slides", json={"page_count": 2, "slides": slides})  # saving keeps the link
+
+    page = visitor.get(path)
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200 and "noindex" in page.headers["X-Robots-Tag"]
+    assert "Scan" in html and mid in html
+    for private in ("Whisper", "Hiddentitle", 'id="edit-btn"', 'id="share-dialog"', "csrf_token", f"/materials/{aid}"):
+        assert private not in html
+    from pypdf import PdfReader
+
+    raw = visitor.get(f"{path}/slides.pdf").data
+    text = [p.extract_text() for p in PdfReader(io.BytesIO(raw)).pages]
+    assert text == ["Shown", ""] and b"Secretpage" not in raw
+    viewer = visitor.get(f"{path}/viewer/{mid}?embed=1&presenter=1")
+    assert viewer.status_code == 200 and viewer.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert "window.viewerMotion = {" in viewer.get_data(as_text=True)
+    assert visitor.get(f"{path}/media/qr-talk.png").mimetype == "image/png"
+    assert visitor.get(f"{path}/media/talk_{aid}_{'a' * 32}.png").status_code == 404
+
+    for wrong in (path + "x", path[:-1], f"/t/{aid}", f"/t/{aid}-", "/t/abc-def"):
+        assert visitor.get(wrong).status_code == 404
+    with app.app_context():
+        db.session.get(Paper, paper_id).visibility = "private"
+        db.session.commit()
+    assert mid not in visitor.get(path).get_data(as_text=True)
+    assert visitor.get(f"{path}/viewer/{mid}?embed=1&presenter=1").status_code == 404
+    client.post(f"{base}/share", json={"on": False})
+    assert visitor.get(path).status_code == 404
+
+
+def test_viewer_link_is_not_for_other_editors(app, client):
+    from models import ProjectCollaborator, User
+
+    _, paper_id, slug = _make_model(app)
+    _make_model(app, email="editor@example.com")
+    aid = _attachment(app, paper_id)
+    with app.app_context():
+        editor = User.query.filter_by(email="editor@example.com").one()
+        db.session.add(ProjectCollaborator(paper_id=paper_id, user_id=editor.id, email=editor.email))
+        db.session.commit()
+    _login(client, "editor@example.com")
+    assert client.get(f"/p/{slug}/materials/{aid}/present").status_code == 200
+    assert client.post(f"/p/{slug}/materials/{aid}/present/share", json={"on": True}).status_code == 403
+
+
+def test_dashboard_lists_talks(app, client):
+    _, _, slug = _make_model(app)
+    _login(client)
+    _new_talk(client, slug, start="blank", title="Congress 2027")
+    html = client.get("/dashboard").get_data(as_text=True)
+    assert "data-dashboard-talks" in html and "Congress 2027" in html

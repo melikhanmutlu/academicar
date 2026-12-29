@@ -21,17 +21,20 @@ Two routes, both for project editors:
 from __future__ import annotations
 
 import glob
+import hmac
 import io
 import json
 import logging
 import os
 import re
+import secrets
+import shutil
 import time
 import uuid
 from datetime import UTC, datetime
 
 from flask import (
-    Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for,
+    Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for,
 )
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
@@ -51,14 +54,16 @@ presentation_bp = Blueprint("presentation", __name__)
 POWERPOINT_JOB = "powerpoint_glb"
 # The viewer's font stylesheet (templates/viewer.html), so both share one saved copy.
 FONTS_URL = "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
+OUTLINES = ("case", "thesis", "lecture")
 TALK_TYPE = "talk"  # ProjectAttachment.file_type of a "New talk": seen by editors only, with or without a file
 MAX_SLIDES = 400
 MAX_SLIDE_TITLE = 200
 MAX_SLIDE_TEXT = 2000
 MAX_CLICK_STEPS = 12
 MAX_NOTES = 4000
-LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "references")
+LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "references", "qr")
 VIEWER_LAYOUTS = ("page", "text", "model")  # may carry the viewer; "compare" carries two
+QR_TARGETS = ("project", "talk")
 MOTIONS = ("turn", "closer", "sweep", "explode")
 TRANSITIONS = ("none", "fade", "push")
 MOVE_SPEEDS = ("none", "fast", "normal", "slow")
@@ -244,7 +249,7 @@ def _presentable_models(project: Paper) -> list[Model3D]:
 
 
 def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict | None = None,
-               attachment_id: int | None = None) -> dict | None:
+               attachment_id: int | None = None, clean_view=None) -> dict | None:
     """Whitelist a talk: ``{"v": 2, "deck": {...}, "slides": [...]}``, slides in order.
 
     Every slide has a ``layout``. A ``page`` shows PDF page ``page`` (``skip``
@@ -256,6 +261,10 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     ``hold`` (page, text) keeps the model of the slide before it open instead;
     ``compare`` holds a second one in ``b``. ``reveal``: one text line per click.
     ``notes``: for the speaker only.
+    Instead of a saved scene a slide, a step or ``b`` can hold its own ``view``,
+    set with "Use the view on screen" (``clean_view(model_id, state)`` whitelists
+    it). ``qr`` shows the code of its ``target``: "project", "talk" (the viewer
+    link) or a model id.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -265,7 +274,11 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
         model_id = item.get("model_id")
         if not isinstance(model_id, str) or model_id not in model_ids:
             return {"model_id": None, "scene_id": None}
-        return {"model_id": model_id, "scene_id": scene(model_id, item.get("scene_id"))}
+        return {"model_id": model_id, **shown(model_id, item)}
+
+    def shown(model_id, item):
+        view = clean_view(model_id, item["view"]) if clean_view and isinstance(item.get("view"), dict) else None
+        return {"scene_id": None, "view": view} if view else {"scene_id": scene(model_id, item.get("scene_id"))}
 
     def scene(model_id, scene_id):
         if isinstance(scene_id, bool) or not isinstance(scene_id, int):
@@ -303,6 +316,9 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             slide["media"] = media(item.get("media"))
             if item.get("loop") is True:
                 slide["loop"] = True
+        if layout == "qr":
+            target = item.get("target")
+            slide["target"] = target if isinstance(target, str) and (target in QR_TARGETS or target in model_ids) else "project"
         if layout in VIEWER_LAYOUTS or layout == "compare":
             slide.update(viewer(item))
         if layout == "compare":
@@ -314,7 +330,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
                 slide["motion"] = motion(item)
             steps = item.get("steps") if isinstance(item.get("steps"), list) else []
             steps = [
-                {"scene_id": scene(slide["model_id"], step.get("scene_id")), "motion": motion(step)}
+                {**shown(slide["model_id"], step), "motion": motion(step)}
                 for step in steps[:MAX_CLICK_STEPS] if isinstance(step, dict)
             ]
             if steps:
@@ -331,6 +347,47 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     return {"v": 2, "deck": deck, "slides": slides}
 
 
+def _talk_models(project: Paper, attachment: ProjectAttachment, raw=None) -> tuple[list[Model3D], list[Model3D]]:
+    """The models a talk can show, and those it may name. It can show the
+    project's own and the ones it uses from other projects this person edits.
+    One saved in the talk that cannot be shown now (its access ended, or a
+    co-author added it from a project this person cannot open) keeps its place."""
+    own = _presentable_models(project)
+    saved = _named_models(attachment.model_slides)
+    ids = (saved | _named_models(raw)) - {m.id for m in own}
+    others = Model3D.query.filter(Model3D.id.in_(ids)).all() if ids else []
+    usable = own + [m for m in others if _can_borrow(m)]
+    return usable, usable + [m for m in others if m.id in saved and m not in usable]
+
+
+def _named_models(raw) -> set[str]:
+    slides = raw.get("slides") if isinstance(raw, dict) else None
+    slides = [s for s in slides if isinstance(s, dict)] if isinstance(slides, list) else []
+    names = [value for s in slides for value in (
+        s.get("model_id"), s.get("target"), s["b"].get("model_id") if isinstance(s.get("b"), dict) else None)]
+    return {value for value in names if isinstance(value, str) and len(value) == 36}
+
+
+def _can_borrow(model: Model3D) -> bool:
+    from app import paper_is_deleted
+
+    return not paper_is_deleted(model.paper) and can_edit_project(model.paper) and model_access_status(model) == "active"
+
+
+def _clean_for(attachment: ProjectAttachment, raw, page_count: int | None, models: list[Model3D]) -> dict | None:
+    from scenes import clean_scene_state
+
+    rows = {m.id: m for m in models}
+
+    def clean_view(model_id, state):
+        try:
+            return clean_scene_state(state, rows[model_id])
+        except ValueError:
+            return None
+
+    return clean_talk(raw, page_count, set(rows), _scene_ids(models), attachment.id, clean_view)
+
+
 def stored_talk(attachment: ProjectAttachment, models: list[Model3D]) -> dict | None:
     """The saved talk, or None when nothing was saved yet. Talks saved before
     slides had layouts are a list of 3D slides placed after PDF pages
@@ -338,13 +395,15 @@ def stored_talk(attachment: ProjectAttachment, models: list[Model3D]) -> dict | 
     turns ``{"legacy": [...]}`` into the pages with those slides between them."""
     model_ids = {m.id for m in models}
     raw = attachment.model_slides
+    if isinstance(raw, dict) and "legacy" in raw:
+        raw = raw["legacy"]
     if isinstance(raw, list):
         legacy = [
             {"after": item["after"], "model_id": item["model_id"]} for item in raw
             if isinstance(item, dict) and isinstance(item.get("after"), int) and item.get("model_id") in model_ids
         ]
         return {"legacy": legacy} if legacy else None
-    return clean_talk(raw, None, model_ids, _scene_ids(models), attachment.id)
+    return _clean_for(attachment, raw, None, models)
 
 
 def talk_media_paths(attachment_id: int) -> list[str]:
@@ -395,8 +454,8 @@ def _presenter_material_or_abort(slug: str, attachment_id: int) -> tuple[Paper, 
     return project, attachment
 
 
-def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
-    from app import model_asset_token
+def _model_payload(model: Model3D, viewer_endpoint: str, **route) -> dict:
+    from app import model_asset_token, model_resolver_url, project_visibility
     from viewer_lighting import model_lighting
 
     from layer_editor import model_layers
@@ -422,9 +481,10 @@ def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
         # with every visitor tool (see view_model's ``presenter`` flag), served
         # under the presenter page so its service worker keeps it offline.
         "viewer_url": url_for(
-            "presentation.present_viewer", slug=slug, attachment_id=attachment_id, model_id=model.id,
-            embed=1, presenter=1,
+            viewer_endpoint, **route, model_id=model.id, embed=1, presenter=1,
         ),
+        "link": model_resolver_url(model),  # what its QR code opens
+        "private": project_visibility(model.paper) == "private",
         "scenes": [
             {"id": scene.id, "title": scene.title, "description": scene.description or ""} for scene in model.scenes
         ] if scenes_enabled(model) else [],
@@ -435,8 +495,6 @@ def draft_slides(project: Paper, models: list[Model3D]) -> list[dict]:
     """A first version of a talk from what the project already holds: a title
     slide, the abstract, one slide per saved scene (or per model) with the
     scene's own title and text, and the project's articles as references."""
-    from scenes import scenes_enabled
-
     byline = " · ".join(str(part) for part in (project.authors, project.institution, project.year) if part)
     slides = [{"layout": "title", "title": project.title or "", "text": byline}]
     article = next((a for a in project.articles if (a.abstract or "").strip()), None)
@@ -444,8 +502,20 @@ def draft_slides(project: Paper, models: list[Model3D]) -> list[dict]:
     if abstract:
         sentences = re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-ÞĀ-Ž0-9])", abstract)
         slides.append({"layout": "text", "title": "Overview", "text": "\n".join(sentences[:4]), "reveal": True})
+    slides += model_slides(models)
+    references = _reference_lines(project)
+    if references:
+        slides.append({"layout": "references", "title": "References", "text": references})
+    return slides
+
+
+def model_slides(models: list[Model3D]) -> list[dict]:
+    """One slide per saved scene, or per model without scenes."""
+    from scenes import scenes_enabled
+
+    slides = []
     for model in models:
-        name = model.display_name or os.path.splitext(model.original_filename or "")[0] or "3D model"
+        name = _model_name(model)
         scenes = list(model.scenes) if scenes_enabled(model) else []
         if not scenes:
             slides.append({"layout": "text", "title": name, "text": model.description or "", "model_id": model.id})
@@ -454,6 +524,14 @@ def draft_slides(project: Paper, models: list[Model3D]) -> list[dict]:
                 "layout": "text", "title": scene.title, "text": scene.description or "",
                 "model_id": model.id, "scene_id": scene.id,
             })
+    return slides
+
+
+def _model_name(model: Model3D) -> str:
+    return model.display_name or os.path.splitext(model.original_filename or "")[0] or "3D model"
+
+
+def _reference_lines(project: Paper) -> str:
     references = []
     for item in project.articles:
         year = f"({item.year})" if item.year else None
@@ -462,9 +540,62 @@ def draft_slides(project: Paper, models: list[Model3D]) -> list[dict]:
             parts.append(f"https://doi.org/{item.doi}")
         if parts:
             references.append(" ".join(parts))
-    if references:
-        slides.append({"layout": "references", "title": "References", "text": "\n".join(references)})
-    return slides
+    return "\n".join(references)
+
+
+def outline_slides(kind: str, project: Paper, models: list[Model3D]) -> list[dict]:
+    """A ready outline ("case", "thesis" or "lecture"): slide titles in their
+    usual order with the project's own models in place. What belongs on a slide
+    is said in its speaker notes, so nothing unfinished can reach the audience."""
+    byline = " · ".join(str(part) for part in (project.authors, project.institution, project.year) if part)
+
+    def text(title, notes, layout="text", **more):
+        return {"layout": layout, "title": title, "text": "", "notes": notes, **more}
+
+    title = {"layout": "title", "title": project.title or "", "text": byline}
+    views = model_slides(models) or [text("The 3D model", "Upload a 3D model to this project and choose it here.")]
+    references = {
+        "layout": "references", "title": "References", "text": _reference_lines(project),
+        "notes": "One reference per line.",
+    }
+    first = next(iter(models), None)
+    code = {
+        "layout": "qr", "title": "Open the model on your phone", "text": "", "target": first.id if first else "project",
+    }
+    if kind == "case":
+        return [
+            title,
+            text("Patient", "Age, sex, complaint and history. Nothing that identifies the patient.", reveal=True),
+            text("Imaging", "Add one CT, MR or X-ray picture. Remove names and dates from it first.", "text_media"),
+            *views,
+            text("Findings", "What the imaging and the model show, one finding per line.", reveal=True),
+            text("Management", "What was decided and why. What else was considered?", reveal=True),
+            text("Outcome", "Follow-up, with a picture if you have one.", "text_media"),
+            text("Take-home messages", "Three lines at most.", reveal=True),
+            code, references,
+        ]
+    if kind == "thesis":
+        return [
+            title,
+            text("Background", "The problem and what is already known, in three or four lines."),
+            text("Aim", "The question, and your hypothesis."),
+            text("Materials and methods", "Sample, imaging, segmentation and analysis. Add a flow chart if you have one.", "text_media"),
+            *views,
+            text("Results", "Add your main figure. One message per slide: duplicate this slide for the next result.", "text_media"),
+            text("Discussion", "How your results compare with earlier work."),
+            text("Limitations", "Name them before the jury does."),
+            text("Conclusion", "Answer the question from the Aim slide."),
+            code, references,
+            text("Thank you", "Leave this slide on screen for the questions.", "title"),
+        ]
+    return [
+        title,
+        text("Learning goals", "What students can do after this lecture, one goal per line.", reveal=True),
+        *views,
+        text("Question for the class", "Ask it, wait, then open the model and let a student show the answer."),
+        text("Summary", "One line for each learning goal.", reveal=True),
+        code, references,
+    ]
 
 
 @presentation_bp.route("/projects/<slug>/talks", methods=["POST"])
@@ -493,8 +624,12 @@ def create_talk(slug):
             talk.title = title[:300] or talk.title
         else:
             models = _presentable_models(project)
-            slides = draft_slides(project, models) if start == "draft" else [{"layout": "title", "title": "", "text": ""}]
-            title = title or (project.title if start == "draft" else "Untitled talk")
+            slides = (
+                draft_slides(project, models) if start == "draft"
+                else outline_slides(start, project, models) if start in OUTLINES
+                else [{"layout": "title", "title": "", "text": ""}]
+            )
+            title = title or ("Untitled talk" if start == "blank" else project.title or "Untitled talk")
             talk = ProjectAttachment(
                 project_id=project.id, title=title[:300], original_filename=TALK_TYPE, file_type=TALK_TYPE, source_path="",
                 model_slides=clean_talk({"slides": slides}, 0, {m.id for m in models}, _scene_ids(models)),
@@ -515,11 +650,95 @@ def create_talk(slug):
     return redirect(url_for("presentation.present_material", slug=slug, attachment_id=talk.id, edit=1))
 
 
+@presentation_bp.route("/projects/<slug>/talks/<int:attachment_id>/copy", methods=["POST"])
+@login_required
+def copy_talk(slug, attachment_id):
+    """A second version of a talk, with its own files: last year's lecture
+    stays as it was. The copy has no viewer link."""
+    from app import cleanup_file, log_audit
+
+    project, talk = _presenter_material_or_abort(slug, attachment_id)
+    back = redirect(url_for("project_detail", slug=slug, _anchor="talks"))
+    if talk.file_type != TALK_TYPE:
+        abort(404)
+    if talk.source_path and not talk.preview_pdf_path:
+        flash("The slides are still being prepared. Copy the talk when they are ready.", "danger")
+        return back
+    folder = current_app.config["PDF_FOLDER"]
+    new_paths = []
+
+    def duplicate(name, new_name):
+        source, target = os.path.join(folder, os.path.basename(name)), os.path.join(folder, new_name)
+        ensure_local(source, f"pdfs/{os.path.basename(name)}")
+        shutil.copyfile(source, target)
+        new_paths.append(target)
+        return new_name
+
+    try:
+        copy = ProjectAttachment(
+            project_id=project.id, title=f"{(talk.title or 'Talk')[:290]} (copy)", original_filename=talk.original_filename,
+            file_type=TALK_TYPE, source_path="", preview_status=talk.preview_status, order_index=len(project.attachments),
+        )
+        if talk.source_path:
+            ext = os.path.splitext(talk.source_path)[1]
+            copy.source_path = duplicate(talk.source_path, f"material_{uuid.uuid4().hex}{ext}")
+        if talk.preview_pdf_path:
+            copy.preview_pdf_path = (
+                copy.source_path if talk.preview_pdf_path == talk.source_path
+                else duplicate(talk.preview_pdf_path, f"preview_{uuid.uuid4().hex}.pdf")
+            )
+        db.session.add(copy)
+        db.session.flush()
+        used = json.dumps(talk.model_slides or {})
+        for path in talk_media_paths(talk.id):
+            name = os.path.basename(path)
+            if name in used:
+                duplicate(name, name.replace(f"talk_{talk.id}_", f"talk_{copy.id}_", 1))
+        slides = json.loads(used.replace(f'"talk_{talk.id}_', f'"talk_{copy.id}_'))
+        if isinstance(slides, dict):
+            slides.pop("share", None)
+        copy.model_slides = slides or None
+        db.session.commit()
+    except (OSError, SQLAlchemyError):
+        db.session.rollback()
+        for path in new_paths:
+            cleanup_file(path)
+        logger.exception("Could not copy talk %s", attachment_id)
+        flash("The talk could not be copied. Please try again.", "danger")
+        return back
+    for path in new_paths:
+        mirror_file(path, f"pdfs/{os.path.basename(path)}")
+    log_audit("talk_copied", user_id=current_user.id, resource_id=str(copy.id))
+    return redirect(url_for("presentation.present_material", slug=slug, attachment_id=copy.id, edit=1))
+
+
+@presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/models")
+@login_required
+def other_models(slug, attachment_id):
+    """Models of the person's other projects, to bring into this talk."""
+    from sqlalchemy.orm import selectinload
+
+    from app import active_paper_query
+    from collaborators import shared_projects_for
+
+    project, _ = _presenter_material_or_abort(slug, attachment_id)
+    projects = active_paper_query().options(selectinload(Paper.models)).filter_by(user_id=current_user.id).order_by(Paper.created_at.desc()).all()
+    projects += shared_projects_for(current_user)
+    return jsonify({"projects": [
+        {"title": other.title, "models": [
+            _model_payload(m, "presentation.present_viewer", slug=slug, attachment_id=attachment_id) for m in _presentable_models(other)
+        ]}
+        for other in projects if other.id != project.id and _presentable_models(other)
+    ]})
+
+
 @presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present")
 @login_required
 def present_material(slug, attachment_id):
+    from app import project_landing_url, project_visibility
+
     project, attachment = _presenter_material_or_abort(slug, attachment_id)
-    models = _presentable_models(project)
+    models, named = _talk_models(project, attachment)
     _drop_unused_media(attachment)
     base = {"slug": slug, "attachment_id": attachment.id}
     return render_template(
@@ -529,10 +748,15 @@ def present_material(slug, attachment_id):
         ready=bool(attachment.preview_pdf_path) or not attachment.source_path,
         pdf_url=url_for("project_attachment_preview", **base) if attachment.preview_pdf_path else None,
         preview_pending=(not attachment.preview_pdf_path and attachment.preview_status in {"pending", "processing"}),
-        models=[_model_payload(m, slug, attachment.id) for m in models],
-        talk=stored_talk(attachment, models),
+        models=[_model_payload(m, "presentation.present_viewer", **base) for m in models],
+        talk=stored_talk(attachment, named),
+        other_models_url=url_for("presentation.other_models", **base),
         save_url=url_for("presentation.save_talk", **base),
         media_url=url_for("presentation.upload_talk_media", **base),
+        links={"project": project_landing_url(project, absolute=True), "talk": _share_url(attachment)},
+        private=project_visibility(project) == "private",
+        share_url=url_for("presentation.share_talk", **base) if project.user_id == current_user.id else None,
+        public=False,
         fonts_url=FONTS_URL,
         back_url=(
             url_for("project_detail", slug=slug, _anchor="talks") if attachment.file_type == TALK_TYPE
@@ -548,11 +772,12 @@ def save_talk(slug, attachment_id):
     payload = request.get_json(silent=True) or {}
     page_count = payload.get("page_count")
     page_count = page_count if isinstance(page_count, int) and not isinstance(page_count, bool) and page_count >= 0 else None
-    models = _presentable_models(project)
-    talk = clean_talk(payload, page_count, {m.id for m in models}, _scene_ids(models), attachment.id)
+    _, named = _talk_models(project, attachment, payload)
+    talk = _clean_for(attachment, payload, page_count, named)
     if talk is None:
         return jsonify({"ok": False, "error": "The slides are invalid."}), 400
-    attachment.model_slides = talk
+    share = _share_token(attachment)
+    attachment.model_slides = {**talk, "share": share} if share else talk
     title = payload.get("title")
     if isinstance(title, str) and title.strip():
         attachment.title = title.strip()[:300]
@@ -614,7 +839,13 @@ def upload_talk_media(slug, attachment_id):
 @presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/media/<name>")
 @login_required
 def talk_media(slug, attachment_id, name):
-    _, attachment = _presenter_material_or_abort(slug, attachment_id)
+    project, attachment = _presenter_material_or_abort(slug, attachment_id)
+    if name.startswith("qr-"):
+        return _qr_image(project, attachment, name, _talk_models(project, attachment)[1])
+    return _media_file(attachment, name)
+
+
+def _media_file(attachment: ProjectAttachment, name: str):
     match = MEDIA_NAME.fullmatch(name)
     if not match or int(match.group(1)) != attachment.id:
         abort(404)
@@ -636,9 +867,219 @@ def present_viewer(slug, attachment_id, model_id):
     the presenter's service worker only controls that path, so this is what
     lets the full viewer, with its tools, run offline."""
     project, _ = _presenter_material_or_abort(slug, attachment_id)
-    if model_id not in {m.id for m in _presentable_models(project)}:
+    model = db.session.get(Model3D, model_id)
+    if model is None or model_access_status(model) != "active" or not (model.paper_id == project.id or _can_borrow(model)):
         abort(404)
     return current_app.view_functions["view_model"](model_id)
+
+
+# --------------------------------------------------------------------------
+# QR codes on slides, and the talk's viewer link
+# --------------------------------------------------------------------------
+
+def _qr_image(project: Paper, attachment: ProjectAttachment, name: str, models: list[Model3D]):
+    """``qr-project.png``, ``qr-talk.png`` or ``qr-<model id>.png``: served
+    like the talk's pictures, so it is saved offline and packed the same way."""
+    import qrcode
+
+    from app import model_resolver_url, project_landing_url
+
+    target = name[3:].removesuffix(".png")
+    if target == "project":
+        url = project_landing_url(project, absolute=True)
+    elif target == "talk":
+        url = _share_url(attachment)
+    else:  # a model just chosen is not in the saved talk yet
+        model = next((m for m in models if m.id == target), None)
+        if model is None and current_user.is_authenticated and len(target) == 36:
+            model = db.session.get(Model3D, target)
+            model = model if model is not None and _can_borrow(model) else None
+        url = model_resolver_url(model) if model else None
+    if not url:
+        abort(404)
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=16, border=2)
+    code.add_data(url)
+    code.make(fit=True)
+    out = io.BytesIO()
+    code.make_image(fill_color="black", back_color="white").save(out, format="PNG")
+    response = current_app.response_class(out.getvalue(), mimetype="image/png")
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return response
+
+
+def _share_token(attachment: ProjectAttachment) -> str | None:
+    raw = attachment.model_slides
+    token = raw.get("share") if isinstance(raw, dict) else None
+    return token if isinstance(token, str) and token else None
+
+
+def _share_url(attachment: ProjectAttachment) -> str | None:
+    from url_helpers import public_url
+
+    token = _share_token(attachment)
+    return public_url("presentation.shared_talk", key=f"{attachment.id}-{token}") if token else None
+
+
+@presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/share", methods=["POST"])
+@login_required
+def share_talk(slug, attachment_id):
+    """Turns the talk's viewer link on or off: off until the project's owner
+    asks for it. Turning it off ends the old address for good."""
+    from app import log_audit
+
+    project, attachment = _presenter_material_or_abort(slug, attachment_id)
+    if project.user_id != current_user.id:
+        abort(403)
+    on = (request.get_json(silent=True) or {}).get("on") is True
+    raw = attachment.model_slides
+    talk = dict(raw) if isinstance(raw, dict) else {"legacy": raw} if raw else {}
+    if on:
+        talk.setdefault("share", secrets.token_urlsafe(18))
+    else:
+        talk.pop("share", None)
+    attachment.model_slides = talk or None
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"ok": False, "error": "The link could not be changed. Try again."}), 503
+    log_audit("talk_shared" if on else "talk_unshared", user_id=current_user.id, resource_id=str(attachment.id))
+    return jsonify({"ok": True, "url": _share_url(attachment)})
+
+
+def _shared_or_404(key: str) -> tuple[Paper, ProjectAttachment]:
+    from app import active_paper_query
+
+    number, _, token = key.partition("-")
+    attachment = db.session.get(ProjectAttachment, int(number)) if number.isascii() and number.isdigit() and len(number) < 10 else None
+    saved = _share_token(attachment) if attachment else None
+    if not saved or not hmac.compare_digest(saved.encode(), token.encode()):
+        abort(404)
+    project = active_paper_query().filter_by(id=attachment.project_id).first_or_404()
+    if not project_supports_feature(project, "presentation_library"):
+        abort(404)
+    return project, attachment
+
+
+def _public_talk(attachment: ProjectAttachment) -> tuple[dict | None, list[Model3D]]:
+    """What a visitor gets: no speaker notes, no hidden slides, and only models
+    whose project visitors can open."""
+    from app import paper_is_deleted, project_visibility
+
+    raw = attachment.model_slides
+    if isinstance(raw, dict) and isinstance(raw.get("slides"), list):
+        raw = {**raw, "slides": [s for s in raw["slides"] if isinstance(s, dict) and not s.get("skip")]}
+        ids = _named_models(raw)
+    else:
+        legacy = raw.get("legacy") if isinstance(raw, dict) else raw
+        ids = {item.get("model_id") for item in legacy or [] if isinstance(item, dict)}
+    models = [
+        m for m in (Model3D.query.filter(Model3D.id.in_(ids)).all() if ids else [])
+        if not paper_is_deleted(m.paper) and project_visibility(m.paper) != "private" and model_access_status(m) == "active"
+    ]
+    if not (isinstance(raw, dict) and isinstance(raw.get("slides"), list)):
+        return stored_talk(attachment, models), models
+    talk = _clean_for(attachment, raw, None, models)
+    for slide in talk["slides"]:
+        slide.pop("notes", None)
+    return talk, models
+
+
+def _shared_response(response):
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["Referrer-Policy"] = "same-origin"  # the address is the key
+    return response
+
+
+@presentation_bp.route("/t/<key>")
+def shared_talk(key):
+    from app import project_landing_url, project_visibility
+
+    project, attachment = _shared_or_404(key)
+    talk, models = _public_talk(attachment)
+    private = project_visibility(project) == "private"
+    return _shared_response(current_app.make_response(render_template(
+        "presenter.html",
+        paper=project,
+        attachment=attachment,
+        ready=bool(attachment.preview_pdf_path) or not attachment.source_path,
+        pdf_url=url_for("presentation.shared_talk_pdf", key=key) if attachment.preview_pdf_path else None,
+        preview_pending=(not attachment.preview_pdf_path and attachment.preview_status in {"pending", "processing"}),
+        models=[_model_payload(m, "presentation.shared_talk_viewer", key=key) for m in models],
+        talk=talk,
+        other_models_url=None,
+        save_url="",
+        media_url=url_for("presentation.shared_talk", key=key) + "/media",
+        links={"project": project_landing_url(project, absolute=True), "talk": _share_url(attachment)},
+        private=private,
+        share_url=None,
+        public=True,
+        fonts_url=FONTS_URL,
+        back_url=None if private else project_landing_url(project),
+    )))
+
+
+@presentation_bp.route("/t/<key>/slides.pdf")
+def shared_talk_pdf(key):
+    """The talk's file with its hidden pages left blank, so what the speaker
+    hid is not in what visitors download."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.errors import PyPdfError
+
+    _, attachment = _shared_or_404(key)
+    if not attachment.preview_pdf_path:
+        abort(404)
+    folder, name = current_app.config["PDF_FOLDER"], os.path.basename(attachment.preview_pdf_path)
+    path = os.path.join(folder, name)
+    ensure_local(path, f"pdfs/{name}")
+    if not os.path.isfile(path):
+        abort(404)
+    raw = attachment.model_slides
+    slides = raw.get("slides") if isinstance(raw, dict) else None
+    shown = {s.get("page") for s in slides if isinstance(s, dict) and not s.get("skip")} if isinstance(slides, list) else None
+    if shown is None:
+        return _shared_response(send_from_directory(folder, name, mimetype="application/pdf", max_age=300))
+    try:
+        reader = PdfReader(path)
+        if all(n in shown for n in range(1, len(reader.pages) + 1)):
+            return _shared_response(send_from_directory(folder, name, mimetype="application/pdf", max_age=300))
+        writer = PdfWriter()
+        for n, page in enumerate(reader.pages, 1):
+            if n in shown:
+                # Links and bookmarks can point at, and so carry, a hidden page.
+                for entry in ("/Annots", "/B", "/AA"):
+                    page.pop(entry, None)
+                writer.add_page(page)
+            else:
+                writer.add_blank_page(width=page.mediabox.width, height=page.mediabox.height)
+        out = io.BytesIO()
+        writer.write(out)
+    except (PyPdfError, OSError, ValueError, KeyError, TypeError):
+        logger.exception("Could not prepare the shared pages of talk %s", attachment.id)
+        abort(404)
+    response = current_app.response_class(out.getvalue(), mimetype="application/pdf")
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return _shared_response(response)
+
+
+@presentation_bp.route("/t/<key>/media/<name>")
+def shared_talk_media(key, name):
+    project, attachment = _shared_or_404(key)
+    talk, models = _public_talk(attachment)
+    if name.startswith("qr-"):
+        return _shared_response(_qr_image(project, attachment, name, models))
+    if name not in {(talk or {}).get("deck", {}).get("logo"), *(s.get("media") for s in (talk or {}).get("slides", []))}:
+        abort(404)
+    return _shared_response(_media_file(attachment, name))
+
+
+@presentation_bp.route("/t/<key>/viewer/<model_id>")
+def shared_talk_viewer(key, model_id):
+    _, attachment = _shared_or_404(key)
+    if model_id not in {m.id for m in _public_talk(attachment)[1]}:
+        abort(404)
+    g.talk_viewer = True  # view_model: the full layout with the talk's movements
+    return _shared_response(current_app.make_response(current_app.view_functions["view_model"](model_id)))
 
 
 @presentation_bp.route("/present-sw.js")

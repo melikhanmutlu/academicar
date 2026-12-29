@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Present: {{ attachment.title or attachment.original_filename }} - AcademicAR</title>
+  <title>{{ "" if public else "Present: " }}{{ attachment.title or attachment.original_filename }} - AcademicAR</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
   <link href="{{ fonts_url }}" rel="stylesheet">
   {% if not ready and preview_pending %}<meta http-equiv="refresh" content="5">{% endif %}
@@ -116,6 +116,16 @@
       .is-text-media .p-media { inset:47cqh 7cqw 5cqh; }
     }
     .p-logo { position:absolute; right:3cqw; bottom:3cqh; max-width:16cqw; max-height:8cqh; object-fit:contain; z-index:2; pointer-events:none; }
+    .is-qr .p-text { right:50%; padding-right:3cqw; }
+    .is-qr .p-text h2 { font-size:calc(var(--fit, 1) * max(4cqw, 6.4cqmin)); }
+    .is-qr .p-text p { font-size:calc(var(--fit, 1) * max(2.1cqw, 3.6cqmin)); }
+    .is-qr .p-address { font-size:calc(var(--fit, 1) * max(1.5cqw, 2.8cqmin)) !important; color:var(--s-soft); overflow-wrap:anywhere; }
+    .p-qr { position:absolute; right:8cqw; top:50%; width:min(36cqw, 72cqh); aspect-ratio:1; box-sizing:border-box; padding:2cqmin; transform:translateY(-50%); display:grid; place-items:center; border-radius:2cqmin; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.08); color:#4a4a4a; font-size:max(1.6cqw, 2.8cqmin); text-align:center; }
+    .p-qr img { display:block; width:100%; height:100%; image-rendering:pixelated; }
+    @container (max-aspect-ratio: 1/1) {
+      .is-qr .p-text { right:0; bottom:60%; padding:5cqmin 7cqw 2cqmin; }
+      .p-qr { top:42cqh; right:auto; left:50%; width:min(80cqw, 50cqh); transform:translateX(-50%); }
+    }
     /* In a thumbnail the 3D viewer is its picture. */
     .p-media.is-3d { inset:0; background:#111; color:#fff; font-size:12cqmin; font-weight:600; }
     .p-media.is-3d img { object-fit:cover; }
@@ -221,6 +231,16 @@
     .p-checks [data-state="bad"] i { background:#c62828; } .p-checks [data-state="bad"] i::before { content:"✕"; }
     .p-checks [data-state="busy"] i { box-sizing:border-box; border:2px solid var(--line); border-top-color:var(--ink); animation:p-spin .8s linear infinite; }
     @keyframes p-spin { to { transform:rotate(360deg); } }
+    .p-share-row { display:flex; gap:8px; margin-bottom:14px; }
+    .p-share-row[hidden] { display:none; }
+    .p-share-row input, #models-search { flex:1; min-width:0; width:100%; box-sizing:border-box; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; color:var(--ink); }
+    .p-dialog .p-note { font-size:13px; }
+    .p-models { max-height:min(420px, 52dvh); overflow:auto; margin-top:10px; font-size:14px; }
+    .p-models h3 { margin:14px 0 4px; font-size:13px; font-weight:600; color:var(--muted); }
+    .p-models button { appearance:none; display:flex; align-items:center; gap:12px; width:100%; padding:6px; border:0; border-radius:8px; background:none; font:inherit; text-align:left; color:var(--ink); cursor:pointer; overflow-wrap:anywhere; }
+    .p-models button:hover, .p-models button:focus-visible { background:var(--mist); }
+    .p-models button span { flex:none; width:64px; height:44px; border-radius:6px; overflow:hidden; background:var(--mist); }
+    .p-models button img { display:block; width:100%; height:100%; object-fit:cover; }
     .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:8px; }
     .p-icon[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
     #exit-btn { display:none; }
@@ -305,31 +325,33 @@
 <body>
 <div class="p-shell" id="presenter">
   <header class="p-bar">
-    <a class="p-back" href="{{ back_url }}">&larr; Back</a>
+    {% if back_url %}<a class="p-back" href="{{ back_url }}">{% if public %}Project{% else %}&larr; Back{% endif %}</a>{% elif public %}<a class="p-back" href="/">AcademicAR</a>{% endif %}
     <div class="p-title">
       <strong id="talk-name">{{ attachment.title or attachment.original_filename }}</strong>
-      <input id="talk-title" type="text" maxlength="300" value="{{ attachment.title or attachment.original_filename }}" aria-label="Name of the talk" autocomplete="off" hidden>
+      {% if not public %}<input id="talk-title" type="text" maxlength="300" value="{{ attachment.title or attachment.original_filename }}" aria-label="Name of the talk" autocomplete="off" hidden>{% endif %}
       <small>{{ paper.title }}</small>
     </div>
     <div class="p-actions">
-      <span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>
-      {% if ready %}
+      {% if not public %}<span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>{% endif %}
+      {% if ready and not public %}
       <details class="p-share" id="share-menu">
         <summary class="p-btn">Save and share</summary>
         <div>
           <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the talk runs here without internet.</small></button>
           <button type="button" id="package-btn"><strong>Download talk</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
+          <button type="button" id="pdf-btn"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
+          <button type="button" id="share-btn"><strong>Viewer link</strong><small>An address where your audience can go through the talk and turn the models.</small></button>
         </div>
       </details>
       <button type="button" class="p-btn" id="check-btn" title="Opens every slide, video and 3D model on this computer and tells you what needs attention">Check</button>
       {% endif %}
-      {% if ready %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
-      <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">Start presenting</button>
+      {% if ready and not public %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
+      <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">{{ "Full screen" if public else "Start presenting" }}</button>
     </div>
   </header>
 
   <div class="p-main">
-    {% if ready %}
+    {% if ready and not public %}
     <aside class="p-rail" id="rail" hidden aria-label="Slides">
       <div class="p-rail-head">
         <button type="button" class="p-btn is-add" id="add-slide" aria-expanded="false" aria-controls="layout-menu">+ Slide</button>
@@ -343,6 +365,7 @@
         <button type="button" data-layout="media"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#cfcfcf"/><path d="M28 12l11 6-11 6z" fill="#fff"/></svg><span>Picture or video</span></button>
         <button type="button" data-layout="model" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#202020"/><path d="M32 9l7.8 4.5v9l-7.8 4.5l-7.8-4.5v-9z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M32 18v9M32 18l7.8-4.5M32 18l-7.8-4.5" stroke="#fff" stroke-width="1.2"/></svg><span>3D model</span></button>
         <button type="button" data-layout="compare" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><rect x="32.6" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><path d="M16 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M16 18v7M16 18l6.1-3.5M16 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/><path d="M48 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M48 18v7M48 18l6.1-3.5M48 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/></svg><span>Two models</span></button>
+        <button type="button" data-layout="qr"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="12" width="20" height="3.6" rx="1" fill="#202020"/><rect x="6" y="20" width="16" height="2.6" rx="1" fill="#9a9a9a"/><g fill="none" stroke="#202020" stroke-width="2"><rect x="36" y="8" width="7" height="7"/><rect x="49" y="8" width="7" height="7"/><rect x="36" y="21" width="7" height="7"/></g><path d="M49 21h3v3h-3zM53 25h3v3h-3zM45.5 17h3v3h-3z" fill="#202020"/></svg><span>QR code</span></button>
         <button type="button" data-layout="references"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="7" width="20" height="3" rx="1" fill="#202020"/><rect x="8" y="15.0" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="19.5" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="24.0" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="28.5" width="46" height="1.6" rx="1" fill="#9a9a9a"/></svg><span>References</span></button>
       </div>
       <ol class="p-list" id="slide-list"></ol>
@@ -367,7 +390,7 @@
       <div class="p-toast" id="toast" role="alert" hidden></div>
     </main>
 
-    {% if ready %}
+    {% if ready and not public %}
     <aside class="p-edit" id="edit-panel" hidden aria-label="Edit the slide">
       <div class="p-edit-head">
         <h2 id="slide-heading">Slide</h2>
@@ -414,7 +437,12 @@
               <button type="button" class="p-btn" id="add-step" title="The next click stays on this slide and glides to another scene">Add a click</button>
               <button type="button" class="p-btn" id="replay">Play</button>
             </div>
+            <div class="p-row"><button type="button" class="p-btn" id="use-view" title="Turn the model, hide parts, cut it or colour it in the viewer, then keep that view for this slide">Use the view on screen</button></div>
           </div>
+        </div>
+        <div class="p-form" id="form-qr">
+          <label>The code opens <select id="qr-target"></select></label>
+          <p class="p-note" id="qr-note"></p>
         </div>
         <div class="p-form" id="form-notes">
           <label>Speaker notes <textarea id="slide-notes" maxlength="4000" placeholder="Only you see these, in the speaker view"></textarea></label>
@@ -427,6 +455,7 @@
             <label>Scene <select id="{{ side }}-scene"></select></label>
           </div>
           {% endfor %}
+          <div class="p-row"><button type="button" class="p-btn" id="use-views" title="Keeps both viewers as they stand now">Use the views on screen</button></div>
         </div>
         <div class="p-form">
           <h3>Whole talk</h3>
@@ -465,12 +494,29 @@
     {% endif %}
   </div>
 
-  {% if ready %}
+  {% if ready and not public %}
   <dialog class="p-dialog" id="check-dialog" aria-labelledby="check-title">
     <h2 id="check-title">Is this computer ready?</h2>
     <p id="check-result" role="status"></p>
     <ul class="p-checks" id="check-list"></ul>
     <div class="p-dialog-actions"><button type="button" class="p-btn" id="check-again">Check again</button><button type="button" class="p-btn is-primary" id="check-close">Close</button></div>
+  </dialog>
+  {% endif %}
+
+  {% if ready and not public %}
+  <dialog class="p-dialog" id="share-dialog" aria-labelledby="share-title">
+    <h2 id="share-title">Viewer link</h2>
+    <p id="share-state" role="status"></p>
+    <div class="p-share-row" id="share-row" hidden><input id="share-url" type="text" readonly aria-label="Address of the talk"><button type="button" class="p-btn" id="share-copy">Copy</button></div>
+    <p class="p-note">Speaker notes and hidden slides are not included. Turning the link off ends this address for good.</p>
+    {% if private %}<p class="p-note is-error">This project is private, so visitors see the slides without its 3D models. To show them, change the project's visibility to “Review link” or “Public”.</p>{% endif %}
+    <div class="p-dialog-actions">{% if share_url %}<button type="button" class="p-btn" id="share-toggle"></button>{% endif %}<button type="button" class="p-btn is-primary" id="share-close">Close</button></div>
+  </dialog>
+  <dialog class="p-dialog" id="models-dialog" aria-labelledby="models-title">
+    <h2 id="models-title">Models from your other projects</h2>
+    <input id="models-search" type="search" placeholder="Search models and projects" aria-label="Search models and projects" autocomplete="off">
+    <div class="p-models" id="models-list"></div>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="models-close">Cancel</button></div>
   </dialog>
   {% endif %}
 
@@ -492,7 +538,7 @@
         <button type="button" class="p-btn" id="ink-undo" disabled>Undo</button>
         <button type="button" class="p-btn" id="ink-clear" title="Clear (C)" disabled>Clear</button>
       </span>
-      <button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
+      {% if not public %}<button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>{% endif %}
       <button type="button" class="p-icon" id="exit-btn" aria-label="Stop presenting" title="Stop presenting (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </span>
   </nav>
@@ -505,7 +551,7 @@
   "models": models,
   "talk": talk,
   "save_url": save_url,
-  "csrf": csrf_token(),
+  "csrf": '' if public else csrf_token(),
   "sw_url": url_for('presentation.presenter_service_worker'),
   "pdfjs": url_for('static', filename='vendor/pdfjs/pdf.min.mjs'),
   "pdfjs_worker": url_for('static', filename='vendor/pdfjs/pdf.worker.min.mjs'),
@@ -515,6 +561,12 @@
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
   "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
   "check_js": url_for('static', filename='js/presenter-check.js', v=asset_version),
+  "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
+  "links": links,
+  "private": private,
+  "public": public,
+  "share_url": share_url,
+  "other_models_url": other_models_url,
   "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,

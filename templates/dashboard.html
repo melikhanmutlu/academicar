@@ -138,6 +138,24 @@
       No projects match this search.
     </p>
 
+    {% if talks|default([]) and not demo %}
+      <section class="latest-models reveal-up" data-dashboard-talks>
+        <div class="dashboard-list-header latest-models-header">
+          <h2>Talks</h2>
+        </div>
+        <div class="surface rounded-xl px-5 py-2">
+          <ul class="shared-project-list">
+            {% for talk in talks %}
+              {% set talk_url = url_for('presentation.present_material', slug=talk.project.slug, attachment_id=talk.id) %}
+              <li>
+                <div class="dashboard-talk"><a href="{{ talk_url }}">{{ talk.title }}</a><small>{{ talk.project.title }}</small></div>
+                <div class="topic-document-actions"><a href="{{ talk_url }}" class="is-primary">Present</a><a href="{{ talk_url }}?edit=1">Edit</a></div>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </section>
+    {% endif %}
     {% if latest_models %}
       <section class="latest-models reveal-up">
         <div class="dashboard-list-header latest-models-header">

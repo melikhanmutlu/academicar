@@ -65,13 +65,23 @@ export function createCheck(p) {
     const slidesRow = row('Slides');
     const shown = p.slides.filter((slide) => !slide.skip);
     const empty = shown.filter(p.hasNothing);
+    const bare = shown.filter((slide) => ['text', 'text_media'].includes(slide.layout) && !slide.text?.trim() && !slide.media && !p.has3D(slide));
     const lost = shown.filter((slide) => p.lostModel(slide));
     if (shown.length === empty.length) settle(slidesRow, 'bad', 'There is nothing to show yet.');
     else if (lost.length) settle(slidesRow, 'bad', `A model is missing on slide ${numbers(lost)}. It was deleted, or its access has ended.`, goTo(lost[0]));
     else if (empty.length) settle(slidesRow, 'warn', `Slide ${numbers(empty)} is empty and will be left out.`, goTo(empty[0]));
+    else if (bare.length) settle(slidesRow, 'warn', `Slide ${numbers(bare)} has only a title.`, goTo(bare[0]));
     else {
       const hidden = p.slides.length - shown.length;
       settle(slidesRow, 'ok', `${plural(shown.length, 'slide')}${hidden ? `, ${hidden} hidden` : ''}`);
+    }
+
+    // Codes that lead the audience to a closed door.
+    const closed = shown.filter((slide) => p.qrProblem(slide));
+    if (shown.some((slide) => slide.layout === 'qr')) {
+      const set = row('QR code');
+      if (closed.length) settle(set, 'bad', p.qrProblem(closed[0]), goTo(closed[0]));
+      else settle(set, 'ok', 'Phones can open the address. They need internet.');
     }
 
     // Pictures and videos, played in this browser.
@@ -85,7 +95,7 @@ export function createCheck(p) {
         if (old()) return;
         if (!ok) broken.push(name);
       }
-      const slides = p.slides.filter((slide) => broken.includes(slide.media));
+      const slides = p.slides.filter((slide) => broken.includes(slide.media || p.qrName(slide)));
       if (!broken.length) settle(set, 'ok', `${plural(names.length, 'file')} open in this browser`);
       else settle(set, 'bad', slides.length ? `The file on slide ${numbers(slides)} does not open in this browser.` : 'The logo does not open.', slides[0] && goTo(slides[0]));
     }

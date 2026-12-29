@@ -7043,6 +7043,7 @@
       const settle = async (name, value) => { try { await part(name)?.apply(value); } catch (e) { /* keep the rest of the view */ } };
 
       window.viewerMotion = {
+        picture: () => captureShot(), // for the talk's PDF
         // state: a saved view; motion: null | 'turn' | 'closer' | 'sweep' | 'explode'.
         async go(state, { duration = 1600, motion = null } = {}) {
           const move = { touched: false, arriving: true, pause: null };
