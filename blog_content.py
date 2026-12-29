@@ -1981,11 +1981,11 @@ pointing at the current version.
         "title": "What Is a STEP (.stp) File and How to Open It Without CAD",
         "description": "STEP and STP files explained: what's inside, which programs open them, and how to view and share a STEP assembly in your browser and AR without CAD.",
         "date": "2026-10-10",
-        "updated": "2026-10-19",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["STEP", "CAD", "3D viewer", "how-to"],
         "persona": "Engineers, students & collaborators",
-        "read_minutes": 6,
+        "read_minutes": 8,
         "body": """\
 ![A cutaway CAD valve assembly, half exact surfaces and half triangle mesh](/static/images/blog/covers/open-step-stp-file-online.webp)
 
@@ -1993,6 +1993,12 @@ A `.step` or `.stp` file is the most common way CAD models travel between people
 who don't use the same software. If you've received one and don't have
 SolidWorks, Fusion, or CATIA, or you need to show one to someone who doesn't, this
 guide covers what the file is and the easiest ways to open it.
+
+**Short answer:** a STEP file (`.step` or `.stp`, the same format) is a 3D CAD model
+saved in the ISO 10303 standard so any CAD program can read it. To open one for
+free, use **FreeCAD** on Windows, Mac or Linux, or **Autodesk Viewer** in a
+browser. To show it to someone on a phone, convert it to GLB and USDZ and send a
+link.
 
 ## What a STEP file is
 
@@ -2011,17 +2017,57 @@ be turned into triangles (tessellated) before a 3D viewer or AR app can draw the
 
 ![An assembly tree and its parts](/static/images/blog/inline/open-step-stp-file-online-a.webp)
 
+## Look inside: a STEP file is plain text
+
+You can open any STEP file in Notepad or TextEdit. This is the start of the
+bearing block assembly we use as an example below (eight parts, 225 KB, exported
+from the open-source CadQuery library):
+
+```text
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('Open CASCADE Model'),'2;1');
+FILE_NAME('Open CASCADE Shape Model','2026-12-29T23:00:43',('Author'),(
+    'Open CASCADE'),'Open CASCADE STEP processor 7.9','Open CASCADE 7.9'
+  ,'Unknown');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+#1 = APPLICATION_PROTOCOL_DEFINITION('international standard',
+  'automotive_design',2000,#2);
+```
+
+Three lines tell you most of what you need before you open the file in any program:
+
+- **`ISO-10303-21`** on the first line confirms it really is a STEP file. If the
+  file starts with anything else, the extension is wrong or the file is damaged.
+- **`FILE_NAME`** names the program that wrote it (here Open CASCADE). That helps
+  when colours or units come out wrong, because you know whose exporter to blame.
+- **`FILE_SCHEMA`** gives the **application protocol** (AP), the "dialect" of STEP:
+
+| Schema in the header | Protocol | What it carries |
+|---|---|---|
+| `CONFIG_CONTROL_DESIGN` | AP203 | Geometry and the assembly tree; colours are not guaranteed |
+| `AUTOMOTIVE_DESIGN` (…214…) | AP214 | Geometry, assembly, colours and layers; the most common export |
+| `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING…` | AP242 | All of the above plus product manufacturing information such as tolerances |
+
+The rest of the file is the `DATA` section: thousands of numbered entities
+(`#12 = CARTESIAN_POINT(...)`) that describe points, curves, faces and parts.
+Part names appear as `PRODUCT('Housing', ...)` lines, so a text search for
+`PRODUCT(` lists every part in the assembly without any CAD software.
+
 ## Ways to open a STEP file
 
-- **Desktop CAD:** any major CAD package imports STEP. Free options include
-  **FreeCAD** and Autodesk's free viewers.
-- **Dedicated viewers:** several free desktop and browser viewers open STEP for
-  inspection on your own machine.
-- **A hosted 3D viewer:** convert once, then open it anywhere, including on a
-  phone, and share it with others as a link.
+| You want to | Use | Works on |
+|---|---|---|
+| Edit or measure the model | **FreeCAD** (free), or any commercial CAD package | Windows, Mac, Linux |
+| Look at it once, no install | **Autodesk Viewer** in the browser (free account) | Any computer |
+| Open it in AutoCAD | the `IMPORT` command | Windows, Mac |
+| Show it to others, including on phones and in AR | a hosted viewer such as AcademicAR (converts to GLB and USDZ) | Any browser, iPhone, Android |
 
-The first two are good for your own inspection. The third is what you want when
-the goal is to **show** the model to reviewers, students, or a project partner.
+The first rows are good for your own inspection. The last one is what you want
+when the goal is to **show** the model to reviewers, students, or a project
+partner who has no CAD software.
 
 ## Opening and sharing STEP with AcademicAR
 
@@ -2041,9 +2087,16 @@ browser, with no CAD licence and nothing to install.
 
 ## Assemblies become layers
 
-Multi-part models get a **Layers panel** with one layer per part, and repeated
-parts such as a set of bolts are grouped. Viewers can hide the housing to see the
-mechanism, fade a cover, or recolour parts. The **section plane** and **2D slice
+Multi-part models get a **Layers panel** with one layer per part, named after
+the parts in the STEP file. Viewers can hide the housing to see the
+mechanism, fade a cover, or recolour parts.
+
+![The eight-part bearing block STEP in the AcademicAR viewer, with the cap and four screws hidden in the Layers panel](/static/images/blog/inline/open-step-stp-file-online-viewer.webp)
+*Our example STEP after upload: the part names and colours come straight from the
+file, and hiding the cap and screws shows the bronze bushing around the shaft.
+The model card reports its real size, 12.0 × 6.2 × 14.0 cm, from the STEP units.*
+
+ The **section plane** and **2D slice
 view** cut through the assembly like a section view on a drawing. For more on
 engineering use, see [From STEP to AR](/blog/step-cad-assemblies-ar-engineering).
 
@@ -2648,6 +2701,7 @@ and one link that opens AR on any phone.*
         "title": "How to Add a 3D Model to PowerPoint (and Let the Audience Explore It)",
         "description": "Four ways to put a 3D model in a PowerPoint presentation: native 3D models, rendered images, video, and a QR code that opens the model in 3D and AR on every phone.",
         "date": "2026-10-17",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["PowerPoint", "teaching", "presentations", "how-to"],
         "persona": "Lecturers, researchers & conference speakers",
@@ -2659,6 +2713,12 @@ A 3D model makes a lecture or conference talk easier to follow: one rotating
 object explains what three static views can't. PowerPoint gives you more than one
 way to bring it in, and they suit different situations. Here are the four routes,
 what each is good at, and when to combine them.
+
+**Short answer:** in PowerPoint for Microsoft 365, 2019 or later (Windows or Mac),
+go to **Insert → 3D Models** and pick a GLB, FBX, OBJ, STL, PLY or 3MF file from
+your computer. Drag the 3D control in the middle of the model to rotate it. If you
+don't see 3D Models in the Insert tab, see the troubleshooting list under
+route 1 below.
 
 ![Four ways to bring a 3D model into a slide deck and what each one keeps](/static/images/blog/powerpoint-3d-options.svg)
 *Native 3D, images, video, or a live link: what each route keeps.*
@@ -2676,7 +2736,40 @@ animations such as a turntable.
 material quality, no layers or sections, and older PowerPoint versions or other
 presentation tools that won't show it.
 
+The model is saved inside the .pptx, so it works without internet once inserted.
+
 ![A slide with a 3D model and rotation handles](/static/images/blog/inline/add-3d-model-to-powerpoint-a.webp)
+
+### A PowerPoint-ready copy from AcademicAR
+
+Files prepared for the web are often compressed with **Draco**, which keeps them
+small in a browser but which PowerPoint's 3D import can't be relied on to read.
+If your model is on AcademicAR, click **PowerPoint** under the model (or
+*Download for PowerPoint* on its edit page). You get a plain GLB made for
+Insert → 3D Models:
+
+- Draco compression removed, so PowerPoint can read the geometry.
+- Your saved default view applied: hidden layers left out, faded ones kept faded.
+- Very dense models (above 400,000 triangles) simplified so the deck stays fast.
+
+![The PowerPoint download link on an AcademicAR model card](/static/images/blog/inline/add-3d-model-to-powerpoint-download.webp)
+*The PowerPoint link sits next to Copy link, Embed and QR on every ready model.*
+
+### If 3D Models is missing or the model won't load
+
+- **No 3D Models button:** the feature needs PowerPoint for Microsoft 365 or
+  PowerPoint 2019 or later. PowerPoint 2016 and earlier can't insert 3D models;
+  use an image, a video or a QR code instead (routes 2 to 4 below).
+- **The file is refused or appears empty:** the GLB is probably Draco- or
+  meshopt-compressed. Use an uncompressed export, such as the PowerPoint copy
+  above.
+- **An OBJ appears grey:** its colours live in a separate `.mtl` file and
+  textures. Convert the model to a single GLB first so the materials travel with it.
+- **The deck becomes slow or huge:** the model has too many triangles. Simplify it
+  or use a lighter copy; one rotating object rarely needs scan-level detail.
+- **It shows on your laptop but not on the venue PC:** the venue's PowerPoint may
+  be older. Add a fallback image on the same slide, or bring the talk on your own
+  laptop.
 
 ## 2. Use rendered images
 
@@ -2720,6 +2813,9 @@ and a QR code in the corner for anyone who wants to explore. For teaching, save
 instead of a slide sequence. You can also attach the deck itself to the
 project, so students find the slides and the model on one page.
 
+If the venue Wi-Fi is unreliable, the
+[offline presenting guide](/blog/present-3d-without-wifi-offline-powerpoint-presenter)
+shows how to keep live 3D slides working without internet.
 To put the same model on a course page or lab website, see
 [how to embed a 3D model](/blog/embed-3d-model-website).
 
@@ -2740,6 +2836,17 @@ phone's browser and in AR.
 
 Native PowerPoint 3D models don't carry over to other tools. Images, MP4 video,
 and a QR code with a link work everywhere.
+
+### Why can't I see 3D Models in the Insert tab?
+
+Your PowerPoint is probably 2016 or older. 3D models need PowerPoint for
+Microsoft 365 or PowerPoint 2019 or later, on Windows or Mac.
+
+### Why won't PowerPoint open my GLB file?
+
+The most common reason is compression made for the web (Draco or meshopt).
+Export an uncompressed GLB, or download the PowerPoint copy of the model from
+AcademicAR, which removes the compression for you.
 
 *[Create a free account](/auth/register), upload a model, and put its QR code on
 your next slide.*
