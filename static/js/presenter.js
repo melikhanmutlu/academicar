@@ -688,6 +688,7 @@ function handleKey(key) {
 window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest?.('select, input, textarea')) return;
+  if (event.target.closest?.('dialog, .p-share')) return;
   if (event.target.closest?.('.p-edit, .p-rail') && [' ', 'Enter'].includes(event.key)) return;
   if (event.target === divider && event.key.startsWith('Arrow')) return;
   if (handleKey(event.key)) {
@@ -771,6 +772,9 @@ async function sendSlides() {
 
 const editBtn = document.getElementById('edit-btn');
 
+// The model a slide asks for can be gone: deleted, or its access has ended.
+const lostModel = (slide) => [slide.model_id, slide.b?.model_id].some((id) => id && !modelsById[id]);
+
 async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const { createEditor } = await import(data.editor_js);
@@ -828,7 +832,7 @@ function viewerModels() {
 }
 
 function offlineUrls() {
-  const urls = [location.href, data.presenter_js, data.stage_js, data.fonts, ...mediaNames().map(mediaAddress)];
+  const urls = [location.href, data.presenter_js, data.stage_js, data.check_js, data.fonts, ...mediaNames().map(mediaAddress)];
   if (data.pdf_url) urls.push(data.pdf_url, data.pdfjs, data.pdfjs_worker);
   for (const m of viewerModels()) {
     // The viewer's page, its model and the studio lighting preset; its scripts,
@@ -969,17 +973,54 @@ async function downloadTalk() {
 }
 packageBtn?.addEventListener('click', downloadTalk);
 
+// Whether this browser holds the talk exactly as it is now.
 async function checkOffline() {
-  if (data.package) return;
+  if (data.package) return false;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null'); } catch { /* ignore */ }
-  if (!saved || !window.caches) return;
+  if (!saved || !window.caches) return false;
   const cache = await caches.open('academicar-present-v1');
   const missing = [];
   for (const url of offlineUrls()) if (!(await cache.match(url, { ignoreVary: true }))) missing.push(url);
   // Online, the page itself is always fresh: what was saved must be this very talk.
-  if (missing.length || (navigator.onLine && saved.talk !== talkJson())) setOffline('', 'Changed since last offline save');
-  else setOffline('ready', `Ready offline · ${saved.mb} MB`);
+  const current = !missing.length && (!navigator.onLine || saved.talk === talkJson());
+  if (current) setOffline('ready', `Ready offline · ${saved.mb} MB`);
+  else setOffline('', 'Changed since last offline save');
+  return current;
+}
+
+// ---- before the talk -----------------------------------------------------
+
+let checker = null;
+document.getElementById('check-btn')?.addEventListener('click', async () => {
+  if (!checker) {
+    const { createCheck } = await import(data.check_js);
+    checker = createCheck({
+      mediaNames, mediaUrl, isVideo, hasNothing, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
+      packaged: Boolean(data.package),
+      // Only what the talk shows: a talk without 3D needs no graphics.
+      shownModels: () => (slides.some(ownModel) ? viewerModels() : []),
+      get slides() { return slides; },
+      async edit(slide) {
+        if (!editor?.open) await toggleEditor(true);
+        show(slides.indexOf(slide), 0);
+      },
+    });
+  }
+  checker.open();
+});
+
+// "Save and share": closes on a choice, a click elsewhere or Esc.
+const shareMenu = document.getElementById('share-menu');
+if (shareMenu) {
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('#share-menu > summary') && shareMenu.open) shareMenu.open = false;
+  });
+  shareMenu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    shareMenu.open = false;
+    shareMenu.querySelector('summary').focus();
+  });
 }
 
 // ---- start ---------------------------------------------------------------

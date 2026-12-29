@@ -162,7 +162,7 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
   policy.content = POLICY;
   doc.head.querySelector('meta[charset]').after(policy);
   await assetsIn(doc);
-  doc.querySelectorAll('.p-back, .p-offline, #offline-btn, #package-btn, #edit-btn, #edit-panel, #rail, #talk-title').forEach((el) => el.remove());
+  doc.querySelectorAll('.p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #edit-btn, #edit-panel, #rail, #talk-title').forEach((el) => el.remove());
   if (models.length) for (const url of data.draco) await download(url);
   for (const model of models) if (model.environment?.startsWith('/')) await download(model.environment);
   for (const [n, url] of media.entries()) {
@@ -188,6 +188,7 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
     package: true,
     csrf: '',
     save_url: '',
+    check_js: '',
     stage_js: await download(data.stage_js),
     pdfjs: data.pdf_url ? await download(data.pdfjs) : '',
     pdfjs_worker: data.pdf_url ? await download(data.pdfjs_worker) : '',

@@ -409,6 +409,7 @@ def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
         "id": model.id,
         "name": model.display_name or model.original_filename or "3D model",
         "src": url_for("serve_glb", unique_id=model.id, filename="model.glb") + f"?v={model_asset_token(model)}",
+        "expires": model.access_expires_at.isoformat() if model.access_expires_at else None,
         "poster": url_for("serve_poster", unique_id=model.id) if model.poster_path else None,
         "parts": len(model_layers(model)),
         "hidden": sorted(hidden),

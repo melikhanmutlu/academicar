@@ -26,7 +26,6 @@
     .p-btn[aria-pressed="true"] { border-color:var(--ink); background:var(--soft); }
     .p-btn.is-primary { background:var(--ink); border-color:var(--ink); color:#fff; }
     .p-btn:disabled { opacity:.55; cursor:default; }
-    .p-short { display:none; }
     .p-offline { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; }
     .p-offline i { width:8px; height:8px; border-radius:50%; background:#c9c9c9; display:inline-block; }
     .p-offline.is-ready i { background:#16a34a; }
@@ -194,6 +193,34 @@
     #deck-theme button { width:52px; height:32px; border-radius:6px; font-size:13px; font-weight:600; }
     #deck-accent button { width:26px; height:26px; border-radius:50%; background:var(--s-accent, #ff682c); border-color:transparent; }
     .p-saved { padding:8px 16px 10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .p-share { position:relative; }
+    .p-share summary { list-style:none; user-select:none; }
+    .p-share summary::-webkit-details-marker { display:none; }
+    .p-share summary::after { content:""; display:inline-block; width:6px; height:6px; margin:0 2px 3px 8px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+    .p-share > div { position:absolute; right:0; top:calc(100% + 8px); z-index:50; width:min(340px, calc(100vw - 24px)); padding:6px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 40px rgba(0,0,0,.12); }
+    .p-share button { appearance:none; display:block; width:100%; padding:10px 12px; border:0; border-radius:8px; background:none; font:inherit; text-align:left; color:var(--ink); cursor:pointer; }
+    .p-share button:hover, .p-share button:focus-visible { background:var(--mist); }
+    .p-share button:disabled { opacity:.5; cursor:default; }
+    .p-share strong, .p-share small { display:block; }
+    .p-share strong { font-size:14px; font-weight:600; }
+    .p-share small { margin-top:2px; color:var(--muted); font-size:12.5px; line-height:1.4; }
+    .p-dialog { width:min(520px, calc(100vw - 32px)); max-height:min(720px, calc(100dvh - 32px)); box-sizing:border-box; padding:22px; border:1px solid var(--line); border-radius:16px; color:var(--ink); box-shadow:0 20px 60px rgba(0,0,0,.18); }
+    .p-dialog::backdrop { background:rgba(20,20,20,.45); }
+    .p-dialog h2 { margin:0 0 6px; font-size:18px; }
+    .p-dialog p { margin:0 0 14px; color:var(--muted); line-height:1.5; }
+    .p-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
+    .p-checks { list-style:none; margin:0; padding:0; }
+    .p-checks li { display:flex; align-items:flex-start; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
+    .p-checks li > div { flex:1; min-width:0; }
+    .p-checks strong, .p-checks small { display:block; overflow-wrap:anywhere; }
+    .p-checks strong { font-size:14px; font-weight:600; }
+    .p-checks small { margin-top:2px; color:var(--muted); font-size:13px; line-height:1.4; }
+    .p-checks i { flex:none; width:20px; height:20px; border-radius:50%; margin-top:1px; display:grid; place-items:center; color:#fff; font:700 12px/1 Inter, sans-serif; }
+    .p-checks [data-state="ok"] i { background:#1f8a4c; } .p-checks [data-state="ok"] i::before { content:"✓"; }
+    .p-checks [data-state="warn"] i { background:#a65f00; } .p-checks [data-state="warn"] i::before { content:"!"; }
+    .p-checks [data-state="bad"] i { background:#c62828; } .p-checks [data-state="bad"] i::before { content:"✕"; }
+    .p-checks [data-state="busy"] i { box-sizing:border-box; border:2px solid var(--line); border-top-color:var(--ink); animation:p-spin .8s linear infinite; }
+    @keyframes p-spin { to { transform:rotate(360deg); } }
     .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:8px; }
     .p-icon[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
     #exit-btn { display:none; }
@@ -249,7 +276,7 @@
       .p-edit-head { grid-template-columns:auto 1fr; align-items:center; padding:8px 12px; }
       .p-edit-head .p-row { justify-content:flex-end; gap:6px; }
       .p-icon { width:34px; height:34px; }
-      .p-shell.is-editing .p-offline, .p-shell.is-editing #offline-btn, .p-shell.is-editing #package-btn, .p-shell.is-editing .p-title small { display:none; }
+      .p-shell.is-editing .p-offline, .p-shell.is-editing .p-title small { display:none; }
       .p-split[data-mode="compare"] .p-pane-3d iframe { width:100%; height:calc(50% - 1px); left:0; right:0; }
       .p-pane-3d iframe[data-side="a"] { bottom:auto; }
       .p-pane-3d iframe[data-side="b"] { top:auto; bottom:0; }
@@ -260,6 +287,9 @@
       .p-divider { width:auto; height:12px; margin:-4px 0; cursor:row-resize; }
       .p-divider::before { top:50%; bottom:auto; left:0; right:0; width:auto; height:1px; transform:translateY(-50%); }
       .p-divider::after { width:36px; height:4px; }
+      .p-bar { position:relative; }
+      .p-share { position:static; }
+      .p-share > div { top:auto; left:12px; right:12px; width:auto; margin-top:8px; }
       .p-nav { flex-wrap:wrap; gap:8px; padding:8px 10px; }
       .p-count { min-width:52px; }
       .p-views, .p-tools { margin-left:0; }
@@ -269,8 +299,6 @@
       .p-nav.is-drawing > :not(.p-tools), .p-nav.is-drawing #laser-btn { display:none; }
       .p-actions { gap:6px; }
       .p-actions .p-btn { padding:6px 11px; font-size:13px; }
-      .p-long { display:none; }
-      .p-short { display:inline; }
     }
   </style>
 </head>
@@ -285,8 +313,16 @@
     </div>
     <div class="p-actions">
       <span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>
-      <button type="button" class="p-btn" id="offline-btn" title="Save the slides and the 3D models in this browser so the talk runs without internet"><span class="p-long">Make available offline</span><span class="p-short">Save offline</span></button>
-      {% if ready %}<button type="button" class="p-btn" id="package-btn" title="One file with the slides, the 3D viewer and the models. Copy it to any computer and open it in Chrome or Edge, without internet.">Download talk</button>{% endif %}
+      {% if ready %}
+      <details class="p-share" id="share-menu">
+        <summary class="p-btn">Save and share</summary>
+        <div>
+          <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the talk runs here without internet.</small></button>
+          <button type="button" id="package-btn"><strong>Download talk</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
+        </div>
+      </details>
+      <button type="button" class="p-btn" id="check-btn" title="Opens every slide, video and 3D model on this computer and tells you what needs attention">Check</button>
+      {% endif %}
       {% if ready %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
       <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">Start presenting</button>
     </div>
@@ -429,6 +465,15 @@
     {% endif %}
   </div>
 
+  {% if ready %}
+  <dialog class="p-dialog" id="check-dialog" aria-labelledby="check-title">
+    <h2 id="check-title">Is this computer ready?</h2>
+    <p id="check-result" role="status"></p>
+    <ul class="p-checks" id="check-list"></ul>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="check-again">Check again</button><button type="button" class="p-btn is-primary" id="check-close">Close</button></div>
+  </dialog>
+  {% endif %}
+
   <nav class="p-nav" id="nav" aria-label="Slides">
     <button type="button" class="p-btn" id="prev-btn" aria-label="Previous slide">&larr;</button>
     <span class="p-count" id="count">–</span>
@@ -469,6 +514,7 @@
             "https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_decoder.wasm"],
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
   "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
+  "check_js": url_for('static', filename='js/presenter-check.js', v=asset_version),
   "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,
