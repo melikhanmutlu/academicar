@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block html_lang %}tr{% endblock %}
+{% block title %}Tıpta 3 boyutlu model paylaşımı: kongre, tez ve ders için | AcademicAR{% endblock %}
+{% block meta_description %}BT, MR ya da segmentasyondan hazırladığınız 3 boyutlu modeli kongre sunumunuza, posterinize, tezinize veya dersinize ekleyin. Karekodu okutan kişi modeli telefonunda açar.{% endblock %}
+{% block og_title %}Vakanızın 3 boyutlu modelini sunumda ve telefonda gösterin{% endblock %}
+{% block og_description %}BT, MR ya da segmentasyondan hazırladığınız modeli kongre sunumunuza, posterinize, tezinize veya dersinize ekleyin.{% endblock %}
+{% block og_image %}{{ public_url('static', filename='images/tip/kongre.webp') }}{% endblock %}
+
+{% set sales_email = config.get('INSTITUTIONAL_EMAIL') or config.get('CONTACT_EMAIL') or 'info@academicar.com' %}
+{% macro usd(value) %}{{ ('%.2f'|format(value)).replace('.', ',') }} dolar{% endmacro %}
+
+{% block head %}
+<link rel="preload" as="image" href="{{ url_for('static', filename='images/tip/pelvis-poster.webp') }}" fetchpriority="high">
+<script type="module" src="https://unpkg.com/@google/model-viewer@4.3.0/dist/model-viewer.min.js"></script>
+<style>
+  .tip-viewer { position: relative; height: 520px; border: 1px solid #e8e8e8; border-radius: 8px; background: #f5f5f5; overflow: hidden; }
+  .tip-viewer model-viewer { width: 100%; height: 100%; --poster-color: #f5f5f5; --progress-bar-color: #ff682c; }
+  .tip-layers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tip-layers button { min-height: 40px; padding: 8px 16px; border: 1px solid #d9d9d9; border-radius: 20px; background: #fff; color: #202020; font-size: 14px; font-weight: 600; }
+  .tip-layers button[aria-pressed="true"] { background: #202020; border-color: #202020; color: #fff; }
+  .tip-layers button:focus-visible { outline: 2px solid #ff682c; outline-offset: 2px; }
+  .tip-form .flash-stack { max-width: none; margin: 0 0 16px; padding: 0; }
+  @media (max-width: 640px) { .tip-layers button { padding: 8px 12px; font-size: 13px; } .tip-viewer { height: 400px; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 py-10 sm:py-12 sm:px-6 lg:px-8">
+
+  <header class="grid gap-8 lg:grid-cols-12 lg:gap-10 lg:items-center">
+    <div class="lg:col-span-5">
+      <p class="text-sm font-semibold text-[#ff682c] mb-3">Hekimler ve tıp fakülteleri için</p>
+      <h1 class="font-serif text-4xl sm:text-5xl lg:text-[2.4rem] font-bold text-[#202020] leading-tight mb-5">Vakanızın 3&nbsp;boyutlu modelini sunumda ve telefonda gösterin</h1>
+      <p class="text-lg text-[#4d4d4d] leading-relaxed mb-8">BT, MR ya da segmentasyondan hazırladığınız modeli yüklüyorsunuz. Sunumunuza ekleyebilir, karekodunu posterinize veya tezinize koyabilirsiniz. Karekodu okutan kişi modeli telefonunda açar, uygulama kurmaz.</p>
+      <div class="flex flex-wrap gap-3">
+        <a href="{{ url_for('auth.register') }}" class="inline-flex items-center justify-center rounded-md px-5 py-3 text-sm font-semibold text-white bg-[#202020] hover:bg-black transition-colors">Ücretsiz deneyin</a>
+        <a href="#gorusme" class="inline-flex items-center justify-center rounded-md px-5 py-3 text-sm font-semibold text-[#202020] border border-[#202020] hover:bg-[#f5f5f5] transition-colors">Görüşme isteyin</a>
+      </div>
+    </div>
+    <figure class="lg:col-span-7 min-w-0">
+      <div class="tip-viewer">
+        <model-viewer id="tipViewer"
+          src="{{ url_for('static', filename='models/pelvis-arteries.glb') }}"
+          poster="{{ url_for('static', filename='images/tip/pelvis-poster.webp') }}"
+          alt="Pelvis, bel omurları, aort ve iliak arterlerin 3 boyutlu modeli"
+          ar ar-modes="scene-viewer webxr quick-look"
+          camera-controls disable-zoom touch-action="pan-y"
+          auto-rotate auto-rotate-delay="1500" rotation-per-second="14deg"
+          camera-orbit="25deg 82deg 1.12m" field-of-view="26deg"
+          interaction-prompt="none" shadow-intensity="0" exposure="0.75" tone-mapping="neutral" environment-image="legacy">
+          <button slot="ar-button" type="button" class="absolute top-4 right-4 rounded-full bg-[#202020] text-white text-sm font-semibold px-4 py-2.5">Masanızda görün</button>
+        </model-viewer>
+      </div>
+      <div class="tip-layers" role="group" aria-label="Kemik katmanı">
+        <button type="button" data-bone="1" aria-pressed="true">Kemik görünür</button>
+        <button type="button" data-bone="0.3" aria-pressed="false">Kemik saydam</button>
+        <button type="button" data-bone="0" aria-pressed="false">Yalnızca damarlar</button>
+      </div>
+      <figcaption class="mt-3 text-sm text-[#6b6b6b] leading-relaxed">Modeli sürükleyerek çevirebilirsiniz. Eğitim ve sunum içindir, tanı için değildir. Model <a class="underline underline-offset-4" href="https://zenodo.org/records/10047292" rel="noopener" target="_blank">TotalSegmentator veri setinden</a> üretildi, <a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/deed.tr" rel="noopener" target="_blank">CC BY 4.0</a>.</figcaption>
+    </figure>
+  </header>
+
+  <section class="mt-20" aria-labelledby="kullanim">
+    <h2 id="kullanim" class="font-serif text-2xl sm:text-3xl font-bold text-[#202020] mb-6">Modelinizi nerede kullanabilirsiniz?</h2>
+    <div class="grid gap-8 sm:grid-cols-3 sm:gap-6">
+      {% for img, alt, title, body in [
+        ('kongre', 'İnternet bağlantısı olmadan açılan kongre slaydında kalp ve aort modeli', 'Kongre sunumunda',
+         'Modeli PDF slaytlarınızın arasına ekleyip anlatırken çevirebilirsiniz. Sunumu bilgisayarınıza önceden kaydederseniz salonda internet gerekmez.'),
+        ('poster', 'Üzerinde pelvis modeli ve karekod bulunan kongre posteri', 'Posterde ve derste',
+         'Karekodu postere, slayta ya da ders notuna koyarsınız. Okutan kişi siz yanında olmasanız da modeli inceleyebilir.'),
+        ('tez', 'Kalp modeli şeklinin yanında karekod bulunan tez sayfası', 'Tezde ve makalede',
+         'Basılı şekil tek açıdan görünür. Yanındaki karekod modelin tamamını açar. Modeli sonradan düzeltirseniz karekod aynı kalır.')
+      ] %}
+      <figure class="min-w-0">
+        <img src="{{ url_for('static', filename='images/tip/' ~ img ~ '.webp') }}" alt="{{ alt }}" width="960" height="720" loading="lazy" decoding="async" class="block w-full h-auto rounded-lg border border-[#e8e8e8] bg-white">
+        <figcaption class="mt-4">
+          <h3 class="text-[#202020] text-lg font-semibold mb-1">{{ title }}</h3>
+          <p class="text-[#4d4d4d] leading-relaxed">{{ body }}</p>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    <p class="mt-4 text-sm text-[#6b6b6b]">Görseller temsilidir.</p>
+  </section>
+
+  <section class="mt-20" aria-labelledby="nasil">
+    <h2 id="nasil" class="font-serif text-2xl sm:text-3xl font-bold text-[#202020] mb-6">Model nasıl hazırlanıyor?</h2>
+    <ol class="grid gap-5 sm:grid-cols-3">
+      {% for title, body in [
+        ('Dosyanızı yükleyin', 'STL, OBJ, GLB, FBX veya STEP dosyanız varsa onu yükleyin. Yoksa anonimleştirdiğiniz DICOM serisini ZIP olarak ya da NIfTI, NRRD, DICOM-SEG segmentasyonunuzu verebilirsiniz.'),
+        ('Görünümü ayarlayın', 'Segmentasyondaki her yapı ayrı bir katman olur. Rengini ve saydamlığını değiştirebilir, etiket ekleyebilir, kesit alabilirsiniz.'),
+        ('Bağlantıyı veya karekodu paylaşın', 'Model bilgisayarda ve telefonda, tarayıcının içinde açılır. İzleyen kişinin üye olması gerekmez.')
+      ] %}
+      <li class="border border-[#e8e8e8] rounded-lg p-6">
+        <span class="text-[#6b6b6b] text-sm font-semibold">{{ loop.index }}. adım</span>
+        <h3 class="text-[#202020] font-semibold mt-1 mb-1">{{ title }}</h3>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">{{ body }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="mt-20" aria-labelledby="veri">
+    <h2 id="veri" class="font-serif text-2xl sm:text-3xl font-bold text-[#202020] mb-6">Hasta verisine ne oluyor?</h2>
+    <div class="grid gap-x-8 gap-y-6 sm:grid-cols-3 border-t border-[#202020] pt-6">
+      <div>
+        <h3 class="text-[#202020] font-semibold mb-2">Yüklemeden önce</h3>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">Hasta bilgilerini siz silersiniz. Verinin anonim olduğunu, kullanım hakkınızı ve etik sorumluluğu onaylamadan yükleme başlamaz.</p>
+      </div>
+      <div>
+        <h3 class="text-[#202020] font-semibold mb-2">Dönüştürdükten sonra</h3>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">Yüklediğiniz ham DICOM ya da segmentasyon dosyasını sileriz. Geriye 3 boyutlu model kalır.</p>
+      </div>
+      <div>
+        <h3 class="text-[#202020] font-semibold mb-2">Paylaşırken</h3>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">Projeniz siz açana kadar yalnızca size görünür. İsterseniz bağlantıyı bilen kişilere, isterseniz herkese açabilirsiniz.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mt-20" aria-labelledby="fiyat">
+    <h2 id="fiyat" class="font-serif text-2xl sm:text-3xl font-bold text-[#202020] mb-2">Ne kadar tutuyor?</h2>
+    <p class="text-[#4d4d4d] mb-6 max-w-2xl">Ücreti model başına bir kez ödersiniz, abonelik yoktur. Ücretsiz başlayıp aynı modeli sonradan yükseltebilirsiniz, karekod değişmez.</p>
+    <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {% for plan, note in [
+        (plans.free, 'Kart bilgisi istemiyoruz. Görüntüleyicide AcademicAR filigranı bulunur.'),
+        (plans.academic, 'Tez, makale ve poster için yeterli bir süre. Filigran bulunmaz.'),
+        (plans.extended_archive, 'Uzun süre erişilmesi gereken yayınlar ve ders modelleri için. Filigran bulunmaz.')
+      ] %}
+      <div class="border border-[#e8e8e8] rounded-lg p-6">
+        <p class="font-serif text-2xl font-bold text-[#202020]">{{ usd(plan.price_usd) if plan.price_usd else 'Ücretsiz' }}</p>
+        <p class="text-[#202020] font-semibold mt-1 mb-2">Model {{ windows[plan.key] }} açık kalır</p>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">{{ note }}</p>
+      </div>
+      {% endfor %}
+      <div class="rounded-lg p-6 bg-[#f5f5f5]">
+        <p class="font-serif text-2xl font-bold text-[#202020]">Bölümünüz için</p>
+        <p class="text-[#202020] font-semibold mt-1 mb-2">Yıllık sözleşme</p>
+        <p class="text-[#4d4d4d] text-sm leading-relaxed">Hocalar ve asistanlar ayrıca ödeme yapmaz, yükledikleri modeller bölümün ortak kotasından düşer.</p>
+        <a href="{{ url_for('demo_institution', source='tip') }}" class="inline-block mt-3 text-sm font-semibold text-[#202020] underline underline-offset-4">Örnek kurum panelini açın</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="gorusme" class="mt-20 rounded-lg bg-[#f5f5f5] p-5 sm:p-10 grid gap-8 lg:grid-cols-2 lg:gap-12 scroll-mt-20" aria-labelledby="gorusme-baslik">
+    <div>
+      <h2 id="gorusme-baslik" class="font-serif text-2xl sm:text-3xl font-bold text-[#202020] mb-4">Kendi vakanızla birlikte deneyelim</h2>
+      <p class="text-[#4d4d4d] leading-relaxed mb-4">Hangi branşta olduğunuzu ve modeli nerede kullanmak istediğinizi yazın. Size dönüp uygun bir zaman belirleyelim, görüşmede örnek bir modeli birlikte açalım.</p>
+      <p class="text-[#4d4d4d] leading-relaxed mb-4">Lütfen bu forma hasta bilgisi yazmayın.</p>
+      <p class="text-[#4d4d4d] leading-relaxed">E-posta yazmak isterseniz: <a class="text-[#202020] underline underline-offset-4" href="mailto:{{ sales_email }}">{{ sales_email }}</a></p>
+    </div>
+    <div class="tip-form min-w-0">
+      <div data-inquiry-flash></div>
+      <form method="POST" action="{{ url_for('medical_tr') }}#gorusme" class="space-y-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set inquiry = inquiry or {} %}
+        <div>
+          <label class="field-label" for="contact_name">Adınız soyadınız</label>
+          <input class="field-input" id="contact_name" name="contact_name" autocomplete="name" value="{{ inquiry.get('contact_name', '') }}" required maxlength="120">
+        </div>
+        <div>
+          <label class="field-label" for="institution_name">Kurumunuz ve branşınız</label>
+          <input class="field-input" id="institution_name" name="institution_name" autocomplete="organization" value="{{ inquiry.get('institution_name', '') }}" required maxlength="200">
+        </div>
+        <div>
+          <label class="field-label" for="email">E-posta adresiniz</label>
+          <input class="field-input" id="email" name="email" type="email" autocomplete="email" value="{{ inquiry.get('email', '') }}" required maxlength="200">
+        </div>
+        <div>
+          <label class="field-label" for="message">Modeli nerede kullanmak istiyorsunuz? (isteğe bağlı)</label>
+          <textarea class="field-input" id="message" name="message" rows="4" maxlength="5000">{{ inquiry.get('message', '') }}</textarea>
+        </div>
+        <button type="submit" class="inline-flex w-full items-center justify-center rounded-md px-5 py-3 text-sm font-semibold text-white bg-[#202020] hover:bg-black transition-colors">Görüşme isteyin</button>
+      </form>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const viewer = document.getElementById('tipViewer');
+    const buttons = [...document.querySelectorAll('[data-bone]')];
+    let opacity = 1;
+    const apply = () => {
+      const bone = viewer.model && viewer.model.materials.find((m) => m.name === 'Kemikler');
+      if (!bone) return;
+      const [r, g, b] = bone.pbrMetallicRoughness.baseColorFactor;
+      bone.setAlphaMode(opacity === 1 ? 'OPAQUE' : opacity === 0 ? 'MASK' : 'BLEND');
+      bone.setAlphaCutoff(0.5);
+      bone.pbrMetallicRoughness.setBaseColorFactor([r, g, b, opacity]);
+    };
+    viewer.addEventListener('load', apply);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) viewer.removeAttribute('auto-rotate');
+    buttons.forEach((button) => button.addEventListener('click', () => {
+      opacity = Number(button.dataset.bone);
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      apply();
+    }));
+    // Show form messages next to the form, where the visitor is after sending.
+    const stack = document.querySelector('.flash-stack');
+    if (stack) {
+      document.querySelector('[data-inquiry-flash]').appendChild(stack);
+      window.addEventListener('load', () => document.getElementById('gorusme').scrollIntoView());
+    }
+  })();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{% block html_lang %}en{% endblock %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -160,6 +160,7 @@
             <a href="{{ url_for('pricing') }}">Pricing</a>
             <a href="{{ url_for('blog_index') }}">Blog</a>
             <a href="{{ url_for('faq') }}">FAQ</a>
+            <a href="{{ url_for('medical_tr') }}" lang="tr" hreflang="tr">Tıp için (Türkçe)</a>
           </nav>
 
           <nav class="site-footer-col" aria-label="Company">

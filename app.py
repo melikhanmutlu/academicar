@@ -6157,9 +6157,24 @@ def register_routes(app: Flask) -> None:
             return redirect(url_for("contact"))
         return render_template("contact.html")
 
+    @app.route("/tip", methods=["GET", "POST"], endpoint="medical_tr")
     @app.route("/institutional", methods=["GET", "POST"])
     @limiter.limit("5 per hour", methods=["POST"])
     def institutional_inquiry():
+        # /tip is the Turkish page for physicians: same enquiry form, own copy.
+        turkish = request.endpoint == "medical_tr"
+
+        def page(**context):
+            if not turkish:
+                return render_template("institutional.html", **context)
+            plans = get_license_plans()
+            windows = {
+                key: f"{days // 365} yıl" if days % 365 == 0 else f"{days} gün"
+                for key, days in ((key, plan.duration_days) for key, plan in plans.items())
+                if days
+            }
+            return render_template("tip.html", plans=plans, windows=windows, **context)
+
         # Unlike /contact this is NOT gated by CONTACT_ENABLED: B2B leads are
         # the point of the institutional offering, so the form stays live even
         # while the general contact inbox is disabled.
@@ -6179,21 +6194,31 @@ def register_routes(app: Flask) -> None:
             # Validation errors re-render with what the visitor typed instead
             # of redirecting to an empty form.
             if not institution_name or not contact_name or not email:
-                flash("Please fill in the institution name, your name, and your work email.", "danger")
-                return render_template("institutional.html", inquiry=inquiry)
+                flash(
+                    "Lütfen adınızı, kurumunuzu ve e-posta adresinizi yazın."
+                    if turkish
+                    else "Please fill in the institution name, your name, and your work email.",
+                    "danger",
+                )
+                return page(inquiry=inquiry)
             if (
                 "@" not in email
                 or "." not in email.rsplit("@", 1)[-1]
                 or any(ch.isspace() or ord(ch) < 32 for ch in email)
             ):
-                flash("Please enter a valid work email address.", "danger")
-                return render_template("institutional.html", inquiry=inquiry)
+                flash(
+                    "E-posta adresi geçerli görünmüyor, kontrol eder misiniz?"
+                    if turkish
+                    else "Please enter a valid work email address.",
+                    "danger",
+                )
+                return page(inquiry=inquiry)
             from utils import email as email_utils
 
             recipient = current_app.config.get("CONTACT_EMAIL") or "info@academicar.com"
             delivered = email_utils.send_email(
                 recipient,
-                "AcademicAR institutional inquiry",
+                "AcademicAR görüşme talebi (/tip)" if turkish else "AcademicAR institutional inquiry",
                 (
                     f"Institution: {institution_name}\n"
                     f"Contact: {contact_name}\n"
@@ -6209,18 +6234,26 @@ def register_routes(app: Flask) -> None:
                 "institution_inquiry_submitted",
                 details={**inquiry, "delivered": bool(delivered)},
             )
-            queue_ga_event("generate_lead", form="institutional")
+            queue_ga_event("generate_lead", form="tip" if turkish else "institutional")
             if delivered is False:
                 public_email = current_app.config.get("INSTITUTIONAL_EMAIL") or recipient
                 flash(
-                    f"We saved your inquiry, but our email notification failed. "
+                    f"Talebinizi kaydettik ama bize bildirim e-postası gitmedi. "
+                    f"Hemen görmemiz için {public_email} adresine de yazabilir misiniz?"
+                    if turkish
+                    else f"We saved your inquiry, but our email notification failed. "
                     f"To be sure we see it soon, please also write to {public_email}.",
                     "warning",
                 )
-                return render_template("institutional.html", inquiry=inquiry)
-            flash("Thanks — we received your inquiry and will reach out shortly.", "success")
-            return redirect(url_for("institutional_inquiry"))
-        return render_template("institutional.html")
+                return page(inquiry=inquiry)
+            flash(
+                "Teşekkürler, talebinizi aldık. Size e-postayla döneceğiz."
+                if turkish
+                else "Thanks — we received your inquiry and will reach out shortly.",
+                "success",
+            )
+            return redirect(url_for(request.endpoint))
+        return page()
 
     @app.route("/blog")
     def blog_index():
@@ -6373,6 +6406,7 @@ def register_routes(app: Flask) -> None:
             "faq",
             "about",
             "ar_for_index",
+            "medical_tr",
             "blog_index",
             "terms",
             "privacy",
