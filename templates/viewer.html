@@ -1482,7 +1482,7 @@
       max-field-of-view="60deg"
       min-camera-orbit="auto auto 5%"
       bounds="tight"
-      interaction-prompt="{{ 'none' if presenter_view else 'auto' }}"
+      {% if presenter_view %}interaction-prompt="none"{% else %}interaction-prompt="auto"{% endif %}
       autoplay
       animation-crossfade-duration="300"
       reveal="auto">

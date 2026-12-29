@@ -7,7 +7,7 @@
   <title>Present: {{ attachment.title or attachment.original_filename }} - AcademicAR</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
   <link href="{{ fonts_url }}" rel="stylesheet">
-  <script type="module" src="https://unpkg.com/@google/model-viewer@4.3.0/dist/model-viewer.min.js" crossorigin="anonymous"></script>
+  {% if not ready and preview_pending %}<meta http-equiv="refresh" content="5">{% endif %}
   <style>
     :root { --ink:#202020; --muted:#6b6b6b; --line:#e8e8e8; --soft:#f5f5f5; --mist:#efefef; --accent:#ff682c; }
     * { box-sizing:border-box; }
@@ -55,81 +55,150 @@
     .p-split[data-mode="split"] .p-divider { display:block; }
     .p-split[data-mode="model"] .p-pane-slide { display:none; }
     .p-split[data-mode="model"] .p-pane-3d { flex:1 1 0; }
+    .p-split[data-mode="compare"] .p-pane-slide { display:none; }
+    .p-split[data-mode="compare"] .p-pane-3d { display:block; flex:1 1 0; }
+    .p-pane-3d iframe[data-side="a"] { right:auto; width:calc(50% - 1px); }
+    .p-pane-3d iframe[data-side="b"] { left:auto; right:0; width:calc(50% - 1px); }
+    .p-side { position:absolute; top:22px; left:25%; transform:translateX(-50%); max-width:26%; z-index:2; padding:6px 14px; border-radius:999px; background:rgba(255,255,255,.92); color:#202020; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+    .p-side[data-side="b"] { left:75%; }
     .p-views { display:none; gap:4px; margin-left:8px; }
     .p-views.is-on { display:inline-flex; }
     .p-views .p-btn { padding:6px 12px; }
     .p-slide { position:relative; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); overflow:hidden; }
-    /* Title / text slide: sized by its own box, so it reads the same full
-       screen, beside the viewer and in the editor (--fit shrinks long text). */
-    .p-slide.is-text { container-type:size; }
+    .p-slide canvas { display:block; width:100%; height:100%; object-fit:contain; }
+    /* A slide made here: every size follows its own box (cqw / cqmin), so it
+       reads the same full screen, beside the viewer and as a thumbnail; --fit
+       shrinks long text. */
+    .p-slide.is-made { container-type:size; background:var(--s-bg); color:var(--s-ink); --s-bg:#fff; --s-ink:#202020; --s-soft:#4a4a4a; --s-line:#e8e8e8; --s-accent:#ff682c; }
+    .is-made[data-theme="paper"] { --s-bg:#f7f3ea; --s-ink:#2a2620; --s-soft:#5c5548; --s-line:#e4dccb; }
+    .is-made[data-theme="dark"] { --s-bg:#141414; --s-ink:#f7f7f7; --s-soft:#bdbdbd; --s-line:#333; }
+    .is-made[data-theme="navy"] { --s-bg:#10203c; --s-ink:#f4f7fc; --s-soft:#b9c6dc; --s-line:#2b3f63; }
+    .is-made[data-accent="blue"], #deck-accent [data-accent="blue"] { --s-accent:#2f6fed; }
+    .is-made[data-accent="green"], #deck-accent [data-accent="green"] { --s-accent:#1f9254; }
+    .is-made[data-accent="crimson"], #deck-accent [data-accent="crimson"] { --s-accent:#d32f4f; }
+    .is-made[data-accent="violet"], #deck-accent [data-accent="violet"] { --s-accent:#7c4ddb; }
+    .is-made[data-accent="gold"], #deck-accent [data-accent="gold"] { --s-accent:#b98a1c; }
+    .is-made[data-font="serif"] { font-family:Georgia, "Times New Roman", serif; }
     .p-text { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:safe center; gap:calc(var(--fit, 1) * max(2.6cqw, 3.4cqmin)); padding:6cqmin 7cqw; overflow:hidden; }
     .p-text h2 { margin:0; font-size:calc(var(--fit, 1) * max(5cqw, 7cqmin)); line-height:1.12; letter-spacing:-.02em; font-weight:600; overflow-wrap:anywhere; text-wrap:balance; }
-    .p-text p, .p-text ul { margin:0; font-size:calc(var(--fit, 1) * max(2.5cqw, 3.9cqmin)); line-height:1.45; color:#4a4a4a; overflow-wrap:anywhere; }
+    .p-text p, .p-text ul, .p-text ol { margin:0; font-size:calc(var(--fit, 1) * max(2.5cqw, 3.9cqmin)); line-height:1.45; color:var(--s-soft); overflow-wrap:anywhere; }
     .p-text ul { padding-left:1.1em; display:grid; gap:.45em; }
-    .p-text li::marker { color:var(--accent); }
-    .p-text .is-empty { color:#b5b5b5; }
+    .p-text li::marker { color:var(--s-accent); }
+    .p-text .is-empty { opacity:.35; }
     .p-text li, .p-text p { transition:opacity .45s, transform .45s; }
     .p-text .is-waiting { opacity:0; transform:translateY(.4em); }
     .is-editing .p-text .is-waiting { opacity:.35; transform:none; }
-    .p-slide canvas { display:block; width:100%; height:100%; object-fit:contain; }
-    .p-slide model-viewer { position:absolute; inset:0; width:100%; height:100%; background:#fff; --poster-color:#fff; }
-    .p-model-label { position:absolute; left:16px; bottom:14px; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:999px; padding:5px 12px 5px 8px; pointer-events:none; }
-    .p-model-label b { font-size:11px; letter-spacing:.06em; color:#fff; background:var(--accent); border-radius:999px; padding:2px 7px; }
-    .p-model-hint { position:absolute; right:16px; bottom:14px; z-index:2; font-size:12px; color:var(--muted); pointer-events:none; }
-    .p-spin { position:absolute; right:16px; top:14px; z-index:2; }
+    .is-title .p-text { padding-right:14cqw; }
+    .is-title .p-text::before { content:""; width:max(7cqw, 9cqmin); height:max(.6cqw, .8cqmin); background:var(--s-accent); }
+    .is-title .p-text h2 { font-size:calc(var(--fit, 1) * max(6.4cqw, 9cqmin)); }
+    .is-title .p-text p { font-size:calc(var(--fit, 1) * max(2.7cqw, 4cqmin)); }
+    .is-references .p-text { justify-content:safe center; gap:calc(var(--fit, 1) * max(2cqw, 2.8cqmin)); }
+    .is-references .p-text h2 { font-size:calc(var(--fit, 1) * max(3.6cqw, 5.4cqmin)); }
+    .is-references .p-text ol { padding-left:1.6em; display:grid; gap:.5em; font-size:calc(var(--fit, 1) * max(1.7cqw, 2.9cqmin)); }
+    .p-media { position:absolute; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+    .p-media img, .p-media video { display:block; width:100%; height:100%; object-fit:contain; }
+    .p-media.is-empty { border:max(1px, .15cqw) dashed var(--s-soft); border-radius:1.2cqw; color:var(--s-soft); font-size:max(1.8cqw, 3cqmin); opacity:.6; }
+    .is-media .p-media { inset:0; }
+    .is-media .p-media.is-empty { inset:7cqmin; }
+    .is-media .p-text { inset:auto 0 0; padding:7cqmin 5cqw 4cqmin; gap:.8cqmin; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.72)); z-index:1; pointer-events:none; }
+    .is-media .p-text > * { pointer-events:auto; }
+    .is-media:has(video) .p-logo { display:none; }
+    /* A video keeps its controls at the bottom, so its caption goes on top. */
+    .is-media:has(video) .p-text { inset:0 0 auto; padding:4cqmin 5cqw 7cqmin; background:linear-gradient(rgba(0,0,0,.72), transparent); }
+    .is-media .p-text h2 { font-size:max(2.6cqw, 4.4cqmin); }
+    .is-media .p-text p { font-size:max(1.8cqw, 3cqmin); color:rgba(255,255,255,.86); }
+    .is-text-media .p-text { right:50%; padding-right:3cqw; }
+    .is-text-media .p-text h2 { font-size:calc(var(--fit, 1) * max(3.8cqw, 6cqmin)); }
+    .is-text-media .p-text p, .is-text-media .p-text ul { font-size:calc(var(--fit, 1) * max(2.1cqw, 3.6cqmin)); }
+    .is-text-media .p-media { inset:7cqh 5cqw 7cqh 52cqw; }
+    @container (max-aspect-ratio: 1/1) {
+      .is-text-media .p-text { right:0; bottom:55%; padding:5cqmin 7cqw 2cqmin; }
+      .is-text-media .p-media { inset:47cqh 7cqw 5cqh; }
+    }
+    .p-logo { position:absolute; right:3cqw; bottom:3cqh; max-width:16cqw; max-height:8cqh; object-fit:contain; z-index:2; pointer-events:none; }
+    /* In a thumbnail the 3D viewer is its picture. */
+    .p-media.is-3d { inset:0; background:#111; color:#fff; font-size:12cqmin; font-weight:600; }
+    .p-media.is-3d img { object-fit:cover; }
+    .is-text .p-media.is-3d { left:50%; }
+    .is-text.has-3d .p-text { right:50%; padding-right:2cqw; }
+    .is-compare .p-media.is-3d { right:50%; border-right:1cqw solid #fff; }
+    .is-compare .p-media.is-3d + .p-media.is-3d { left:50%; right:0; border:0; }
     .p-msg { max-width:440px; text-align:center; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px; }
     .p-msg strong { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
     .p-nav { display:flex; align-items:center; justify-content:center; gap:10px; padding:10px 16px; background:#fff; border-top:1px solid var(--line); }
     .p-count { background:linear-gradient(var(--accent),var(--accent)) left bottom / var(--steps, 0%) 2px no-repeat; padding-bottom:3px; transition:background-size .3s; min-width:84px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted); }
-    .p-edit { width:320px; flex:none; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
-    .p-edit[hidden] { display:none; }
-    .p-edit-head { padding:14px 16px; border-bottom:1px solid var(--line); }
-    .p-edit-head h2 { margin:0 0 10px; font-size:15px; }
-    .p-add { display:grid; grid-template-columns:1fr auto; gap:8px; }
-    .p-add select { width:100%; min-width:0; min-height:36px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; }
-    .p-beside { padding:12px 16px 14px; border-bottom:1px solid var(--line); display:grid; gap:8px; }
-    .p-beside[hidden] { display:none; }
-    .p-beside h3 { margin:0; font-size:13px; }
-    .p-beside label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
-    .p-beside select { width:100%; min-width:0; min-height:36px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; color:var(--ink); }
-    .p-beside input, .p-beside textarea { width:100%; min-width:0; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; color:var(--ink); }
-    .p-beside textarea { min-height:92px; resize:vertical; }
-    .p-beside .p-btn { justify-self:start; font-size:13px; }
-    .p-add .p-btn { white-space:normal; }
-    .p-move { appearance:none; border:0; background:none; color:var(--muted); cursor:pointer; padding:4px 5px; border-radius:6px; }
-    .p-move:hover { color:var(--ink); background:var(--mist); }
-    .p-move:disabled { opacity:.3; cursor:default; }
-    .p-beside label.p-check { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:13px; }
-    .p-beside label.p-check input { width:auto; margin:0; accent-color:var(--ink); }
+    .p-edit, .p-rail { flex:none; background:#fff; display:flex; flex-direction:column; min-height:0; }
+    .p-edit { width:320px; border-left:1px solid var(--line); }
+    .p-rail { position:relative; width:212px; border-right:1px solid var(--line); }
+    .p-edit[hidden], .p-rail[hidden], .p-edit [hidden], .p-rail [hidden], .p-title [hidden] { display:none !important; }
+    .p-title input { width:100%; max-width:520px; font:inherit; font-size:15px; font-weight:600; border:1px solid var(--line); border-radius:8px; padding:5px 9px; color:var(--ink); }
+    .p-rail-head { display:flex; gap:6px; padding:10px 12px; border-bottom:1px solid var(--line); }
+    .p-rail-head .p-btn.is-add { flex:1; }
+    .p-icon { appearance:none; flex:none; width:36px; height:36px; border:1px solid var(--line); border-radius:50%; background:#fff; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+    .p-icon:hover { border-color:var(--ink); }
+    .p-icon:disabled { opacity:.35; cursor:default; border-color:var(--line); }
+    .p-icon svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .p-icon.is-danger:not(:disabled):hover { color:#b91c1c; border-color:#b91c1c; }
+    .p-list { list-style:none; margin:0; padding:10px 12px 16px 6px; overflow:auto; flex:1 1 0; min-height:0; display:flex; flex-direction:column; gap:10px; }
+    .p-list li { position:relative; flex:none; }
+    .p-pick { appearance:none; border:0; background:none; padding:0; width:100%; display:grid; grid-template-columns:22px minmax(0,1fr); gap:6px; text-align:right; cursor:pointer; }
+    .p-number { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; padding-top:2px; }
+    .p-thumb { position:relative; aspect-ratio:16/9; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#fff; text-align:left; }
+    .p-thumb > canvas { width:100%; height:100%; object-fit:contain; display:block; }
+    .p-thumb .p-slide { position:absolute; inset:0; box-shadow:none; pointer-events:none; }
+    .p-pick:hover .p-thumb { border-color:#9a9a9a; }
+    .is-current .p-thumb { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
+    .is-current .p-number { color:var(--ink); font-weight:600; }
+    .is-skipped .p-thumb { opacity:.4; }
+    .is-skipped .p-number { text-decoration:line-through; }
+    .p-tag { position:absolute; right:4px; bottom:4px; font-size:10px; font-weight:600; color:#fff; background:#202020; border-radius:999px; padding:1px 6px; }
+    .p-list .is-before::before, .p-list .is-after::after { content:""; position:absolute; left:28px; right:0; height:3px; border-radius:3px; background:var(--accent); }
+    .p-list .is-before::before { top:-7px; }
+    .p-list .is-after::after { bottom:-7px; }
+    .p-menu { position:absolute; top:58px; left:12px; z-index:25; width:356px; padding:12px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 16px 48px rgba(0,0,0,.14); display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+    .p-menu button { appearance:none; border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px; cursor:pointer; display:grid; gap:6px; font-size:12px; text-align:center; }
+    .p-menu button:hover, .p-menu button:focus-visible { border-color:var(--ink); }
+    .p-menu button:disabled { opacity:.4; cursor:default; border-color:var(--line); }
+    .p-menu svg { width:100%; aspect-ratio:16/9; background:var(--soft); border-radius:4px; }
+    .p-edit-head { padding:12px 16px; border-bottom:1px solid var(--line); display:grid; gap:10px; }
+    .p-edit-head h2 { margin:0; font-size:15px; }
+    .p-forms { flex:1 1 0; min-height:0; overflow:auto; }
+    .p-form { padding:14px 16px; border-bottom:1px solid var(--line); display:grid; gap:10px; }
+    .p-form:last-child { border-bottom:0; }
+    .p-form h3 { margin:0; font-size:13px; }
+    .p-form label, .p-field { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+    .p-form select, .p-form input[type="text"], .p-form textarea { width:100%; min-width:0; min-height:36px; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; color:var(--ink); }
+    .p-form textarea { min-height:112px; resize:vertical; }
+    .p-form .p-btn { font-size:13px; }
+    .p-form label.p-check { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:13px; }
+    .p-form label.p-check input { margin:0; accent-color:var(--ink); }
     .p-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .p-moves { display:grid; gap:8px; }
-    .p-moves[hidden] { display:none; }
-    .p-steps { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
-    .p-steps li { display:grid; grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:center; }
+    .p-moves { display:grid; gap:10px; }
+    .p-steps { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+    .p-steps:empty { display:none; }
+    .p-steps li { display:grid; grid-template-columns:28px minmax(0,1fr) 26px; gap:6px 8px; align-items:center; }
+    .p-steps li select:nth-of-type(2) { grid-column:2; }
+    .p-steps li .p-remove { grid-column:3; grid-row:1; }
     .p-step { appearance:none; width:28px; height:28px; border:1px solid var(--line); border-radius:50%; background:#fff; cursor:pointer; font-size:12px; }
     .p-step[aria-current="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
-    .p-row { display:flex; flex-wrap:wrap; gap:8px; }
-    .p-beside select:disabled { background:var(--soft); color:var(--muted); }
-    .p-list .p-tag { flex:none; font-size:11px; color:var(--accent); border:1px solid currentColor; border-radius:999px; padding:1px 6px; }
-    .p-list { list-style:none; margin:0; padding:8px; overflow:auto; flex:1 1 0; min-height:190px; }
-    /* The slide list always stays in view; the forms under it scroll. */
-    .p-forms { flex:0 1 auto; min-height:0; overflow:auto; border-top:1px solid var(--line); }
-    .p-forms > :last-child { border-bottom:0; }
-    .p-list li { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:8px; cursor:pointer; }
-    .p-list li:hover { background:var(--soft); }
-    .p-list li.is-current { background:var(--mist); }
-    .p-list .p-thumb { width:64px; height:36px; flex:none; background:var(--soft); border:1px solid var(--line); border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--muted); }
-    .p-list .p-thumb img { width:100%; height:100%; object-fit:contain; background:#fff; }
-    .p-list .is-model .p-thumb { border-color:var(--accent); color:var(--accent); font-weight:600; }
-    .p-list span.p-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .p-remove { appearance:none; border:0; background:none; color:var(--muted); cursor:pointer; padding:4px 6px; border-radius:6px; }
     .p-remove:hover { color:#b91c1c; background:#fee2e2; }
-    .p-saved { padding:8px 16px 12px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .p-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .p-note { margin:0; font-size:12px; color:var(--muted); }
+    .p-note:empty { display:none; }
+    .p-note.is-error { color:#b91c1c; }
+    .p-swatches { display:flex; flex-wrap:wrap; gap:8px; }
+    .p-swatches button { appearance:none; cursor:pointer; border:1px solid #cfcfcf; padding:0; }
+    .p-swatches button[aria-pressed="true"] { outline:2px solid var(--ink); outline-offset:2px; }
+    #deck-theme button { width:52px; height:32px; border-radius:6px; font-size:13px; font-weight:600; }
+    #deck-accent button { width:26px; height:26px; border-radius:50%; background:var(--s-accent, #ff682c); border-color:transparent; }
+    .p-saved { padding:8px 16px 10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .p-stage.is-dropping::after { content:"Drop to add it to the slide"; position:absolute; inset:12px; z-index:19; display:flex; align-items:center; justify-content:center; border:2px dashed var(--accent); border-radius:12px; background:rgba(255,255,255,.9); font-weight:600; }
     .p-black { position:absolute; inset:0; background:#000; z-index:20; display:none; }
     .p-black.is-on { display:block; }
     /* Presenting (full screen): only the slide on black, controls on hover. */
     .p-shell:fullscreen { background:#000; }
-    .p-shell:fullscreen .p-bar, .p-shell:fullscreen .p-edit { display:none; }
+    .p-shell:fullscreen .p-bar, .p-shell:fullscreen .p-edit, .p-shell:fullscreen .p-rail { display:none; }
     .p-shell:fullscreen .p-stage { background:#000; }
     .p-shell:fullscreen .p-pane-slide { padding:0; }
     .p-shell:fullscreen .p-divider::before { background:#333; }
@@ -140,17 +209,33 @@
     .p-shell:fullscreen .p-count { color:#ddd; }
     @media (max-width: 760px) {
       .p-main { flex-direction:column; }
-      .p-edit { width:auto; border-left:0; border-top:1px solid var(--line); max-height:42vh; overflow:auto; }
-      .p-list { flex:none; min-height:0; overflow:visible; order:1; }
-      .p-forms { flex:none; overflow:visible; border-top:0; border-bottom:1px solid var(--line); }
-      .p-saved { order:2; }
+      .p-edit { width:auto; border-left:0; border-top:1px solid var(--line); height:42vh; }
+      .p-rail { width:auto; border-right:0; border-bottom:1px solid var(--line); flex-direction:row; align-items:center; }
+      .p-rail-head { border-bottom:0; padding:8px; flex:none; }
+      .p-rail-head .p-btn.is-add { flex:none; padding:7px 12px; }
+      .p-list { flex-direction:row; padding:8px 10px 8px 4px; min-width:0; }
+      .p-list li { width:92px; }
+      .p-pick { grid-template-columns:minmax(0,1fr); }
+      .p-number { display:none; }
+      .p-list .is-before::before, .p-list .is-after::after { top:0; bottom:0; left:auto; right:auto; width:3px; height:auto; }
+      .p-list .is-before::before { left:-7px; }
+      .p-list .is-after::after { right:-7px; }
+      .p-menu { width:auto; left:8px; right:8px; }
+      .p-edit-head { grid-template-columns:auto 1fr; align-items:center; padding:8px 12px; }
+      .p-edit-head .p-row { justify-content:flex-end; gap:6px; }
+      .p-icon { width:34px; height:34px; }
+      .p-shell.is-editing .p-offline, .p-shell.is-editing #offline-btn, .p-shell.is-editing #package-btn, .p-shell.is-editing .p-title small { display:none; }
+      .p-split[data-mode="compare"] .p-pane-3d iframe { width:100%; height:calc(50% - 1px); left:0; right:0; }
+      .p-pane-3d iframe[data-side="a"] { bottom:auto; }
+      .p-pane-3d iframe[data-side="b"] { top:auto; bottom:0; }
+      .p-side, .p-side[data-side="b"] { left:50%; max-width:56%; }
+      .p-side[data-side="b"] { top:calc(50% + 14px); }
       .p-pane-slide { padding:10px; }
       .p-split { flex-direction:column; }
       .p-divider { width:auto; height:12px; margin:-4px 0; cursor:row-resize; }
       .p-divider::before { top:50%; bottom:auto; left:0; right:0; width:auto; height:1px; transform:translateY(-50%); }
       .p-divider::after { width:36px; height:4px; }
       .p-nav { flex-wrap:wrap; }
-      .p-model-hint { display:none; }
       .p-actions { gap:6px; }
       .p-actions .p-btn { padding:6px 11px; font-size:13px; }
       .p-long { display:none; }
@@ -161,26 +246,46 @@
 <body>
 <div class="p-shell" id="presenter">
   <header class="p-bar">
-    <a class="p-back" href="{{ reader_url }}">&larr; Back</a>
+    <a class="p-back" href="{{ back_url }}">&larr; Back</a>
     <div class="p-title">
-      <strong>{{ attachment.title or attachment.original_filename }}</strong>
+      <strong id="talk-name">{{ attachment.title or attachment.original_filename }}</strong>
+      <input id="talk-title" type="text" maxlength="300" value="{{ attachment.title or attachment.original_filename }}" aria-label="Name of the talk" autocomplete="off" hidden>
       <small>{{ paper.title }}</small>
     </div>
     <div class="p-actions">
       <span class="p-offline" id="offline-status" role="status"><i></i><span>Online only</span></span>
       <button type="button" class="p-btn" id="offline-btn" title="Save the slides and the 3D models in this browser so the talk runs without internet"><span class="p-long">Make available offline</span><span class="p-short">Save offline</span></button>
-      {% if pdf_url %}<button type="button" class="p-btn" id="package-btn" title="One file with the slides, the 3D viewer and the models. Copy it to any computer and open it in Chrome or Edge, without internet.">Download talk</button>{% endif %}
-      {% if pdf_url %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
+      {% if ready %}<button type="button" class="p-btn" id="package-btn" title="One file with the slides, the 3D viewer and the models. Copy it to any computer and open it in Chrome or Edge, without internet.">Download talk</button>{% endif %}
+      {% if ready %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
       <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">Start presenting</button>
     </div>
   </header>
 
   <div class="p-main">
+    {% if ready %}
+    <aside class="p-rail" id="rail" hidden aria-label="Slides">
+      <div class="p-rail-head">
+        <button type="button" class="p-btn is-add" id="add-slide" aria-expanded="false" aria-controls="layout-menu">+ Slide</button>
+        <button type="button" class="p-icon" id="undo-btn" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6M3 6.5l3-3M3 6.5l3 3"/></svg></button>
+        <button type="button" class="p-icon" id="redo-btn" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10M13 6.5l-3-3M13 6.5l-3 3"/></svg></button>
+      </div>
+      <div class="p-menu" id="layout-menu" hidden aria-label="Layout of the new slide">
+        <button type="button" data-layout="title"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="11" width="7" height="1.4" rx="1" fill="#ff682c"/><rect x="8" y="15" width="36" height="4" rx="1" fill="#202020"/><rect x="8" y="22" width="24" height="2.6" rx="1" fill="#9a9a9a"/></svg><span>Title</span></button>
+        <button type="button" data-layout="text"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="8" width="26" height="4" rx="1" fill="#202020"/><rect x="8" y="17" width="44" height="2.6" rx="1" fill="#9a9a9a"/><rect x="8" y="22" width="38" height="2.6" rx="1" fill="#9a9a9a"/><rect x="8" y="27" width="42" height="2.6" rx="1" fill="#9a9a9a"/></svg><span>Text</span></button>
+        <button type="button" data-layout="text_media"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="9" width="18" height="3.4" rx="1" fill="#202020"/><rect x="6" y="17" width="20" height="2.6" rx="1" fill="#9a9a9a"/><rect x="6" y="22" width="16" height="2.6" rx="1" fill="#9a9a9a"/><rect x="33" y="6" width="26" height="24" rx="1.5" fill="#cfcfcf"/></svg><span>Text + picture</span></button>
+        <button type="button" data-layout="media"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#cfcfcf"/><path d="M28 12l11 6-11 6z" fill="#fff"/></svg><span>Picture or video</span></button>
+        <button type="button" data-layout="model" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#202020"/><path d="M32 9l7.8 4.5v9l-7.8 4.5l-7.8-4.5v-9z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M32 18v9M32 18l7.8-4.5M32 18l-7.8-4.5" stroke="#fff" stroke-width="1.2"/></svg><span>3D model</span></button>
+        <button type="button" data-layout="compare" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><rect x="32.6" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><path d="M16 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M16 18v7M16 18l6.1-3.5M16 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/><path d="M48 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M48 18v7M48 18l6.1-3.5M48 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/></svg><span>Two models</span></button>
+        <button type="button" data-layout="references"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="7" width="20" height="3" rx="1" fill="#202020"/><rect x="8" y="15.0" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="19.5" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="24.0" width="46" height="1.6" rx="1" fill="#9a9a9a"/><rect x="8" y="28.5" width="46" height="1.6" rx="1" fill="#9a9a9a"/></svg><span>References</span></button>
+      </div>
+      <ol class="p-list" id="slide-list"></ol>
+    </aside>
+    {% endif %}
     <main class="p-stage" id="stage" aria-live="polite">
-      {% if not pdf_url %}
+      {% if not ready %}
         <div class="p-msg">
-          {% if preview_pending %}<strong>The slides are being prepared.</strong>This usually takes under a minute. Reload this page in a moment.
-          {% else %}<strong>No slide preview for this file.</strong>Presenter mode needs the PDF preview of the presentation.{% endif %}
+          {% if preview_pending %}<strong>The slides are being prepared.</strong>This usually takes under a minute. This page opens them by itself.
+          {% else %}<strong>No slide preview for this file.</strong>The file could not be turned into PDF pages. Save it as a PDF and add that instead.{% endif %}
         </div>
       {% else %}
         <div class="p-split" id="split" data-mode="slide">
@@ -194,64 +299,94 @@
       <div class="p-black" id="black" aria-hidden="true"></div>
     </main>
 
-    {% if pdf_url %}
-    <aside class="p-edit" id="edit-panel" hidden aria-label="Edit slides">
-      <ol class="p-list" id="slide-list"></ol>
-      <div class="p-forms">
+    {% if ready %}
+    <aside class="p-edit" id="edit-panel" hidden aria-label="Edit the slide">
       <div class="p-edit-head">
-        <h2>Add after this slide</h2>
-        <button type="button" class="p-btn" id="add-text-btn" style="width:100%">Text slide</button>
-        {% if models %}
-        <div class="p-add" style="margin-top:8px">
-          <select id="add-model" aria-label="Model">
-            {% for m in models %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
-          </select>
-          <button type="button" class="p-btn" id="add-btn">3D slide</button>
+        <h2 id="slide-heading">Slide</h2>
+        <div class="p-row">
+          <button type="button" class="p-icon" id="move-up" aria-label="Move earlier" title="Move earlier"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
+          <button type="button" class="p-icon" id="move-down" aria-label="Move later" title="Move later"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button>
+          <button type="button" class="p-icon" id="copy-slide" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button>
+          <button type="button" class="p-icon is-danger" id="remove-slide" aria-label="Delete" title="Delete"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/></svg></button>
         </div>
-        {% endif %}
       </div>
-      <div class="p-beside" id="text-edit" hidden>
-        <h3>Text on this slide</h3>
-        <label>Title <input id="text-title" type="text" maxlength="200" autocomplete="off"></label>
-        <label>Text <textarea id="text-body" maxlength="2000" placeholder="One line per bullet"></textarea></label>
-        <label class="p-check"><input id="text-reveal" type="checkbox"> Show the lines one click at a time</label>
-        {% if models %}<button type="button" class="p-btn" id="text-from-scene" hidden>Use the scene's title and description</button>{% endif %}
-      </div>
-      {% if models %}
-      <div class="p-beside" id="beside" hidden>
-        <h3 id="beside-title" title="The full viewer, with all its tools, next to the slide. Drag the divider to resize.">Beside this slide</h3>
-        <label>Model
-          <select id="beside-model">
-            <option value="">None</option>
-            {% for m in models %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
-          </select>
-        </label>
-        <label>Scene
-          <select id="beside-scene" disabled><option value="">Opening view</option></select>
-        </label>
-        <div class="p-moves" id="beside-moves" hidden>
-          <label>Movement <select id="beside-motion"></select></label>
-          <ol class="p-steps" id="beside-steps" aria-label="Clicks on this slide"></ol>
+      <div class="p-forms">
+        <div class="p-form">
+          <label id="form-layout">Layout <select id="slide-layout"></select></label>
+          <label class="p-check"><input id="skip-slide" type="checkbox"> Hide this slide when presenting</label>
+        </div>
+        <div class="p-form" id="form-text">
+          <label>Title <input id="slide-title" type="text" maxlength="200" autocomplete="off"></label>
+          <label><span id="text-label">Text</span> <textarea id="slide-text" maxlength="2000"></textarea></label>
+          <label class="p-check" id="reveal-row"><input id="text-reveal" type="checkbox"> Show the lines one click at a time</label>
+          <div class="p-row"><button type="button" class="p-btn" id="text-from-scene" hidden>Use the scene's title and text</button></div>
+        </div>
+        <div class="p-form" id="form-media">
+          <h3>Picture or video</h3>
           <div class="p-row">
-            <button type="button" class="p-btn" id="add-step-btn" title="The next click stays on this slide and glides to another scene">Add a click</button>
-            <button type="button" class="p-btn" id="replay-btn">Play</button>
+            <button type="button" class="p-btn" id="media-choose">Choose a file</button>
+            <button type="button" class="p-btn" id="media-remove">Remove</button>
+          </div>
+          <label class="p-check" id="loop-row"><input id="media-loop" type="checkbox"> Repeat the video</label>
+          <p class="p-note" id="media-status" role="status"></p>
+          <p class="p-note">PNG, JPEG, WebP or GIF up to 15 MB, MP4 or WebM up to 100 MB. You can also drop a file on the slide. Remove patient names and faces first.</p>
+          <input type="file" id="media-file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden>
+        </div>
+        <div class="p-form" id="form-viewer">
+          <h3 id="viewer-heading">3D model</h3>
+          <label>Model <select id="view-model"></select></label>
+          <p class="p-note" id="no-models">This project has no 3D model that can be shown yet.</p>
+          <div class="p-moves" id="view-options">
+            <label>Scene <select id="view-scene"></select></label>
+            <label>Movement <select id="view-motion"></select></label>
+            <ol class="p-steps" id="view-steps" aria-label="Clicks on this slide"></ol>
+            <div class="p-row">
+              <button type="button" class="p-btn" id="add-step" title="The next click stays on this slide and glides to another scene">Add a click</button>
+              <button type="button" class="p-btn" id="replay">Play</button>
+            </div>
+          </div>
+        </div>
+        <div class="p-form" id="form-compare">
+          {% for side, label in [('left', 'Left'), ('right', 'Right')] %}
+          <h3>{{ label }}</h3>
+          <div class="p-pair">
+            <label>Model <select id="{{ side }}-model"></select></label>
+            <label>Scene <select id="{{ side }}-scene"></select></label>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="p-form">
+          <h3>Whole talk</h3>
+          <div class="p-field">Background
+            <div class="p-swatches" id="deck-theme" role="group" aria-label="Background">
+              {% for value, label, bg, ink in [('light', 'White', '#ffffff', '#202020'), ('paper', 'Paper', '#f7f3ea', '#2a2620'), ('dark', 'Dark', '#141414', '#f7f7f7'), ('navy', 'Navy', '#10203c', '#f4f7fc')] %}
+              <button type="button" data-value="{{ value }}" title="{{ label }}" aria-label="{{ label }}" style="background:{{ bg }};color:{{ ink }}">Aa</button>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="p-field">Accent colour
+            <div class="p-swatches" id="deck-accent" role="group" aria-label="Accent colour">
+              {% for value in ['orange', 'blue', 'green', 'crimson', 'violet', 'gold'] %}<button type="button" data-value="{{ value }}" data-accent="{{ value }}" title="{{ value|title }}" aria-label="{{ value|title }}"></button>{% endfor %}
+            </div>
+          </div>
+          <label>Font <select id="deck-font"><option value="sans">Sans serif</option><option value="serif">Serif</option></select></label>
+          <div class="p-row">
+            <button type="button" class="p-btn" id="logo-choose">Add a logo</button>
+            <button type="button" class="p-btn" id="logo-remove" hidden>Remove logo</button>
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden>
+          </div>
+          <p class="p-note" id="logo-status" role="status"></p>
+          <div class="p-pair">
+            <label>Slide change
+              <select id="deck-transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option></select>
+            </label>
+            <label>3D movement
+              <select id="deck-speed"><option value="none">None</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Slow</option></select>
+            </label>
           </div>
         </div>
       </div>
-      {% endif %}
-      <div class="p-beside">
-        <h3>Whole talk</h3>
-        <div class="p-pair">
-          <label>Slide change
-            <select id="deck-transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option></select>
-          </label>
-          <label>3D movement
-            <select id="deck-speed"><option value="none">None</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Slow</option></select>
-          </label>
-        </div>
-      </div>
-      </div>
-      <div class="p-saved" id="saved-msg">Changes are saved automatically.</div>
+      <div class="p-saved" id="saved-msg" role="status">Changes are saved automatically.</div>
     </aside>
     {% endif %}
   </div>
@@ -269,9 +404,11 @@
 </div>
 
 <script type="application/json" id="presenter-data">{{ {
+  "ready": ready,
   "pdf_url": pdf_url,
+  "media_url": media_url,
   "models": models,
-  "slides": model_slides,
+  "talk": talk,
   "save_url": save_url,
   "csrf": csrf_token(),
   "sw_url": url_for('presentation.presenter_service_worker'),
@@ -281,6 +418,7 @@
   "draco": ["https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_wasm_wrapper.js",
             "https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_decoder.wasm"],
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
+  "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,
   "title": attachment.title or attachment.original_filename or 'Talk',

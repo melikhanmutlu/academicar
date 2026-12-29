@@ -80,9 +80,10 @@ function base64(blob) {
   });
 }
 
-// data: the presenter data; models: the ones the talk uses; viewers: the ones
-// shown in the full viewer; openViewer(model, fn): runs fn(window) on a loaded one.
-export async function buildTalk({ data, models, viewers, slides, fetchFile, fontFiles, openViewer, progress }) {
+// data: the presenter data; talk: its deck and slides; models: the ones it shows;
+// media: addresses of its pictures and videos; openViewer(model, fn): runs
+// fn(window) on a loaded viewer.
+export async function buildTalk({ data, talk, models, media, fetchFile, fontFiles, openViewer, progress }) {
   const assets = new Map(); // absolute URL -> { i, blob }
   const add = (url, blob) => {
     if (!assets.has(url)) assets.set(url, { i: assets.size, blob });
@@ -121,8 +122,8 @@ export async function buildTalk({ data, models, viewers, slides, fetchFile, font
   };
 
   // The viewers: what one loads while it opens is what it needs.
-  for (const [n, model] of viewers.entries()) {
-    progress(`Packing the 3D viewer… ${n + 1}/${viewers.length}`);
+  for (const [n, model] of models.entries()) {
+    progress(`Packing the 3D viewer… ${n + 1}/${models.length}`);
     const loaded = await openViewer(model, (win) => win.performance.getEntriesByType('resource').map((entry) => entry.name));
     const doc = await page(model.viewer_url);
     await assetsIn(doc);
@@ -161,13 +162,14 @@ export async function buildTalk({ data, models, viewers, slides, fetchFile, font
   policy.content = POLICY;
   doc.head.querySelector('meta[charset]').after(policy);
   await assetsIn(doc);
-  doc.querySelectorAll('.p-back, .p-offline, #offline-btn, #package-btn, #edit-btn, #edit-panel').forEach((el) => el.remove());
-  for (const url of data.draco) await download(url);
-  for (const model of models) {
-    await download(model.src);
-    for (const url of [model.poster, model.environment]) if (url && url.startsWith('/')) await download(url);
+  doc.querySelectorAll('.p-back, .p-offline, #offline-btn, #package-btn, #edit-btn, #edit-panel, #rail, #talk-title').forEach((el) => el.remove());
+  if (models.length) for (const url of data.draco) await download(url);
+  for (const model of models) if (model.environment?.startsWith('/')) await download(model.environment);
+  for (const [n, url] of media.entries()) {
+    progress(`Packing pictures and videos… ${n + 1}/${media.length}`);
+    await download(url);
   }
-  await download(data.pdf_url);
+  if (data.pdf_url) await download(data.pdf_url);
   for (const link of doc.querySelectorAll('link[href]')) { // filled in by the boot script
     link.dataset.pkgHref = link.getAttribute('href');
     link.removeAttribute('href');
@@ -179,17 +181,15 @@ export async function buildTalk({ data, models, viewers, slides, fetchFile, font
     script.remove();
     doc.body.append(later);
   }
-  const posters = new Map();
-  for (const model of models) if (model.poster) posters.set(model.id, await download(model.poster));
   doc.getElementById('presenter-data').textContent = jsonForScript({
     ...data,
-    models: models.map((model) => ({ ...model, poster: posters.get(model.id) || null })),
-    slides,
+    models: models.map((model) => ({ ...model, poster: null })), // only the editor shows posters
+    talk,
     package: true,
     csrf: '',
     save_url: '',
-    pdfjs: await download(data.pdfjs),
-    pdfjs_worker: await download(data.pdfjs_worker),
+    pdfjs: data.pdf_url ? await download(data.pdfjs) : '',
+    pdfjs_worker: data.pdf_url ? await download(data.pdfjs_worker) : '',
   });
 
   // Written in pieces, so a large model never has to fit in one string twice.

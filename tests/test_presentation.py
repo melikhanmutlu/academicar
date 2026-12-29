@@ -1,15 +1,17 @@
 """PowerPoint-ready GLB download and the offline presenter mode (presentation.py)."""
+import io
 import os
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import trimesh
+from PIL import Image
 
 from converters.glb_optimize import glb_has_draco, optimize_glb
 from converters.powerpoint_export import build_powerpoint_glb, count_triangles
 from models import ConversionJob, Model3D, Paper, ProjectAttachment, User, db
-from presentation import clean_model_slides
+from presentation import clean_talk
 from tests.conftest import create_user, login
 
 PASSWORD = "password123"
@@ -164,73 +166,143 @@ def _attachment(app, paper_id, slides=None):
         return attachment.id
 
 
-def test_clean_model_slides():
-    ids = {"a", "b"}
-    raw = [
-        {"after": 3, "model_id": "b"}, {"after": 0, "model_id": "a"}, {"after": 9, "model_id": "a"},
-        {"after": 1, "model_id": "zzz"}, {"after": True, "model_id": "a"}, {"after": -1, "model_id": "a"}, "junk",
-    ]
-    assert clean_model_slides(raw, 5, ids) == [{"after": 0, "model_id": "a"}, {"after": 3, "model_id": "b"}]
-    assert clean_model_slides(raw, None, ids)[-1] == {"after": 9, "model_id": "a"}
-    assert clean_model_slides("nope", 5, ids) == []
+def _talk(slides, deck=None):
+    return {"v": 2, "deck": deck or {}, "slides": slides}
 
 
-def test_clean_model_slides_keeps_one_viewer_per_page():
-    ids = {"a", "b"}
-    raw = [
-        {"page": 2, "model_id": "a", "scene_id": 7}, {"page": 2, "model_id": "b"},  # second for page 2: dropped
-        {"page": 1, "model_id": "b", "scene_id": 7},  # scene 7 is not b's: kept without it
-        {"page": 9, "model_id": "a"}, {"page": 0, "model_id": "a"}, {"page": True, "model_id": "a"},
-        {"page": 3, "model_id": "zzz"}, {"after": 1, "model_id": "a"},
+def test_clean_talk_pages_and_unknown_things():
+    cleaned = clean_talk(_talk([
+        {"layout": "page", "page": 2, "model_id": "m", "scene_id": 7, "skip": True, "junk": 1},
+        {"layout": "page", "page": 9}, {"layout": "page", "page": True}, {"layout": "nope"}, "x",
+        {"layout": "page", "page": 1, "model_id": "gone", "scene_id": 7, "motion": "turn"},
+        {"layout": "page", "page": 1, "model_id": "m", "scene_id": 8},
+    ]), 4, {"m"}, {"m": {7}})
+    assert cleaned["slides"] == [
+        {"layout": "page", "page": 2, "skip": True, "model_id": "m", "scene_id": 7},
+        {"layout": "page", "page": 1, "model_id": None, "scene_id": None},
+        {"layout": "page", "page": 1, "model_id": "m", "scene_id": None},
     ]
-    assert clean_model_slides(raw, 5, ids, {"a": {7}, "b": set()}) == [
-        {"after": 1, "model_id": "a"},
-        {"page": 1, "model_id": "b", "scene_id": None},
-        {"page": 2, "model_id": "a", "scene_id": 7},
-    ]
+    assert clean_talk([], 4, {"m"}) is None and clean_talk({"slides": "x"}, 4, {"m"}) is None
 
 
-def test_clean_model_slides_text_slides():
-    raw = [
-        {"after": 2, "model_id": "a"},
-        {"after": 0, "title": "Welcome", "text": "One\nTwo"},
-        {"after": 2, "title": "", "text": "With 3D", "model_id": "a", "scene_id": 7, "junk": 1},
-        {"after": 1, "title": "Model is gone", "text": "", "model_id": "zzz", "scene_id": 7},
-        {"after": 9, "title": "Past the end"}, {"after": 1, "title": 5}, {"after": 1, "title": "x", "text": []},
-        {"after": 3, "title": "t" * 500, "text": "b" * 5000}, {"after": 1, "model_id": ["a"]},
-    ]
-    cleaned = clean_model_slides(raw, 5, {"a"}, {"a": {7}})
-    assert cleaned[:4] == [
-        {"after": 0, "title": "Welcome", "text": "One\nTwo", "model_id": None, "scene_id": None},
-        {"after": 1, "title": "Model is gone", "text": "", "model_id": None, "scene_id": None},
-        {"after": 2, "model_id": "a"},
-        {"after": 2, "title": "", "text": "With 3D", "model_id": "a", "scene_id": 7},
-    ]
-    assert len(cleaned) == 5 and (len(cleaned[4]["title"]), len(cleaned[4]["text"])) == (200, 2000)
-    assert clean_model_slides(cleaned, 5, {"a"}, {"a": {7}}) == cleaned
-    assert len(clean_model_slides([{"after": 0, "title": "x"}] * 500, 5, set())) == 100
+def test_clean_talk_made_slides():
+    name, other = f"talk_5_{'a' * 32}.mp4", f"talk_6_{'a' * 32}.png"
+    cleaned = clean_talk(_talk([
+        {"layout": "text", "title": "T" * 500, "text": 3, "reveal": True, "media": name},
+        {"layout": "text_media", "title": "", "text": "x", "media": name, "loop": True},
+        {"layout": "media", "title": "", "text": "", "media": other},
+        {"layout": "media", "title": "", "text": "", "media": "../../etc/passwd"},
+        {"layout": "compare", "title": "", "text": "", "model_id": "m", "scene_id": 7, "motion": "turn",
+         "b": {"model_id": "m", "scene_id": 8}},
+        {"layout": "compare", "model_id": None},
+    ], {"theme": "navy", "accent": "blue", "font": "comic", "logo": name}), 0, {"m"}, {"m": {7}}, 5)
+    text, half, media, bad, compare, empty = cleaned["slides"]
+    assert text == {"layout": "text", "title": "T" * 200, "text": "", "reveal": True, "model_id": None, "scene_id": None}
+    assert half["media"] == name and half["loop"] is True
+    assert media["media"] is None and bad["media"] is None  # another talk's file, a path
+    assert compare["b"] == {"model_id": "m", "scene_id": None} and "motion" not in compare
+    assert empty["b"] == {"model_id": None, "scene_id": None}
+    assert cleaned["deck"] == {"theme": "navy", "accent": "blue", "logo": name}
 
 
-def test_clean_model_slides_motion_clicks_and_deck():
-    slides = clean_model_slides(
-        [
-            {"deck": {"transition": "push", "speed": "warp", "x": 1}},
-            {"page": 1, "model_id": "a", "scene_id": 7, "motion": "turn",
-             "steps": [{"scene_id": 8, "motion": "sweep"}, {"scene_id": 99, "motion": ["x"]}, "junk"]},
-            {"after": 0, "title": "T", "text": "one\ntwo", "reveal": True, "model_id": None, "motion": "turn", "steps": [{"scene_id": 7}]},
-            {"page": 2, "model_id": "a", "scene_id": None, "motion": "spin", "steps": [], "reveal": True},
-        ],
-        3, {"a"}, {"a": {7, 8}},
-    )
-    assert slides == [
-        {"after": 0, "title": "T", "text": "one\ntwo", "model_id": None, "scene_id": None, "reveal": True},
-        {"page": 1, "model_id": "a", "scene_id": 7, "motion": "turn",
-         "steps": [{"scene_id": 8, "motion": "sweep"}, {"scene_id": None, "motion": None}]},
-        {"page": 2, "model_id": "a", "scene_id": None},
-        {"deck": {"transition": "push"}},
-    ]
-    many = [{"page": 1, "model_id": "a", "steps": [{"scene_id": 7}] * 40}]
-    assert len(clean_model_slides(many, 1, {"a"}, {"a": {7}})[0]["steps"]) == 12
+def test_clean_talk_motion_and_clicks():
+    slide = {"layout": "model", "model_id": "m", "scene_id": 7, "motion": "sweep",
+             "steps": [{"scene_id": 7, "motion": "bad"}, {"scene_id": 99, "motion": "explode"}, "x"] + [{}] * 20}
+    cleaned = clean_talk(_talk([slide, {**slide, "model_id": "gone"}, {**slide, "motion": [], "steps": {}}]), 0, {"m"}, {"m": {7}})
+    first, gone, odd = cleaned["slides"]
+    assert first["motion"] == "sweep" and first["steps"][:2] == [
+        {"scene_id": 7, "motion": None}, {"scene_id": None, "motion": "explode"},
+    ] and len(first["steps"]) <= 12
+    assert "steps" not in gone and "motion" not in gone
+    assert "steps" not in odd and "motion" not in odd
+
+
+def _png(size=(40, 20)):
+    out = io.BytesIO()
+    Image.new("RGB", size, "red").save(out, "PNG")
+    return out.getvalue()
+
+
+def _new_talk(client, slug, **form):
+    response = client.post(f"/projects/{slug}/talks", data=form, content_type="multipart/form-data")
+    assert response.status_code == 302, response.get_data(as_text=True)
+    match = re.search(r"/materials/(\d+)/present\?edit=1$", response.headers["Location"])
+    return int(match.group(1)) if match else None
+
+
+def test_new_talk_from_scratch_and_as_a_draft(app, client):
+    from models import ModelScene
+
+    mid, paper_id, slug = _make_model(app)
+    with app.app_context():
+        db.session.add(ModelScene(model_id=mid, title="Front", description="The valve", state={"v": 1}, public_id=uuid.uuid4().hex[:20]))
+        db.session.get(Paper, paper_id).abstract = "First point. Second point."
+        db.session.commit()
+    _login(client)
+    blank = _new_talk(client, slug, start="blank", title="My talk")
+    draft = _new_talk(client, slug, start="draft")
+    with app.app_context():
+        talk = db.session.get(ProjectAttachment, blank)
+        assert (talk.title, talk.file_type) == ("My talk", "talk")
+        assert [s["layout"] for s in talk.model_slides["slides"]] == ["title"]
+        talk = db.session.get(ProjectAttachment, draft)
+        title, overview, scene = talk.model_slides["slides"]
+        assert talk.title == title["title"] == "Heart"
+        assert overview["text"] == "First point.\nSecond point."
+        assert (scene["title"], scene["text"], scene["model_id"]) == ("Front", "The valve", mid) and scene["scene_id"]
+    html = client.get(f"/p/{slug}/materials/{blank}/present").get_data(as_text=True)
+    assert 'id="edit-panel"' in html and '"pdf_url": null' in html
+    page = client.get(f"/projects/{slug}").get_data(as_text=True)
+    assert "My talk" in page and f"/p/{slug}/materials/{blank}/present?edit=1" in page
+    assert "My talk" not in client.get(f"/projects/{slug}/edit").get_data(as_text=True)
+
+
+def test_new_talk_from_a_pdf_is_only_for_editors(app, client):
+    _, paper_id, slug = _make_model(app)
+    _login(client)
+    pdf = io.BytesIO()
+    Image.new("RGB", (160, 90), "white").save(pdf, "PDF")
+    aid = _new_talk(client, slug, start="upload", **{"materials[]": (io.BytesIO(pdf.getvalue()), "congress.pdf")})
+    assert _new_talk(client, slug, start="upload") is None  # no file chosen
+    assert client.get(f"/p/{slug}/materials/{aid}/preview").status_code == 200
+    assert "/preview" in client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
+    client.get("/logout")
+    visitor = app.test_client()
+    assert "congress" not in visitor.get(f"/p/{slug}").get_data(as_text=True)
+    assert visitor.get(f"/p/{slug}/materials/{aid}/preview").status_code == 404
+    assert visitor.get(f"/p/{slug}/materials/{aid}/file").status_code == 404
+    assert visitor.get(f"/p/{slug}/materials/{aid}").status_code == 302
+    assert visitor.post(f"/projects/{slug}/talks", data={"start": "blank"}).status_code in (302, 401)
+    with app.app_context():
+        assert ProjectAttachment.query.filter_by(project_id=paper_id).count() == 1
+
+
+def test_talk_pictures_are_checked_served_and_deleted_with_the_talk(app, client):
+    _, _, slug = _make_model(app)
+    _login(client)
+    aid, other = _new_talk(client, slug, start="blank"), _new_talk(client, slug, start="blank")
+    url = f"/p/{slug}/materials/{aid}/present/media"
+
+    def send(data, name, mime):
+        return client.post(url, data={"file": (io.BytesIO(data), name, mime)}, content_type="multipart/form-data")
+
+    assert send(b"<svg/>", "a.svg", "image/svg+xml").status_code == 400
+    assert send(b"not a picture", "a.png", "image/png").status_code == 400
+    assert send(b"not a video", "a.mp4", "video/mp4").status_code == 400
+    saved = send(_png((4000, 1000)), "a.png", "image/png")
+    assert saved.status_code == 201
+    name = saved.get_json()["name"]
+    served = client.get(f"{url}/{name}")
+    assert served.status_code == 200 and "private" in served.headers["Cache-Control"]
+    assert Image.open(io.BytesIO(served.data)).size == (2560, 640)
+    assert client.get(f"/p/{slug}/materials/{other}/present/media/{name}").status_code == 404
+    assert app.test_client().get(f"{url}/{name}").status_code in (302, 401)
+    policy = next(v for k, v in client.get(f"/p/{slug}/materials/{aid}/present").headers if k.lower().startswith("content-security-policy"))
+    assert "media-src 'self' blob:" in policy
+    path = os.path.join(app.config["PDF_FOLDER"], name)
+    assert os.path.exists(path)
+    assert client.post(f"/projects/{slug}/attachments/{aid}/delete").status_code == 302
+    assert not os.path.exists(path)
 
 
 def test_presenter_saves_the_viewer_beside_a_page(app, client):
@@ -251,9 +323,9 @@ def test_presenter_saves_the_viewer_beside_a_page(app, client):
 
     saved = client.post(
         f"/p/{slug}/materials/{aid}/present/slides",
-        json={"page_count": 4, "slides": [{"page": 2, "model_id": mid, "scene_id": scene_id}]},
+        json={"page_count": 4, "slides": [{"layout": "page", "page": 2, "model_id": mid, "scene_id": scene_id}]},
     ).get_json()
-    assert saved["slides"] == [{"page": 2, "model_id": mid, "scene_id": scene_id}]
+    assert saved["slides"] == [{"layout": "page", "page": 2, "model_id": mid, "scene_id": scene_id}]
 
 
 def test_presenter_viewer_embed_uses_the_full_layout_for_editors(app, client):
@@ -322,14 +394,23 @@ def test_presenter_page_and_saving_slides(app, client):
 
     saved = client.post(
         f"/p/{slug}/materials/{aid}/present/slides",
-        json={"page_count": 4, "slides": [{"after": 2, "model_id": mid}, {"after": 7, "model_id": mid}]},
+        json={"page_count": 4, "title": "Renamed", "slides": [{"layout": "page", "page": 1}, {"layout": "page", "page": 7}]},
     ).get_json()
-    assert saved == {"ok": True, "slides": [{"after": 2, "model_id": mid}]}
+    assert saved == {"ok": True, "v": 2, "deck": {}, "slides": [{"layout": "page", "page": 1, "model_id": None, "scene_id": None}]}
     with app.app_context():
-        assert db.session.get(ProjectAttachment, aid).model_slides == [{"after": 2, "model_id": mid}]
+        attachment = db.session.get(ProjectAttachment, aid)
+        assert len(attachment.model_slides["slides"]) == 1 and attachment.title == "Renamed"
 
     reader = client.get(f"/p/{slug}/materials/{aid}").get_data(as_text=True)
     assert f"/p/{slug}/materials/{aid}/present" in reader
+
+
+def test_talk_saved_before_layouts_still_opens(app, client):
+    mid, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id, [{"after": 2, "model_id": mid}, {"after": 1, "model_id": "gone"}])
+    _login(client)
+    html = client.get(f"/p/{slug}/materials/{aid}/present").get_data(as_text=True)
+    assert re.search(r'"legacy": ?\[\{"after": ?2, ?"model_id": ?"%s"\}\]' % mid, html)
 
 
 def test_presenter_is_for_project_editors_only(app, client):

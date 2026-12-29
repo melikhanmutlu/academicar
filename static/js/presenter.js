@@ -1,13 +1,14 @@
-// Presenter mode (templates/presenter.html): a material's PDF pages as slides,
-// with live <model-viewer> slides placed between them. A service worker
-// (/present-sw.js) keeps everything the page loads, so after
-// "Make available offline" the talk runs without internet.
-// A page can also carry the real viewer beside it (split view): the embed in
-// its full layout in an iframe, on the page's model and scene, with a
-// draggable divider and Slide / Split / 3D layouts.
+// Presenter mode (templates/presenter.html): a talk as slides. A slide is a
+// page of a PDF, or one made here from a ready layout: text, pictures, videos
+// and the real 3D viewer, full screen, beside a text or page (split view, with
+// a draggable divider and Slide / Split / 3D layouts) or two side by side.
+// Viewers glide from scene to scene; a slide can take several clicks.
+// A service worker (/present-sw.js) keeps everything the page loads, so after
+// "Make available offline" the talk runs without internet; "Download talk"
+// (present-package.js) writes it to one file. Editing: presenter-edit.js.
+
 const data = JSON.parse(document.getElementById('presenter-data').textContent);
 const shell = document.getElementById('presenter');
-const stage = document.getElementById('stage');
 const split = document.getElementById('split');
 const slidePane = document.getElementById('slide-pane');
 const viewerPane = document.getElementById('viewer-pane');
@@ -17,54 +18,59 @@ const countEl = document.getElementById('count');
 const blackEl = document.getElementById('black');
 const modelsById = Object.fromEntries((data.models || []).map((m) => [m.id, m]));
 
+const DECK = { transition: 'fade', speed: 'normal', theme: 'light', accent: 'orange', font: 'sans', logo: null };
+const MOVE_MS = { none: 0, fast: 800, normal: 1600, slow: 3000 };
+let deck = { ...DECK, ...data.talk?.deck };
+let slides = []; // the whole talk in order; `_k` names a slide while the page is open
 let pdf = null;
 let pageCount = 0;
-// One list holds full-slide 3D models ({after, model_id}), title / text slides
-// ({after, title, text, model_id?, scene_id?}) and the viewer beside a page
-// ({page, model_id, scene_id}). A slide with a viewer may add "motion" and
-// "steps" (more scenes, one per click), a text slide "reveal" (one line per
-// click); one {deck} entry holds the talk's transition and movement speed.
-const isText = (s) => 'title' in s;
-let slides = (data.slides || []).filter((s) => !('page' in s) && (isText(s) || modelsById[s.model_id]));
-const beside = new Map((data.slides || []).filter((s) => modelsById[s.model_id] && 'page' in s).map((s) => [s.page, s]));
-const deck = { transition: 'fade', speed: 'normal', ...(data.slides || []).find((s) => s.deck)?.deck };
-const MOVE_MS = { none: 0, fast: 800, normal: 1600, slow: 3000 };
-const entries = () => [...slides, ...beside.values(), { deck }];
-let sequence = [];
+let sequence = []; // the slides being shown: all of them while editing
 let index = 0;
-let step = 0; // clicks taken on the current slide
+let step = 0;      // clicks taken on the current slide
 let slideEl = null;
 let shownKey = null;
-const viewers = new Map(); // sequence key -> <model-viewer>
-const thumbs = new Map();  // page number -> data URL
+let editor = null; // presenter-edit.js, once opened
 let renderToken = 0;
 
-// ---- sequence ------------------------------------------------------------
+let lastKey = 0;
+const withKey = (slide) => { lastKey += 1; slide._k = lastKey; return slide; };
+// What is saved, packed and undone: the talk without its page-only names.
+const talkJson = () => JSON.stringify({ v: 2, deck, slides }, (key, value) => (key === '_k' ? undefined : value));
+const isEditing = () => Boolean(editor?.open) && !document.fullscreenElement;
 
-function buildSequence() {
-  const seq = [];
-  for (let after = 0; after <= pageCount; after += 1) {
-    if (after > 0) seq.push({ type: 'page', page: after, key: `p${after}` });
-    slides.forEach((s, i) => {
-      if (s.after !== after) return;
-      if (isText(s)) seq.push({ type: 'text', slide: i, key: `t${i}` });
-      else seq.push({ type: 'model', model: modelsById[s.model_id], slide: i, key: `m${i}-${s.model_id}` });
-    });
+function openingSlides() {
+  if (data.talk?.slides) return data.talk.slides.filter((s) => s.layout !== 'page' || s.page <= pageCount);
+  // Nothing saved yet, or a talk from before slides had layouts: every page,
+  // with its 3D slides after the page they were placed on.
+  const list = [];
+  for (let page = 0; page <= pageCount; page += 1) {
+    if (page) list.push({ layout: 'page', page });
+    for (const item of data.talk?.legacy || []) {
+      if (item.after === page) list.push({ layout: 'model', title: '', text: '', model_id: item.model_id, scene_id: null });
+    }
   }
-  sequence = seq;
-  index = Math.min(index, Math.max(0, sequence.length - 1));
+  return list;
+}
+
+const has3D = (slide) => Boolean(modelsById[slide?.model_id] || modelsById[slide?.b?.model_id]);
+const hasNothing = (slide) => (slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
+  : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
+    : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
+
+function buildSequence(keep) {
+  const editing = isEditing();
+  sequence = slides.filter((slide) => editing || (!slide.skip && !hasNothing(slide)));
+  const at = sequence.findIndex((slide) => slide._k === (keep ?? shownKey));
+  index = at >= 0 ? at : Math.max(0, Math.min(index, sequence.length - 1));
 }
 
 // ---- click steps ---------------------------------------------------------
 
-const linesOf = (slide) => slide.text.split('\n').map((line) => line.trim()).filter(Boolean);
-const viewsOf = (binding) => (binding ? [binding, ...(binding.steps || [])] : []);
+const linesOf = (slide) => (slide.text || '').split('\n').map((line) => line.trim()).filter(Boolean);
+const viewsOf = (slide) => (modelsById[slide?.model_id] && slide.layout !== 'compare' ? [slide, ...(slide.steps || [])] : []);
 
-// Line n of a text slide and scene n of its viewer arrive on the same click.
-function stepCount(item) {
-  const lines = item?.type === 'text' && slides[item.slide].reveal ? linesOf(slides[item.slide]).length : 1;
-  return Math.max(1, lines, viewsOf(bindingOf(item)).length);
-}
+// Line n of a slide and scene n of its viewer arrive on the same click.
+const stepCount = (slide) => Math.max(1, slide?.reveal ? linesOf(slide).length : 1, viewsOf(slide).length);
 
 function showCount() {
   const total = stepCount(sequence[index]);
@@ -74,22 +80,19 @@ function showCount() {
 }
 
 function goToStep(n) {
-  const item = sequence[index];
-  step = Math.max(0, Math.min(stepCount(item) - 1, n));
-  revealLines(item);
-  const binding = bindingOf(item);
-  if (binding && layoutMode !== 'slide') showViewer(item, binding);
+  const slide = sequence[index];
+  step = Math.max(0, Math.min(stepCount(slide) - 1, n));
+  revealLines(slide);
+  if (split.dataset.mode !== 'slide') showViewers(slide);
   showCount();
-  markStep();
+  editor?.stepped(step);
 }
 
 // ---- layout --------------------------------------------------------------
 
 let aspect = 16 / 9;
-// Shape of the slide on screen: a page keeps its own shape (photos combined
-// into one PDF mix portrait and landscape), 3D slides use the deck's.
-let slideAspect = null;
-let slideFills = false; // a text slide beside the viewer reflows to its whole pane
+let slideAspect = null; // a page keeps its own shape (photos combined into one PDF mix shapes)
+let slideFills = false; // slides made here reflow: beside the viewer and full screen they fill their space
 
 function fitSlide() {
   if (!slideEl) return;
@@ -103,7 +106,7 @@ function fitSlide() {
   if (sh > h) { sh = h; sw = h * shape; }
   slideEl.style.width = `${Math.floor(sw)}px`;
   slideEl.style.height = `${Math.floor(sh)}px`;
-  fitText();
+  fitText(slideEl);
 }
 
 function ensureSlideEl() {
@@ -116,7 +119,7 @@ function ensureSlideEl() {
   return slideEl;
 }
 
-// ---- rendering -----------------------------------------------------------
+// ---- drawing -------------------------------------------------------------
 
 async function renderPage(pageNumber, target, cssWidth, cssHeight) {
   const page = await pdf.getPage(pageNumber);
@@ -131,41 +134,114 @@ async function renderPage(pageNumber, target, cssWidth, cssHeight) {
   await page.render({ canvasContext: target.getContext('2d'), viewport }).promise;
 }
 
-function hideLayers(viewer, model) {
-  const hidden = new Set(model.hidden || []);
-  const faded = model.faded || {};
-  for (const material of viewer.model?.materials || []) {
-    const alpha = hidden.has(material.name) ? 0 : faded[material.name];
-    if (alpha === undefined) continue;
-    const pbr = material.pbrMetallicRoughness;
-    const [r, g, b] = pbr.baseColorFactor;
-    material.setAlphaMode('BLEND');
-    pbr.setBaseColorFactor([r, g, b, alpha]);
+// Pictures and videos come through fetch into memory: a video element's own
+// range requests would miss the offline copy and the downloaded file.
+const mediaUrls = new Map(); // file name -> promise of a blob: URL
+const mediaAddress = (name) => new URL(`${data.media_url}/${name}`, document.baseURI).href;
+const isVideo = (name) => /\.(mp4|webm)$/.test(name || '');
+function mediaUrl(name) {
+  if (!mediaUrls.has(name)) {
+    const url = fetch(mediaAddress(name), { credentials: 'same-origin' }).then(async (response) => {
+      if (!response.ok) throw new Error(`${response.status} ${name}`);
+      return URL.createObjectURL(await response.blob());
+    });
+    url.catch(() => mediaUrls.delete(name));
+    mediaUrls.set(name, url);
+  }
+  return mediaUrls.get(name);
+}
+
+function mediaElement(slide, thumb) {
+  const box = document.createElement('div');
+  box.className = 'p-media';
+  if (!slide.media) {
+    box.classList.add('is-empty');
+    box.textContent = thumb ? '' : 'Picture or video';
+    box.dataset.field = 'media';
+    return box;
+  }
+  const el = document.createElement(isVideo(slide.media) ? 'video' : 'img');
+  if (el.localName === 'video') {
+    Object.assign(el, { muted: true, playsInline: true, loop: Boolean(slide.loop), autoplay: !thumb, preload: 'auto', controls: !thumb });
+  } else el.alt = slide.title || '';
+  mediaUrl(slide.media).then((url) => { el.src = url; }).catch(() => {
+    box.classList.add('is-empty');
+    box.textContent = thumb ? '' : 'This file could not be loaded.';
+  });
+  box.append(el);
+  return box;
+}
+
+// A slide made here, drawn in its box: the same for the stage and a thumbnail
+// (every size in it follows the box).
+function drawMade(slide, el, { thumb = false } = {}) {
+  el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
+  Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
+  const placeholders = isEditing() || thumb;
+  const parts = [];
+  const text = document.createElement('div');
+  text.className = 'p-text';
+  const lines = linesOf(slide);
+  const addText = (tag, value, field, hint) => {
+    if (!value && !(placeholders && hint)) return null;
+    const node = document.createElement(tag);
+    node.textContent = value || hint;
+    node.dataset.field = field;
+    node.classList.toggle('is-empty', !value);
+    text.append(node);
+    return node;
+  };
+  const wantsText = !['media'].includes(slide.layout) || slide.title || slide.text;
+  if (wantsText) {
+    addText('h2', slide.title.trim(), 'title', lines.length ? '' : 'Title');
+    if (slide.layout === 'title' || slide.layout === 'media') lines.forEach((line) => addText('p', line, 'text'));
+    else if (slide.layout === 'references' ? lines.length : lines.length > 1) {
+      const list = document.createElement(slide.layout === 'references' ? 'ol' : 'ul');
+      list.dataset.field = 'text';
+      list.append(...lines.map((line) => { const li = document.createElement('li'); li.textContent = line; return li; }));
+      text.append(list);
+    } else addText('p', lines[0], 'text');
+    parts.push(text);
+  }
+  if (slide.layout === 'media' || slide.layout === 'text_media') parts.push(mediaElement(slide, thumb));
+  if (thumb && has3D(slide)) {
+    for (const id of slide.layout === 'compare' ? [slide.model_id, slide.b?.model_id] : [slide.model_id]) {
+      const box = document.createElement('div');
+      box.className = 'p-media is-3d';
+      const poster = modelsById[id]?.poster;
+      if (poster) { const img = new Image(); img.alt = ''; img.src = poster; box.append(img); } else box.textContent = '3D';
+      parts.push(box);
+    }
+    if (['model', 'compare'].includes(slide.layout)) parts.shift();
+    el.classList.add('has-3d');
+  }
+  if (deck.logo) {
+    const logo = new Image();
+    logo.className = 'p-logo';
+    logo.alt = '';
+    mediaUrl(deck.logo).then((url) => { logo.src = url; }).catch(() => logo.remove());
+    parts.push(logo);
+  }
+  el.replaceChildren(...parts);
+  fitText(el);
+}
+
+function fitText(el) {
+  // Long text shrinks until it fits its slide.
+  const box = el?.querySelector('.p-text');
+  if (!box || !box.clientHeight) return;
+  for (let fit = 1; fit >= 0.25; fit -= 0.05) {
+    box.style.setProperty('--fit', fit.toFixed(2));
+    if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1) break;
   }
 }
 
-function modelViewerFor(item) {
-  let viewer = viewers.get(item.key);
-  if (viewer) return viewer;
-  const m = item.model;
-  viewer = document.createElement('model-viewer');
-  viewer.setAttribute('src', m.src);
-  if (m.poster) viewer.setAttribute('poster', m.poster);
-  viewer.setAttribute('alt', `3D model: ${m.name}`);
-  viewer.setAttribute('camera-controls', '');
-  viewer.setAttribute('touch-action', 'none');
-  viewer.setAttribute('interaction-prompt', 'none');
-  viewer.setAttribute('tone-mapping', 'neutral');
-  viewer.setAttribute('camera-orbit', '0deg 90deg auto');
-  viewer.setAttribute('field-of-view', '28deg');
-  viewer.setAttribute('exposure', String(m.exposure ?? 1));
-  viewer.setAttribute('shadow-intensity', String(m.shadow_intensity ?? 1));
-  viewer.setAttribute('shadow-softness', String(m.shadow_softness ?? 1));
-  if (m.environment) viewer.setAttribute('environment-image', m.environment);
-  viewer.setAttribute('loading', 'eager');
-  viewer.addEventListener('load', () => hideLayers(viewer, m));
-  viewers.set(item.key, viewer);
-  return viewer;
+function revealLines(slide) {
+  if (!slide || slide.layout === 'page') return;
+  slideEl?.querySelectorAll('.p-text li, .p-text p').forEach((line, n) => {
+    line.classList.toggle('is-waiting', Boolean(slide.reveal) && n > step);
+  });
+  slideEl?.classList.toggle('is-editing', isEditing()); // lines still to come stay readable while editing
 }
 
 // The slide on screen steps aside for the next one: it stays where it is until
@@ -197,133 +273,70 @@ function enterSlide(el, old, direction) {
 }
 
 async function show(i, atStep) {
-  if (!sequence.length) return;
+  if (!sequence.length) {
+    slidePane.querySelector('.p-slide')?.remove();
+    slideEl = null;
+    shownKey = null;
+    split.dataset.mode = 'slide';
+    countEl.textContent = '0 / 0';
+    return;
+  }
   const target = Math.max(0, Math.min(sequence.length - 1, i));
-  const item = sequence[target];
+  const slide = sequence[target];
   const direction = target < index ? -1 : 1;
-  const again = item.key === shownKey; // drawn anew: resized, edited, full screen
+  const again = slide._k === shownKey; // drawn anew: resized, edited, full screen
   index = target;
-  step = Math.min(atStep ?? (again ? step : 0), stepCount(item) - 1);
-  const token = ++renderToken;
+  step = Math.min(atStep ?? (again ? step : 0), stepCount(slide) - 1);
+  renderToken += 1;
+  const token = renderToken;
   const old = shownKey && !again && deck.transition !== 'none' ? leaveSlide() : null;
-  shownKey = item.key;
+  shownKey = slide._k;
   const el = ensureSlideEl();
   if (old) el.style.visibility = 'hidden';
   showCount();
-  updateList();
 
-  slideFills = item.type === 'text' && Boolean(bindingOf(item));
-  el.classList.toggle('is-text', item.type === 'text');
-  if (item.type !== 'page') slideAspect = null;
-  setLayout(item);
-  if (item.type === 'text') {
-    renderText(slides[item.slide], el);
-  } else if (item.type === 'page') {
-    const pageBox = (await pdf.getPage(item.page)).getViewport({ scale: 1 });
+  const page = slide.layout === 'page';
+  slideFills = !page && (has3D(slide) || Boolean(document.fullscreenElement));
+  slideAspect = null;
+  setLayout(slide);
+  if (page) {
+    el.className = 'p-slide';
+    const pageBox = (await pdf.getPage(slide.page)).getViewport({ scale: 1 });
     if (token !== renderToken) return;
     slideAspect = pageBox.width / pageBox.height;
     fitSlide();
     const canvas = document.createElement('canvas');
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `Slide ${item.page}`);
-    await renderPage(item.page, canvas, el.clientWidth || 1280, el.clientHeight);
+    canvas.setAttribute('aria-label', `Page ${slide.page}`);
+    await renderPage(slide.page, canvas, el.clientWidth || 1280, el.clientHeight);
     if (token !== renderToken) return;
     el.replaceChildren(canvas);
   } else {
-    const viewer = modelViewerFor(item);
-    const label = document.createElement('div');
-    label.className = 'p-model-label';
-    label.innerHTML = '<b>3D</b>';
-    label.append(document.createTextNode(item.model.name));
-    const hint = document.createElement('div');
-    hint.className = 'p-model-hint';
-    hint.textContent = 'Drag to rotate · scroll to zoom';
-    el.replaceChildren(viewer, label, hint);
+    drawMade(slide, el);
+    revealLines(slide);
   }
   enterSlide(el, old, direction);
   preloadAround(index);
+  editor?.shown(slide);
 }
 
-function renderText(slide, el) {
-  const box = document.createElement('div');
-  box.className = 'p-text';
-  const lines = linesOf(slide);
-  const editing = isEditing();
-  if (slide.title.trim() || (editing && !lines.length)) {
-    const title = document.createElement('h2');
-    title.textContent = slide.title.trim() || 'Title';
-    title.classList.toggle('is-empty', !slide.title.trim());
-    box.append(title);
-  }
-  if (lines.length === 1) {
-    const p = document.createElement('p');
-    p.textContent = lines[0];
-    box.append(p);
-  } else if (lines.length) {
-    const ul = document.createElement('ul');
-    ul.append(...lines.map((line) => {
-      const li = document.createElement('li');
-      li.textContent = line;
-      return li;
-    }));
-    box.append(ul);
-  }
-  el.replaceChildren(box);
-  fitText();
-  revealLines(sequence[index]);
-}
-
-const isEditing = () => !document.fullscreenElement && Boolean(editPanel) && !editPanel.hidden;
-
-function revealLines(item) {
-  if (item?.type !== 'text') return;
-  const { reveal } = slides[item.slide];
-  const lines = slideEl?.querySelectorAll('.p-text li, .p-text p') || [];
-  lines.forEach((line, n) => line.classList.toggle('is-waiting', Boolean(reveal) && n > step));
-  slideEl?.classList.toggle('is-editing', isEditing()); // lines still to come stay readable while editing
-}
-
-function fitText() {
-  // Long text shrinks until it fits its slide.
-  const box = slideEl?.querySelector('.p-text');
-  if (!box) return;
-  for (let fit = 1; fit >= 0.25; fit -= 0.05) {
-    box.style.setProperty('--fit', fit.toFixed(2));
-    if (box.scrollHeight <= box.clientHeight) break;
-  }
-}
-
-function resetViewers() {
-  viewers.forEach((viewer) => viewer.remove());
-  viewers.clear();
-}
-
+let preloadTimer = null;
 function preloadAround(i) {
-  // Start loading the next 3D model before it is shown, so it appears at once.
-  for (const j of [i + 1, i + 2]) {
-    const item = sequence[j];
-    if (item?.type === 'model' && !viewers.has(item.key)) {
-      const viewer = modelViewerFor(item);
-      viewer.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:180px';
-      document.body.appendChild(viewer);
-      viewer.addEventListener('load', () => { viewer.style.cssText = ''; }, { once: true });
-    }
-  }
-  // The same for the viewer beside a slide, once this slide has settled. Not on
-  // phones, where a second 3D view costs too much memory.
+  // The next pictures at once; the next model's viewer once this slide has
+  // settled, but not on phones, where another 3D view costs too much memory.
+  for (const slide of sequence.slice(i + 1, i + 3)) if (slide.media) mediaUrl(slide.media).catch(() => {});
   clearTimeout(preloadTimer);
   if (layoutMode === 'slide' || matchMedia('(pointer: coarse)').matches) return;
   preloadTimer = setTimeout(() => {
-    const ahead = [i + 1, i + 2].map((j) => bindingOf(sequence[j])).find((binding) => binding && !frames.has(binding.model_id));
+    const ahead = sequence.slice(i + 1, i + 3).find((slide) => modelsById[slide.model_id] && !frames.has(slide.model_id));
     if (ahead) frameFor(ahead.model_id);
   }, 2500);
 }
-let preloadTimer = null;
 
-// ---- split view (the real viewer beside a page) ---------------------------
+// ---- 3D viewers ------------------------------------------------------------
 
 const SPLIT_KEY = 'academicar-present:split';
-let layoutMode = 'split'; // slide | split | model, for pages that carry a viewer
+let layoutMode = 'split'; // slide | split | model, for slides that carry a viewer beside them
 let splitShare = 0.5;     // the viewer's share of the stage
 let shareChosen = false;  // until the divider is moved, a phone gives the viewer more room
 try {
@@ -335,11 +348,12 @@ const rememberSplit = () => {
   try { localStorage.setItem(SPLIT_KEY, JSON.stringify({ mode: layoutMode, share: shareChosen ? splitShare : null })); } catch { /* private mode */ }
 };
 
-// The viewers beside the slides: one per model, kept while moving between
-// slides, stacked in the pane with only the current one visible.
-const MAX_FRAMES = matchMedia('(pointer: coarse)').matches ? 1 : 3;
-const frames = new Map(); // model id -> { model, el, loaded, opening, view }
-let activeFrame = null;
+// One viewer per model (two when a slide compares a model with itself), kept
+// while moving between slides, stacked in the pane with only the current one
+// visible.
+const MAX_FRAMES = matchMedia('(pointer: coarse)').matches ? 2 : 3;
+const frames = new Map(); // model id, or "<id>:b" -> { id, model, el, loaded, opening, view }
+let active = [];          // the frames on screen
 
 // One URL per model (the scene is applied once it has loaded), so the
 // offline copy of the viewer serves every slide that shows that model.
@@ -366,22 +380,22 @@ function forwardKeys(win) {
   }, true);
 }
 
-function frameFor(modelId) {
-  let frame = frames.get(modelId);
+function frameFor(modelId, id = modelId, keep = []) {
+  let frame = frames.get(id);
   if (frame) {
-    frames.delete(modelId); // most recently used last
-    frames.set(modelId, frame);
+    frames.delete(id); // most recently used last
+    frames.set(id, frame);
     return frame;
   }
-  for (const [id, other] of frames) {
+  for (const [other, unused] of [...frames]) {
     if (frames.size < MAX_FRAMES) break;
-    if (other === activeFrame && MAX_FRAMES > 1) continue;
-    other.el.remove();
-    frames.delete(id);
+    if (keep.includes(other) || (!keep.length && active.includes(unused))) continue;
+    unused.el.remove();
+    frames.delete(other);
   }
   const el = document.createElement('iframe');
-  frame = { model: modelId, el, loaded: false, opening: null, view: null };
-  frames.set(modelId, frame);
+  frame = { id, model: modelId, el, loaded: false, opening: null, view: null };
+  frames.set(id, frame);
   el.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
   el.title = `3D viewer: ${modelsById[modelId].name}`;
   el.addEventListener('load', () => {
@@ -417,27 +431,38 @@ async function playView(frame, glide) {
   });
 }
 
-function showViewer(item, binding, replay = false) {
-  const frame = frameFor(binding.model_id);
-  const wasOn = frame === activeFrame && split.dataset.mode !== 'slide';
-  if (frame !== activeFrame) {
-    activeFrame?.el.contentWindow?.viewerMotion?.stop();
-    activeFrame = frame;
-    frames.forEach((other) => other.el.classList.toggle('is-on', other === frame));
-  }
-  const views = viewsOf(binding);
-  const { scene_id: sceneId, motion } = views[Math.min(step, views.length - 1)];
-  const key = JSON.stringify([item.key, sceneId, motion || null, Math.min(step, views.length - 1)]);
-  if (!replay && frame.view?.key === key) return; // only redrawn: the speaker's view stays
-  frame.view = { key, scene_id: sceneId, motion, replay };
-  if (frame.loaded) playView(frame, wasOn).catch(() => {});
-}
-
-// The viewer bound to a page or a text slide, if any.
-function bindingOf(item) {
-  if (item?.type === 'page') return beside.get(item.page) || null;
-  if (item?.type === 'text' && modelsById[slides[item.slide].model_id]) return slides[item.slide];
-  return null;
+function showViewers(slide, replay = false) {
+  const views = viewsOf(slide);
+  const wanted = slide.layout === 'compare'
+    ? [slide, slide.b].map((view, side) => ({ ...view, side: side ? 'b' : 'a' })).filter((view) => modelsById[view.model_id])
+    : [{ ...views[Math.min(step, views.length - 1)], model_id: slide.model_id, side: '' }];
+  wanted.forEach((view, n) => { view.id = n && wanted[0].model_id === view.model_id ? `${view.model_id}:b` : view.model_id; });
+  const before = split.dataset.mode === 'slide' ? [] : active;
+  const next = wanted.map((view) => frameFor(view.model_id, view.id, wanted.map((v) => v.id)));
+  active.filter((frame) => !next.includes(frame)).forEach((frame) => frame.el.contentWindow?.viewerMotion?.stop());
+  active = next;
+  frames.forEach((frame) => {
+    const at = next.indexOf(frame);
+    frame.el.classList.toggle('is-on', at >= 0);
+    if (at >= 0) frame.el.dataset.side = wanted[at].side;
+  });
+  viewerPane.querySelectorAll('.p-side').forEach((label) => label.remove());
+  next.forEach((frame, n) => {
+    const { side, model_id: modelId, scene_id: sceneId, motion } = wanted[n];
+    const scene = side && modelsById[modelId].scenes.find((item) => item.id === sceneId);
+    if (scene) { // the viewer itself shows the model's name
+      const label = document.createElement('span');
+      label.className = 'p-side';
+      label.dataset.side = side;
+      label.textContent = scene.title;
+      viewerPane.append(label);
+    }
+    const at = Math.min(step, Math.max(0, views.length - 1));
+    const key = JSON.stringify([slide._k, sceneId, motion || null, at]);
+    if (!replay && frame.view?.key === key) return; // only redrawn: the speaker's view stays
+    frame.view = { key, scene_id: sceneId, motion, replay };
+    if (frame.loaded) playView(frame, before.includes(frame)).catch(() => {});
+  });
 }
 
 function applyShare() {
@@ -445,13 +470,15 @@ function applyShare() {
   split.style.setProperty('--split-3d', `${(share * 100).toFixed(2)}%`);
 }
 
-function setLayout(item) {
-  const binding = bindingOf(item);
-  const mode = binding ? layoutMode : 'slide';
-  if (binding && mode !== 'slide') showViewer(item, binding);
-  else activeFrame?.el.contentWindow?.viewerMotion?.stop();
+// Where the slide and its viewer go: slide | split | model | compare.
+function setLayout(slide) {
+  const with3D = has3D(slide);
+  const choice = with3D && ['page', 'text'].includes(slide.layout);
+  const mode = choice ? layoutMode : with3D ? slide.layout : 'slide';
+  if (mode !== 'slide') showViewers(slide);
+  else active.forEach((frame) => frame.el.contentWindow?.viewerMotion?.stop());
   split.dataset.mode = mode;
-  viewsEl.classList.toggle('is-on', Boolean(binding));
+  viewsEl.classList.toggle('is-on', choice);
   for (const button of viewsEl.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   }
@@ -460,7 +487,7 @@ function setLayout(item) {
 }
 
 function setMode(mode) {
-  if (!bindingOf(sequence[index])) return false;
+  if (!viewsEl.classList.contains('is-on')) return false;
   layoutMode = mode;
   rememberSplit();
   show(index);
@@ -546,10 +573,11 @@ function handleKey(key) {
 }
 
 window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest?.('select, input, textarea')) return;
+  if (event.target.closest?.('.p-edit, .p-rail') && [' ', 'Enter'].includes(event.key)) return;
   if (event.target === divider && event.key.startsWith('Arrow')) return;
   if (handleKey(event.key)) {
-    // Capture phase: keep model-viewer from also turning the model on arrow keys.
     event.preventDefault();
     event.stopPropagation();
   }
@@ -563,324 +591,19 @@ shell.addEventListener('pointermove', () => {
 });
 document.addEventListener('fullscreenchange', () => {
   document.getElementById('present-btn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Start presenting';
+  buildSequence(); // hidden and empty slides leave the talk while presenting
   requestAnimationFrame(() => { fitSlide(); show(index); });
 });
 let resizeTimer = null;
 window.addEventListener('resize', () => {
   fitSlide();
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (sequence[index] && sequence[index].type !== 'model') show(index); }, 150);
+  resizeTimer = setTimeout(() => show(index), 150);
 });
 
-// ---- slide editing ----------------------------------------------------
+// ---- saving --------------------------------------------------------------
 
-const editBtn = document.getElementById('edit-btn');
-const editPanel = document.getElementById('edit-panel');
-const list = document.getElementById('slide-list');
 const savedMsg = document.getElementById('saved-msg');
-
-editBtn?.addEventListener('click', () => {
-  const open = editPanel.hidden;
-  editPanel.hidden = !open;
-  editBtn.setAttribute('aria-pressed', String(open));
-  requestAnimationFrame(() => { fitSlide(); show(index); });
-});
-
-async function thumbFor(pageNumber) {
-  if (thumbs.has(pageNumber)) return thumbs.get(pageNumber);
-  const canvas = document.createElement('canvas');
-  await renderPage(pageNumber, canvas, 64);
-  const url = canvas.toDataURL('image/png');
-  thumbs.set(pageNumber, url);
-  return url;
-}
-
-const besideEl = document.getElementById('beside');
-const besideModel = document.getElementById('beside-model');
-const besideScene = document.getElementById('beside-scene');
-
-const textEdit = document.getElementById('text-edit');
-const textTitle = document.getElementById('text-title');
-const textBody = document.getElementById('text-body');
-const textFromScene = document.getElementById('text-from-scene');
-
-const boundScene = (binding) => modelsById[binding?.model_id]?.scenes.find((sc) => sc.id === binding.scene_id);
-
-function updateBeside() {
-  const item = sequence[index];
-  const binding = bindingOf(item);
-  textEdit.hidden = item?.type !== 'text';
-  if (!textEdit.hidden) {
-    const slide = slides[item.slide];
-    if (textTitle.value !== slide.title) textTitle.value = slide.title;
-    if (textBody.value !== slide.text) textBody.value = slide.text;
-    if (textFromScene) textFromScene.hidden = !boundScene(binding);
-    textReveal.checked = Boolean(slide.reveal);
-  }
-  if (!besideEl) return;
-  besideEl.hidden = !['page', 'text'].includes(item?.type);
-  if (besideEl.hidden) return;
-  document.getElementById('beside-title').textContent = item.type === 'page' ? `Beside slide ${item.page}` : 'Beside this text';
-  besideModel.value = binding?.model_id || '';
-  const scenes = binding ? modelsById[binding.model_id].scenes || [] : [];
-  const opening = new Option('Opening view', '');
-  besideScene.replaceChildren(opening, ...scenes.map((sc) => new Option(sc.title, String(sc.id))));
-  besideScene.value = binding?.scene_id ? String(binding.scene_id) : '';
-  besideScene.disabled = !scenes.length;
-  updateMoves(binding);
-}
-
-function setBeside(binding) {
-  const item = sequence[index];
-  if (item?.type === 'text') {
-    const { motion, steps, ...slide } = slides[item.slide];
-    slides[item.slide] = { ...slide, model_id: null, scene_id: null, ...binding };
-  }
-  else if (item?.type !== 'page') return;
-  else if (binding) beside.set(item.page, { page: item.page, ...binding });
-  else beside.delete(item.page);
-  if (binding && layoutMode === 'slide') layoutMode = 'split';
-  save();
-  show(index);
-}
-
-besideModel?.addEventListener('change', () => {
-  setBeside(besideModel.value ? { model_id: besideModel.value, scene_id: null } : null);
-});
-besideScene?.addEventListener('change', () => {
-  const binding = bindingOf(sequence[index]);
-  if (!binding) return;
-  binding.scene_id = besideScene.value ? Number(besideScene.value) : null;
-  save();
-  goToStep(0);
-});
-
-// ---- motion and click steps of the viewer beside a slide ---
-
-const besideMotion = document.getElementById('beside-motion');
-const stepList = document.getElementById('beside-steps');
-const addStep = document.getElementById('add-step-btn');
-const MAX_STEPS = 12;
-
-const motionOptions = (model) => [
-  new Option('No movement', ''), new Option('Slow turn', 'turn'), new Option('Move closer', 'closer'),
-  new Option('Section sweep', 'sweep'), ...(model.parts > 1 ? [new Option('Separate the parts', 'explode')] : []),
-];
-
-function updateMoves(binding) {
-  document.getElementById('beside-moves').hidden = !binding;
-  if (!binding) return;
-  const model = modelsById[binding.model_id];
-  besideMotion.replaceChildren(...motionOptions(model));
-  besideMotion.value = binding.motion || '';
-  addStep.disabled = (binding.steps || []).length >= MAX_STEPS;
-  stepList.replaceChildren(...(binding.steps || []).map((entry, n) => {
-    const li = document.createElement('li');
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'p-step';
-    go.textContent = String(n + 1);
-    go.title = 'Show this click';
-    go.setAttribute('aria-label', `Show click ${n + 1}`);
-    go.addEventListener('click', () => goToStep(n + 1));
-    const scene = document.createElement('select');
-    scene.setAttribute('aria-label', `Scene on click ${n + 1}`);
-    scene.append(new Option('Opening view', ''), ...model.scenes.map((sc) => new Option(sc.title, String(sc.id))));
-    scene.value = entry.scene_id ? String(entry.scene_id) : '';
-    scene.addEventListener('change', () => { entry.scene_id = scene.value ? Number(scene.value) : null; save(); goToStep(n + 1); });
-    const motion = document.createElement('select');
-    motion.setAttribute('aria-label', `Movement on click ${n + 1}`);
-    motion.append(...motionOptions(model));
-    motion.value = entry.motion || '';
-    motion.addEventListener('change', () => { entry.motion = motion.value || null; save(); goToStep(n + 1); });
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'p-remove';
-    remove.textContent = '✕';
-    remove.setAttribute('aria-label', `Remove click ${n + 1}`);
-    remove.addEventListener('click', () => {
-      binding.steps.splice(n, 1);
-      save();
-      updateBeside();
-      goToStep(Math.min(step, n));
-    });
-    li.append(go, scene, motion, remove);
-    return li;
-  }));
-  markStep();
-}
-
-function markStep() {
-  stepList?.querySelectorAll('.p-step').forEach((button, n) => button.setAttribute('aria-current', String(n + 1 === step)));
-}
-
-besideMotion?.addEventListener('change', () => {
-  const binding = bindingOf(sequence[index]);
-  if (!binding) return;
-  if (besideMotion.value) binding.motion = besideMotion.value;
-  else delete binding.motion;
-  save();
-  goToStep(0);
-});
-addStep?.addEventListener('click', () => {
-  const binding = bindingOf(sequence[index]);
-  if (!binding) return;
-  // The next saved scene is the likely one: a talk usually walks through them in order.
-  const views = viewsOf(binding);
-  const ids = modelsById[binding.model_id].scenes.map((sc) => sc.id);
-  const following = ids[ids.indexOf(views[views.length - 1].scene_id) + 1];
-  binding.steps = [...(binding.steps || []), { scene_id: following ?? null, motion: null }];
-  save();
-  updateBeside();
-  goToStep(binding.steps.length);
-});
-document.getElementById('replay-btn')?.addEventListener('click', () => {
-  const item = sequence[index];
-  const binding = bindingOf(item);
-  if (!binding) return;
-  if (layoutMode === 'slide') setMode('split');
-  showViewer(item, binding, true);
-});
-
-const textReveal = document.getElementById('text-reveal');
-textReveal?.addEventListener('change', () => {
-  const slide = slides[sequence[index]?.slide];
-  if (!slide) return;
-  if (textReveal.checked) slide.reveal = true;
-  else delete slide.reveal;
-  save();
-  goToStep(0);
-});
-
-for (const name of ['transition', 'speed']) {
-  const select = document.getElementById(`deck-${name}`);
-  if (!select) continue;
-  select.value = deck[name];
-  select.addEventListener('change', () => { deck[name] = select.value; save(); });
-}
-
-function editText() {
-  const item = sequence[index];
-  if (item?.type !== 'text') return;
-  Object.assign(slides[item.slide], { title: textTitle.value, text: textBody.value });
-  renderText(slides[item.slide], slideEl);
-  const label = list.querySelector('.is-current .p-name');
-  if (label) label.textContent = textTitle.value.trim() || 'Text slide';
-  saveSoon();
-}
-textTitle?.addEventListener('input', editText);
-textBody?.addEventListener('input', editText);
-textFromScene?.addEventListener('click', () => {
-  const scene = boundScene(bindingOf(sequence[index]));
-  if (!scene) return;
-  textTitle.value = scene.title;
-  textBody.value = scene.description;
-  editText();
-});
-
-function slidesChanged(at) {
-  resetViewers();
-  buildSequence();
-  save();
-  show(at === undefined ? index : sequence.findIndex((s) => s.slide === at));
-}
-
-// One step up or down: past a page it joins the next gap (the list is sorted
-// by gap, so it keeps its place), past another added slide they swap.
-function moveSlide(i, step) {
-  const at = sequence[i].slide;
-  const neighbour = sequence[i + step];
-  if (!neighbour) return;
-  if (neighbour.type === 'page') {
-    slides[at].after += step;
-    slidesChanged(at);
-  } else {
-    [slides[at], slides[neighbour.slide]] = [slides[neighbour.slide], slides[at]];
-    slidesChanged(neighbour.slide);
-  }
-}
-
-function updateList() {
-  if (!list || editPanel.hidden) return;
-  updateBeside();
-  list.replaceChildren(...sequence.map((item, i) => {
-    const li = document.createElement('li');
-    li.className = `${item.type === 'model' ? 'is-model' : ''} ${i === index ? 'is-current' : ''}`;
-    const thumb = document.createElement('span');
-    thumb.className = 'p-thumb';
-    const name = document.createElement('span');
-    name.className = 'p-name';
-    li.append(thumb, name);
-    const bound = bindingOf(item);
-    if (bound) {
-      const tag = document.createElement('span');
-      tag.className = 'p-tag';
-      tag.textContent = '+ 3D';
-      tag.title = `${modelsById[bound.model_id].name} beside this slide`;
-      li.append(tag);
-    }
-    if (item.type === 'page') {
-      name.textContent = `Slide ${item.page}`;
-      thumbFor(item.page).then((url) => {
-        const img = new Image();
-        img.alt = '';
-        img.src = url;
-        thumb.replaceChildren(img);
-      });
-    } else if (item.type === 'text') {
-      thumb.textContent = 'Text';
-      name.textContent = slides[item.slide].title.trim() || 'Text slide';
-    } else {
-      thumb.textContent = '3D';
-      name.textContent = item.model.name;
-    }
-    if (item.type !== 'page') {
-      for (const [step, arrow, label] of [[-1, '↑', 'up'], [1, '↓', 'down']]) {
-        const move = document.createElement('button');
-        move.type = 'button';
-        move.className = 'p-move';
-        move.textContent = arrow;
-        move.setAttribute('aria-label', `Move ${name.textContent} ${label}`);
-        move.disabled = !sequence[i + step];
-        move.addEventListener('click', (event) => { event.stopPropagation(); moveSlide(i, step); });
-        li.append(move);
-      }
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'p-remove';
-      remove.setAttribute('aria-label', `Remove the slide ${name.textContent}`);
-      remove.textContent = '✕';
-      remove.addEventListener('click', (event) => {
-        event.stopPropagation();
-        slides.splice(item.slide, 1);
-        slidesChanged();
-      });
-      li.append(remove);
-    }
-    li.addEventListener('click', () => show(i, 0));
-    // On a phone the whole panel scrolls: leave it where the person is editing.
-    if (i === index && !stacked()) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest' }));
-    return li;
-  }));
-}
-
-function addSlide(entry) {
-  const current = sequence[index];
-  // After the current page; after an added slide, in the same gap.
-  const after = current ? (current.type === 'page' ? current.page : slides[current.slide].after) : 0;
-  const insertAt = current && current.type !== 'page'
-    ? current.slide + 1 : slides.filter((s) => s.after < after).length;
-  slides.splice(insertAt, 0, { after, ...entry });
-  slidesChanged(insertAt);
-}
-
-document.getElementById('add-btn')?.addEventListener('click', () => {
-  addSlide({ model_id: document.getElementById('add-model').value });
-});
-document.getElementById('add-text-btn')?.addEventListener('click', () => {
-  addSlide({ title: '', text: '', model_id: null, scene_id: null });
-  textTitle.focus();
-});
 
 let saveTimer = null;
 let saving = Promise.resolve();
@@ -903,7 +626,8 @@ function save() {
 const savesDone = () => (saveTimer ? save() : saving);
 
 async function sendSlides() {
-  const body = JSON.stringify({ page_count: pageCount, slides: entries() });
+  const title = document.getElementById('talk-title')?.value;
+  const body = JSON.stringify({ ...JSON.parse(talkJson()), page_count: pageCount, title });
   savedMsg.textContent = 'Saving…';
   try {
     const response = await fetch(data.save_url, {
@@ -915,11 +639,52 @@ async function sendSlides() {
       body,
     });
     if (!response.ok) throw new Error(String(response.status));
-    savedMsg.textContent = 'Saved. Make the talk available offline again to keep the change.';
+    savedMsg.textContent = 'Saved.';
+    checkOffline();
   } catch {
     savedMsg.textContent = navigator.onLine ? 'Could not save. Try again.' : 'Offline: this change is kept until you reload.';
   }
 }
+
+// ---- editing -------------------------------------------------------------
+
+const editBtn = document.getElementById('edit-btn');
+
+async function toggleEditor(open = !editor?.open) {
+  if (!editor) {
+    const { createEditor } = await import(data.editor_js);
+    editor = createEditor({
+      data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, talkJson, stacked,
+      get slides() { return slides; },
+      get deck() { return deck; },
+      get step() { return step; },
+      get pageCount() { return pageCount; },
+      get current() { return sequence[index]; },
+      get index() { return index; },
+      // The talk changed: redraw it on the slide named by `key` and save.
+      update(key, { save: later = true } = {}) {
+        buildSequence(key);
+        show(index);
+        if (later) saveSoon();
+      },
+      replace(json) {
+        const talk = JSON.parse(json);
+        deck = { ...DECK, ...talk.deck };
+        slides = talk.slides.map(withKey);
+      },
+      ensureSplit() {
+        if (layoutMode === 'slide') { layoutMode = 'split'; rememberSplit(); }
+      },
+    });
+  }
+  editor.toggle(open);
+  shell.classList.toggle('is-editing', open);
+  editBtn.setAttribute('aria-pressed', String(open));
+  editBtn.textContent = open ? 'Done' : 'Edit slides';
+  buildSequence();
+  requestAnimationFrame(() => { fitSlide(); show(index); });
+}
+editBtn?.addEventListener('click', () => toggleEditor());
 
 // ---- offline -------------------------------------------------------------
 
@@ -932,25 +697,24 @@ function setOffline(state, text) {
   offlineStatus.querySelector('span').textContent = text;
 }
 
-function offlineUrls() {
-  const urls = [location.href, data.pdfjs, data.pdfjs_worker, data.model_viewer, data.presenter_js, data.fonts, ...data.draco];
-  if (data.pdf_url) urls.push(data.pdf_url);
-  for (const m of data.models) {
-    const inViewer = viewerModels().includes(m);
-    if (!inViewer && !slides.some((s) => s.model_id === m.id)) continue;
-    urls.push(m.src);
-    if (m.poster) urls.push(m.poster);
-    if (m.environment && m.environment.startsWith('/')) urls.push(m.environment);
-    // The viewer beside a slide: its page (its scripts, styles and fonts are
-    // saved while it loads, see saveViewer) and the studio lighting preset.
-    if (inViewer) urls.push(new URL(m.viewer_url, location.href).href, data.studio_environment);
-  }
-  return [...new Set(urls)];
-}
+const mediaNames = () => [...new Set([deck.logo, ...slides.map((s) => s.media)].filter(Boolean))];
 
 function viewerModels() {
-  const bound = [...beside.values(), ...slides.filter(isText)].map((b) => b.model_id);
+  const bound = slides.flatMap((s) => [s.model_id, s.b?.model_id]);
   return [...new Set(bound)].map((id) => modelsById[id]).filter(Boolean);
+}
+
+function offlineUrls() {
+  const urls = [location.href, data.presenter_js, data.fonts, ...mediaNames().map(mediaAddress)];
+  if (data.pdf_url) urls.push(data.pdf_url, data.pdfjs, data.pdfjs_worker);
+  for (const m of viewerModels()) {
+    // The viewer's page, its model and the studio lighting preset; its scripts,
+    // styles and fonts are saved while it loads (openViewer).
+    urls.push(new URL(m.viewer_url, location.href).href, m.src, data.model_viewer, ...data.draco, data.studio_environment);
+    if (m.poster) urls.push(m.poster);
+    if (m.environment && m.environment.startsWith('/')) urls.push(m.environment);
+  }
+  return [...new Set(urls)];
 }
 
 async function openViewer(model, whenLoaded = () => {}) {
@@ -1033,7 +797,7 @@ async function makeOffline() {
     const bytes = await cachedBytes(cache);
     await navigator.storage?.persist?.();
     const mb = (bytes / 1048576).toFixed(bytes > 10485760 ? 0 : 1);
-    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({ at: Date.now(), mb, slides })); } catch { /* private mode */ }
+    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({ at: Date.now(), mb, talk: talkJson() })); } catch { /* private mode */ }
     setOffline('ready', `Ready offline · ${mb} MB`);
   } catch (error) {
     console.warn('Offline save failed', error);
@@ -1055,12 +819,12 @@ async function downloadTalk() {
   try {
     await savesDone();
     const { buildTalk } = await import(data.package_js);
-    const viewers = viewerModels();
+    const title = document.getElementById('talk-title')?.value.trim() || data.title;
     const file = await buildTalk({
       data,
-      models: data.models.filter((m) => viewers.includes(m) || slides.some((s) => s.model_id === m.id)),
-      viewers,
-      slides: entries(),
+      models: viewerModels(),
+      media: mediaNames().map(mediaAddress),
+      talk: JSON.parse(talkJson()),
       fetchFile,
       fontFiles,
       openViewer,
@@ -1068,7 +832,7 @@ async function downloadTalk() {
     });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
-    link.download = `${data.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Talk'}.html`;
+    link.download = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Talk'}.html`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     setOffline('ready', `Talk downloaded · ${(file.size / 1048576).toFixed(0)} MB`);
@@ -1090,28 +854,37 @@ async function checkOffline() {
   const cache = await caches.open('academicar-present-v1');
   const missing = [];
   for (const url of offlineUrls()) if (!(await cache.match(url, { ignoreVary: true }))) missing.push(url);
-  if (missing.length) setOffline('', 'Changed since last offline save');
+  // Online, the page itself is always fresh: what was saved must be this very talk.
+  if (missing.length || (navigator.onLine && saved.talk !== talkJson())) setOffline('', 'Changed since last offline save');
   else setOffline('ready', `Ready offline · ${saved.mb} MB`);
 }
 
 // ---- start ---------------------------------------------------------------
 
+async function openPdf() {
+  const pdfjs = await import(data.pdfjs);
+  pdfjs.GlobalWorkerOptions.workerSrc = data.pdfjs_worker;
+  const response = await fetch(data.pdf_url, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(String(response.status));
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  pageCount = pdf.numPages;
+  const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
+  aspect = first.width / first.height;
+}
+
 async function start() {
-  if (!data.pdf_url) return;
+  if (!data.ready) return;
+  const wantsEditor = new URLSearchParams(location.search).get('edit') === '1';
+  // The address without ?edit=1 is the one saved offline.
+  if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {
-    const pdfjs = await import(data.pdfjs);
-    pdfjs.GlobalWorkerOptions.workerSrc = data.pdfjs_worker;
-    const response = await fetch(data.pdf_url, { credentials: 'same-origin' });
-    if (!response.ok) throw new Error(String(response.status));
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
-    pageCount = pdf.numPages;
-    const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
-    aspect = first.width / first.height;
-    slides = slides.filter((s) => s.after <= pageCount);
-    for (const page of [...beside.keys()]) if (page > pageCount) beside.delete(page);
+    if (data.pdf_url) await openPdf();
+    slides = openingSlides().map(withKey);
     buildSequence();
-    await show(0);
+    if (!sequence.length && !data.package) await toggleEditor(true);
+    else await show(0);
+    if (wantsEditor && !editor?.open) await toggleEditor(true);
   } catch (error) {
     console.error(error);
     const msg = slidePane.querySelector('#loading-msg');

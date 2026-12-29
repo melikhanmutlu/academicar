@@ -9181,6 +9181,24 @@ body.nav-menu-open {
 .topic-document-actions a.is-primary,
 .topic-material-list > a:hover .topic-material-open { color: var(--color-midnight-graphite); }
 .topic-document-actions a.is-primary { border-bottom: 1px solid currentColor; }
+.topic-document-actions form { display: contents; }
+.topic-document-actions button { padding: 0; border: 0; background: none; color: var(--color-silver-ash); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.topic-document-actions button:hover { color: #c1361b; }
+.talk-library { scroll-margin-top: 90px; }
+.talk-empty { margin: 0; max-width: 62ch; color: var(--color-silver-ash); font-size: 13px; line-height: 1.5; }
+.talk-dialog { width: min(100% - 32px, 520px); }
+.talk-starts { display: grid; gap: 8px; margin: 16px 0; padding: 0; border: 0; }
+.talk-starts legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 600; }
+.talk-starts label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--color-light-pearl); border-radius: 8px; cursor: pointer; }
+.talk-starts label:has(:checked) { border-color: var(--color-midnight-graphite); }
+.talk-starts input { margin: 3px 0 0; accent-color: var(--color-midnight-graphite); }
+.talk-starts strong, .talk-starts small { display: block; }
+.talk-starts strong { font-size: 14px; font-weight: 600; }
+.talk-starts small { margin-top: 2px; color: var(--color-silver-ash); font-size: 12px; line-height: 1.45; }
+.talk-field { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
+.talk-field[hidden] { display: none; }
+.talk-field input { width: 100%; min-width: 0; font-size: 14px; font-weight: 400; }
+.talk-field input[type="text"] { padding: 9px 11px; border: 1px solid var(--color-light-pearl); border-radius: 8px; }
 .topic-material-list > a { grid-template-columns: 44px minmax(0, 1fr) auto; color: var(--color-midnight-graphite); text-decoration: none; }
 .topic-material-type { display: grid; place-items: center; min-height: 30px; border-radius: 6px; background: var(--color-midnight-graphite); color: #fff; font-size: 9px; font-weight: 750; letter-spacing: .05em; }
 .topic-material-list > a > span:nth-child(2) { display: flex; min-width: 0; flex-direction: column; }

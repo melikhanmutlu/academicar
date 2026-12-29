@@ -1,0 +1,510 @@
+// The slide editor of presenter mode (templates/presenter.html), loaded when it
+// is first opened: the slide rail (order, thumbnails), the form of the current
+// slide, the talk-wide design, undo and file uploads. presenter.js owns the
+// talk and draws it; every change here goes through change().
+
+const MAX_STEPS = 12;
+const HISTORY = 100;
+const PLAIN = ['title', 'text', 'text_media', 'media', 'model', 'compare', 'references'];
+const NAMES = {
+  page: 'PDF page', title: 'Title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
+  model: '3D model', compare: 'Two models', references: 'References',
+};
+const TEXT_LABEL = { title: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
+const $ = (id) => document.getElementById(id);
+
+export function createEditor(p) {
+  const { data, modelsById } = p;
+  const models = Object.values(modelsById);
+  const rail = $('rail');
+  const list = $('slide-list');
+  const panel = $('edit-panel');
+  const menu = $('layout-menu');
+  const pageThumbs = new Map(); // page -> canvas
+  const editor = { open: false, toggle, shown, stepped };
+
+  // ---- undo ----
+  let past = [p.talkJson()];
+  let at = 0;
+  let typing = null; // typing in one field undoes as one step
+
+  function change(edit, { field = null } = {}) {
+    const slide = p.current;
+    const key = edit(slide) ?? p.current?._k;
+    const now = p.talkJson();
+    if (now !== past[at]) {
+      past.length = at + 1;
+      const merge = field && typing?.field === `${key}:${field}` && Date.now() - typing.time < 2000 && at > 0;
+      if (merge) past[at] = now;
+      else { past.push(now); at += 1; }
+      if (past.length > HISTORY) { past.shift(); at -= 1; }
+      typing = field ? { field: `${key}:${field}`, time: Date.now() } : null;
+    }
+    p.update(key);
+    drawRail();
+  }
+
+  function travel(by) {
+    if (!past[at + by]) return;
+    const position = p.index;
+    at += by;
+    typing = null;
+    p.replace(past[at]);
+    p.update(p.slides[Math.min(position, p.slides.length - 1)]?._k);
+    drawRail();
+  }
+  $('undo-btn').addEventListener('click', () => travel(-1));
+  $('redo-btn').addEventListener('click', () => travel(1));
+  window.addEventListener('keydown', (event) => {
+    if (!editor.open || !(event.ctrlKey || event.metaKey) || event.target.closest?.('input, textarea')) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    travel(key === 'y' || event.shiftKey ? 1 : -1);
+  });
+
+  // ---- the rail ----
+  function thumbnail(slide) {
+    const box = document.createElement('div');
+    box.className = 'p-thumb';
+    if (slide.layout === 'page') {
+      const drawn = pageThumbs.get(slide.page) || document.createElement('canvas');
+      if (!pageThumbs.has(slide.page)) {
+        pageThumbs.set(slide.page, drawn);
+        p.renderPage(slide.page, drawn, 180).then(() => { drawn.dataset.ready = '1'; drawRail(); }).catch(() => {});
+      }
+      const copy = document.createElement('canvas');
+      copy.width = drawn.width;
+      copy.height = drawn.height;
+      copy.getContext('2d').drawImage(drawn, 0, 0);
+      box.append(copy);
+    } else {
+      const el = document.createElement('div');
+      box.append(el);
+      requestAnimationFrame(() => p.drawMade(slide, el, { thumb: true })); // measured once it is in the page
+    }
+    if (slide.layout === 'page' && slide.model_id) {
+      const tag = document.createElement('span');
+      tag.className = 'p-tag';
+      tag.textContent = '3D';
+      box.append(tag);
+    }
+    return box;
+  }
+
+  const nameOf = (slide) => (slide.layout === 'page' ? `Page ${slide.page}`
+    : slide.title?.trim() || modelsById[slide.model_id]?.name || NAMES[slide.layout]);
+
+  function drawRail() {
+    const current = p.current?._k;
+    const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
+    list.replaceChildren(...p.slides.map((slide, n) => {
+      // Only what changed is drawn again.
+      const sign = JSON.stringify([slide, slide.layout === 'page' ? pageThumbs.get(slide.page)?.dataset.ready : [p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]]);
+      let li = known.get(sign);
+      if (!li) {
+        li = document.createElement('li');
+        li.dataset.sign = sign;
+        li.draggable = true;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'p-pick';
+        const number = document.createElement('span');
+        number.className = 'p-number';
+        button.append(number, thumbnail(slide));
+        li.append(button);
+      }
+      li.dataset.key = slide._k;
+      li.classList.toggle('is-current', slide._k === current);
+      li.classList.toggle('is-skipped', Boolean(slide.skip));
+      li.querySelector('.p-number').textContent = String(n + 1);
+      const pick = li.querySelector('.p-pick');
+      pick.setAttribute('aria-label', `Slide ${n + 1}: ${nameOf(slide)}${slide.skip ? ' (hidden)' : ''}`);
+      pick.setAttribute('aria-current', String(slide._k === current));
+      return li;
+    }));
+    $('undo-btn').disabled = at === 0;
+    $('redo-btn').disabled = at === past.length - 1;
+  }
+
+  const indexOfKey = (key) => p.slides.findIndex((slide) => slide._k === Number(key));
+  list.addEventListener('click', (event) => {
+    const li = event.target.closest('li');
+    if (li) p.show(indexOfKey(li.dataset.key), 0);
+  });
+
+  // Drag to reorder: a line shows where the slide will land.
+  let dragged = null;
+  let landing = null;
+  const across = () => getComputedStyle(list).flexDirection === 'row'; // a strip on phones
+  const clearLanding = () => { list.querySelectorAll('.is-before, .is-after').forEach((li) => li.classList.remove('is-before', 'is-after')); };
+  list.addEventListener('dragstart', (event) => {
+    dragged = event.target.closest('li')?.dataset.key;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', '');
+  });
+  list.addEventListener('dragover', (event) => {
+    if (!dragged) return;
+    event.preventDefault();
+    const li = event.target.closest('li');
+    if (!li) return;
+    const box = li.getBoundingClientRect();
+    const after = across() ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2;
+    landing = { key: li.dataset.key, after };
+    clearLanding();
+    li.classList.add(after ? 'is-after' : 'is-before');
+  });
+  list.addEventListener('drop', (event) => {
+    if (!dragged || !landing) return;
+    event.preventDefault();
+    const from = indexOfKey(dragged);
+    let to = indexOfKey(landing.key) + (landing.after ? 1 : 0);
+    if (from < to) to -= 1;
+    if (from !== to) change(() => { const [slide] = p.slides.splice(from, 1); p.slides.splice(to, 0, slide); return slide._k; });
+  });
+  list.addEventListener('dragend', () => { dragged = null; landing = null; clearLanding(); });
+
+  // ---- adding, copying, removing ----
+  const fresh = (layout) => ({
+    layout, title: '', text: '',
+    ...(['text_media', 'media'].includes(layout) ? { media: null } : {}),
+    ...(layout === 'model' ? { model_id: models[0]?.id || null, scene_id: null } : {}),
+    ...(layout === 'compare' ? {
+      model_id: models[0]?.id || null, scene_id: null,
+      b: { model_id: (models[1] || models[0])?.id || null, scene_id: null },
+    } : {}),
+    ...(layout === 'references' ? { title: 'References' } : {}),
+  });
+
+  function add(layout) {
+    change(() => {
+      const slide = p.withKey(fresh(layout));
+      p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, slide);
+      return slide._k;
+    });
+    menu.hidden = true;
+    $('add-slide').setAttribute('aria-expanded', 'false');
+    if (['title', 'text', 'text_media'].includes(layout)) $('slide-title').focus();
+  }
+  $('add-slide').addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    $('add-slide').setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector('button').focus();
+  });
+  menu.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-layout]');
+    if (button) add(button.dataset.layout);
+  });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    menu.hidden = true;
+    $('add-slide').setAttribute('aria-expanded', 'false');
+    $('add-slide').focus();
+  });
+
+  const move = (by) => {
+    const from = p.index;
+    if (!p.slides[from + by]) return;
+    change(() => { const [slide] = p.slides.splice(from, 1); p.slides.splice(from + by, 0, slide); return slide._k; });
+  };
+  $('move-up').addEventListener('click', () => move(-1));
+  $('move-down').addEventListener('click', () => move(1));
+  $('copy-slide').addEventListener('click', () => change((slide) => {
+    const copy = p.withKey(JSON.parse(JSON.stringify(slide)));
+    p.slides.splice(p.index + 1, 0, copy);
+    return copy._k;
+  }));
+  // A PDF page is hidden, not lost; an extra copy of it can go.
+  const removable = (slide) => slide.layout !== 'page' || p.slides.some((s) => s !== slide && s.page === slide.page);
+  $('remove-slide').addEventListener('click', () => {
+    if (!removable(p.current)) return;
+    const { index } = p;
+    change(() => { p.slides.splice(index, 1); return p.slides[Math.min(index, p.slides.length - 1)]?._k; });
+  });
+  $('skip-slide').addEventListener('change', (event) => change((slide) => {
+    if (event.target.checked) slide.skip = true; else delete slide.skip;
+  }));
+
+  // ---- the current slide's form ----
+  const layoutSelect = $('slide-layout');
+  layoutSelect.append(...PLAIN.map((layout) => new Option(NAMES[layout], layout)));
+  layoutSelect.addEventListener('change', () => change((slide) => {
+    // Text, pictures and models stay with the slide where the new layout has them.
+    const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
+    if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
+    if (kept.layout !== 'compare') delete kept.b;
+    else { delete kept.steps; delete kept.motion; }
+    if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
+    if (!['text_media', 'media'].includes(kept.layout)) { delete kept.media; delete kept.loop; }
+    Object.keys(slide).forEach((key) => delete slide[key]);
+    Object.assign(slide, kept);
+  }));
+
+  for (const [id, key] of [['slide-title', 'title'], ['slide-text', 'text']]) {
+    $(id).addEventListener('input', () => change((slide) => { slide[key] = $(id).value; }, { field: key }));
+  }
+  $('text-reveal').addEventListener('change', (event) => {
+    change((slide) => { if (event.target.checked) slide.reveal = true; else delete slide.reveal; });
+    p.goToStep(0);
+  });
+  // A click on the slide leads to the field behind it.
+  $('slide-pane').addEventListener('click', (event) => {
+    if (!editor.open || document.fullscreenElement) return;
+    const field = event.target.closest('[data-field]')?.dataset.field;
+    if (field === 'media') $('media-file').click();
+    else if (field) $(`slide-${field}`).focus();
+  });
+
+  // ---- pictures and videos ----
+  const mediaStatus = $('media-status');
+  const say = (text, error = false) => { mediaStatus.textContent = text; mediaStatus.classList.toggle('is-error', error); };
+
+  // An MP4 can hold a format browsers do not play (many phone recordings).
+  const plays = (file) => new Promise((resolve) => {
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const done = (ok) => { URL.revokeObjectURL(url); resolve(ok); };
+    video.muted = true;
+    video.addEventListener('loadeddata', () => done(video.videoWidth > 0), { once: true });
+    video.addEventListener('error', () => done(false), { once: true });
+    setTimeout(() => done(true), 8000); // slow to answer: let the server decide
+    video.src = url;
+  });
+
+  async function upload(file, status = say) {
+    if (/^video\//.test(file.type) && !(await plays(file))) {
+      status('This browser cannot play this video. Save it as an MP4 with H.264 video and try again.', true);
+      return null;
+    }
+    status('Uploading…');
+    const body = new FormData();
+    body.append('file', file);
+    try {
+      const response = await fetch(data.media_url, { method: 'POST', body, headers: { 'X-CSRFToken': data.csrf }, credentials: 'same-origin' });
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(answer.error || 'The file could not be uploaded. Try again.');
+      status('');
+      return answer.name;
+    } catch (error) {
+      status(error instanceof TypeError ? 'No connection. The file was not uploaded.' : error.message, true);
+      return null;
+    }
+  }
+
+  async function place(file) {
+    const target = p.current; // the person may move on while it uploads
+    const wants = target && ['text_media', 'media'].includes(target.layout);
+    const name = await upload(file);
+    if (!name) return;
+    change(() => {
+      if (wants && p.slides.includes(target)) { target.media = name; if (!p.isVideo(name)) delete target.loop; return p.current._k; }
+      const slide = p.withKey({ ...fresh('media'), media: name });
+      p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, slide);
+      return slide._k;
+    });
+  }
+  $('media-file').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) place(file);
+  });
+  $('media-choose').addEventListener('click', () => $('media-file').click());
+  $('media-remove').addEventListener('click', () => change((slide) => { slide.media = null; delete slide.loop; }));
+  $('media-loop').addEventListener('change', (event) => change((slide) => { if (event.target.checked) slide.loop = true; else delete slide.loop; }));
+  const stage = $('stage');
+  stage.addEventListener('dragover', (event) => {
+    if (!editor.open || dragged || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    stage.classList.add('is-dropping');
+  });
+  stage.addEventListener('dragleave', (event) => { if (!stage.contains(event.relatedTarget)) stage.classList.remove('is-dropping'); });
+  stage.addEventListener('drop', async (event) => {
+    stage.classList.remove('is-dropping');
+    if (!editor.open || !event.dataTransfer.files.length) return;
+    event.preventDefault();
+    for (const file of [...event.dataTransfer.files]) await place(file); // several files: a slide each, in order
+  });
+
+  // ---- the 3D viewer ----
+  const sceneOptions = (model) => [new Option('Opening view', ''), ...(model?.scenes || []).map((scene) => new Option(scene.title, String(scene.id)))];
+  const modelOptions = (none) => [...(none ? [new Option('None', '')] : []), ...models.map((model) => new Option(model.name, model.id))];
+  const motionOptions = (model) => [
+    new Option('No movement', ''), new Option('Slow turn', 'turn'), new Option('Move closer', 'closer'),
+    new Option('Section sweep', 'sweep'), ...(model?.parts > 1 ? [new Option('Separate the parts', 'explode')] : []),
+  ];
+  const fill = (select, options, value) => { select.replaceChildren(...options); select.value = value ?? ''; };
+  const sceneValue = (select) => (select.value ? Number(select.value) : null);
+
+  const pickModel = (id, side) => $(id).addEventListener('change', () => change((slide) => {
+    const view = side ? slide.b : slide;
+    Object.assign(view, { model_id: $(id).value || null, scene_id: null });
+    delete view.motion;
+    delete view.steps;
+    p.ensureSplit();
+  }));
+  const pickScene = (id, side) => $(id).addEventListener('change', () => {
+    change((slide) => { (side ? slide.b : slide).scene_id = sceneValue($(id)); });
+    p.goToStep(0);
+  });
+  pickModel('view-model');
+  pickScene('view-scene');
+  pickModel('left-model');
+  pickScene('left-scene');
+  pickModel('right-model', 'b');
+  pickScene('right-scene', 'b');
+  $('view-motion').addEventListener('change', (event) => {
+    change((slide) => { if (event.target.value) slide.motion = event.target.value; else delete slide.motion; });
+    p.goToStep(0);
+  });
+  $('add-step').addEventListener('click', () => {
+    change((slide) => {
+      // The next saved scene is the likely one: a talk usually walks through them in order.
+      const views = p.viewsOf(slide);
+      const ids = modelsById[slide.model_id].scenes.map((scene) => scene.id);
+      const following = ids[ids.indexOf(views[views.length - 1].scene_id) + 1];
+      slide.steps = [...(slide.steps || []), { scene_id: following ?? null, motion: null }];
+    });
+    p.goToStep((p.current.steps || []).length);
+  });
+  $('replay').addEventListener('click', () => { p.ensureSplit(); p.show(p.index); p.showViewers(p.current, true); });
+  $('text-from-scene').addEventListener('click', () => change((slide) => {
+    const scene = modelsById[slide.model_id]?.scenes.find((s) => s.id === slide.scene_id);
+    if (scene) Object.assign(slide, { title: scene.title, text: scene.description });
+  }));
+
+  function drawSteps(slide) {
+    const model = modelsById[slide.model_id];
+    $('view-steps').replaceChildren(...(slide.steps || []).map((entry, n) => {
+      const li = document.createElement('li');
+      const go = document.createElement('button');
+      Object.assign(go, { type: 'button', className: 'p-step', textContent: String(n + 1), title: 'Show this click' });
+      go.setAttribute('aria-label', `Show click ${n + 1}`);
+      go.addEventListener('click', () => p.goToStep(n + 1));
+      const scene = document.createElement('select');
+      scene.setAttribute('aria-label', `Scene on click ${n + 1}`);
+      fill(scene, sceneOptions(model), entry.scene_id ? String(entry.scene_id) : '');
+      scene.addEventListener('change', () => { change(() => { entry.scene_id = sceneValue(scene); }); p.goToStep(n + 1); });
+      const motion = document.createElement('select');
+      motion.setAttribute('aria-label', `Movement on click ${n + 1}`);
+      fill(motion, motionOptions(model), entry.motion || '');
+      motion.addEventListener('change', () => { change(() => { entry.motion = motion.value || null; }); p.goToStep(n + 1); });
+      const remove = document.createElement('button');
+      Object.assign(remove, { type: 'button', className: 'p-remove', textContent: '✕' });
+      remove.setAttribute('aria-label', `Remove click ${n + 1}`);
+      remove.addEventListener('click', () => {
+        change(() => { slide.steps.splice(n, 1); if (!slide.steps.length) delete slide.steps; });
+        p.goToStep(Math.min(p.step, n));
+      });
+      li.append(go, scene, motion, remove);
+      return li;
+    }));
+    stepped(p.step);
+  }
+
+  // ---- the whole talk ----
+  for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).addEventListener('change', (event) => change(() => { p.deck[key] = event.target.value; }));
+  for (const key of ['theme', 'accent']) {
+    $(`deck-${key}`).addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-value]');
+      if (button) change(() => { p.deck[key] = button.dataset.value; });
+    });
+  }
+  $('logo-file').addEventListener('change', async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    const status = $('logo-status');
+    const name = await upload(file, (text) => { status.textContent = text; });
+    if (name) change(() => { p.deck.logo = name; });
+  });
+  $('logo-choose').addEventListener('click', () => $('logo-file').click());
+  $('logo-remove').addEventListener('click', () => change(() => { p.deck.logo = null; }));
+  $('talk-title').addEventListener('input', () => p.saveSoon());
+
+  // ---- keeping the form in step with the slide ----
+  const show = (id, on) => { $(id).hidden = !on; };
+  const setValue = (el, value) => { if (el.value !== value) el.value = value; };
+
+  function shown(slide) {
+    if (!editor.open) return;
+    [...list.children].forEach((li) => {
+      const on = Number(li.dataset.key) === slide._k;
+      if (on && !li.classList.contains('is-current')) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      li.classList.toggle('is-current', on);
+      li.querySelector('.p-pick').setAttribute('aria-current', String(on));
+    });
+    const { layout } = slide;
+    const page = layout === 'page';
+    $('slide-heading').textContent = `Slide ${p.index + 1} of ${p.slides.length}`;
+    $('move-up').disabled = p.index === 0;
+    $('move-down').disabled = p.index >= p.slides.length - 1;
+    $('remove-slide').disabled = !removable(slide);
+    $('remove-slide').title = removable(slide) ? 'Delete this slide' : 'A page of the file cannot be deleted. Hide it instead.';
+    $('skip-slide').checked = Boolean(slide.skip);
+    show('form-layout', !page);
+    if (!page) layoutSelect.value = layout;
+    show('form-text', !page && !['model', 'compare'].includes(layout));
+    if (!page) {
+      setValue($('slide-title'), slide.title);
+      setValue($('slide-text'), slide.text);
+      $('text-label').textContent = TEXT_LABEL[layout] || 'Text (one line per bullet)';
+      show('reveal-row', ['text', 'text_media', 'references'].includes(layout));
+      $('text-reveal').checked = Boolean(slide.reveal);
+      show('text-from-scene', layout === 'text' && Boolean(modelsById[slide.model_id]?.scenes.some((s) => s.id === slide.scene_id)));
+    }
+    const media = ['text_media', 'media'].includes(layout);
+    show('form-media', media);
+    if (media) {
+      $('media-choose').textContent = slide.media ? 'Replace' : 'Choose a file';
+      show('media-remove', Boolean(slide.media));
+      show('loop-row', p.isVideo(slide.media));
+      $('media-loop').checked = Boolean(slide.loop);
+    }
+    const viewer = ['page', 'text', 'model'].includes(layout);
+    show('form-viewer', viewer);
+    if (viewer) {
+      const model = modelsById[slide.model_id];
+      $('viewer-heading').textContent = layout === 'model' ? '3D model' : '3D model beside it';
+      fill($('view-model'), modelOptions(layout !== 'model' || !model), model ? model.id : '');
+      show('view-options', Boolean(model));
+      show('no-models', !models.length);
+      if (model) {
+        fill($('view-scene'), sceneOptions(model), slide.scene_id ? String(slide.scene_id) : '');
+        fill($('view-motion'), motionOptions(model), slide.motion || '');
+        $('add-step').disabled = (slide.steps || []).length >= MAX_STEPS;
+        drawSteps(slide);
+      }
+    }
+    show('form-compare', layout === 'compare');
+    if (layout === 'compare') {
+      for (const [side, view] of [['left', slide], ['right', slide.b || {}]]) {
+        const model = modelsById[view.model_id];
+        fill($(`${side}-model`), modelOptions(!model), model ? model.id : '');
+        fill($(`${side}-scene`), sceneOptions(model), view.scene_id ? String(view.scene_id) : '');
+      }
+    }
+    for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).value = p.deck[key];
+    for (const key of ['theme', 'accent']) {
+      $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === p.deck[key])));
+    }
+    $('logo-choose').textContent = p.deck.logo ? 'Replace logo' : 'Add a logo';
+    show('logo-remove', Boolean(p.deck.logo));
+  }
+
+  function stepped(step) {
+    $('view-steps').querySelectorAll('.p-step').forEach((button, n) => button.setAttribute('aria-current', String(n + 1 === step)));
+  }
+
+  function toggle(open) {
+    editor.open = open;
+    rail.hidden = !open;
+    panel.hidden = !open;
+    menu.hidden = true;
+    $('talk-name').hidden = open;
+    $('talk-title').hidden = !open;
+    $('talk-name').textContent = $('talk-title').value.trim() || $('talk-name').textContent;
+    if (open) requestAnimationFrame(drawRail); // once the rail has its size
+  }
+
+  return editor;
+}

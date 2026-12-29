@@ -10,6 +10,8 @@
 {% block content %}
 {% set first_model = paper.models[0] if paper.models else none %}
 {% set presentation_enabled = project_supports_feature(paper, 'presentation_library') %}
+{% set materials = paper.attachments|rejectattr('file_type', 'equalto', 'talk')|list if presentation_enabled else [] %}
+{% set talks = paper.attachments|selectattr('file_type', 'equalto', 'talk')|list if presentation_enabled else [] %}
 {# Editors (collaborators) edit content; deleting, visibility, upgrades and
    collaborator management stay with the owner. #}
 {% set is_project_owner = (project_role|default('owner')) == 'owner' %}
@@ -166,12 +168,12 @@
         <div class="share-actions mt-5"><a href="#add-model" class="detail-action detail-action-primary">Add the first model</a></div>
       {% elif paper.articles and paper.articles[0].pdf_path %}
         <div class="share-actions mt-5"><a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=paper.articles[0].id) }}" target="_blank" rel="noopener noreferrer" class="detail-action detail-action-primary">Present first article</a></div>
-      {% elif presentation_enabled and paper.attachments %}
-        <div class="share-actions mt-5"><a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=paper.attachments[0].id) }}" target="_blank" rel="noopener noreferrer" class="detail-action detail-action-primary">Open materials</a></div>
+      {% elif materials %}
+        <div class="share-actions mt-5"><a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=materials[0].id) }}" target="_blank" rel="noopener noreferrer" class="detail-action detail-action-primary">Open materials</a></div>
       {% endif %}
     </aside>
 
-  {% if paper.articles or (presentation_enabled and paper.attachments) %}
+  {% if paper.articles or materials %}
   <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-5">
     <div class="section-heading-row"><div><p class="project-section-kicker">Project library</p><h2>Related articles &amp; supporting materials</h2></div><a href="{{ url_for('project_edit', slug=paper.slug) }}" class="detail-action">Manage library</a></div>
     {% if paper.articles %}
@@ -185,8 +187,69 @@
         {% endfor %}
       </div>
     {% endif %}
-    {% if presentation_enabled and paper.attachments %}<div class="topic-material-list">{% for material in paper.attachments %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}" target="_blank"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else 'Original download only' }}{% if material.created_at %} · <span style="white-space: nowrap">Added {{ material.created_at.strftime('%b %d, %Y') }}</span>{% endif %}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}</div>{% endif %}
+    {% if materials %}<div class="topic-material-list">{% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}" target="_blank"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else 'Original download only' }}{% if material.created_at %} · <span style="white-space: nowrap">Added {{ material.created_at.strftime('%b %d, %Y') }}</span>{% endif %}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}</div>{% endif %}
   </section>
+  {% endif %}
+
+  {% if presentation_enabled %}
+  <section class="topic-library talk-library surface rounded-xl p-5 sm:p-6 mb-5" id="talks">
+    <div class="section-heading-row"><div><p class="project-section-kicker">Talks</p><h2>Present with your 3D models</h2></div><button type="button" class="detail-action detail-action-primary" data-new-talk>New talk</button></div>
+    {% if talks %}
+      <div class="topic-document-list">
+        {% for talk in talks %}
+          {% set talk_url = url_for('presentation.present_material', slug=paper.slug, attachment_id=talk.id) %}
+          <article class="topic-document-row">
+            <span class="topic-document-avatar">{{ loop.index }}</span>
+            <div class="topic-document-main"><h3>{{ talk.title }}</h3><p>{% if talk.preview_status in ('pending', 'processing') %}Preparing the slides{% elif talk.source_path and not talk.preview_pdf_path %}The file could not be read{% else %}Added {{ talk.created_at.strftime('%b %d, %Y') }}{% endif %}</p></div>
+            <div class="topic-document-actions">
+              <a href="{{ talk_url }}" class="is-primary">Present</a>
+              <a href="{{ talk_url }}?edit=1">Edit</a>
+              {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the talk “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="talk-empty">Make slides here with text, pictures, videos and live 3D models, or bring a PowerPoint or PDF. Only people who can edit this project see its talks.</p>
+    {% endif %}
+  </section>
+  <dialog class="confirm-dialog talk-dialog" data-new-talk-dialog aria-labelledby="new-talk-title">
+    <form class="confirm-dialog-card" method="POST" action="{{ url_for('presentation.create_talk', slug=paper.slug) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h2 id="new-talk-title">New talk</h2>
+      <fieldset class="talk-starts">
+        <legend>Start with</legend>
+        <label><input type="radio" name="start" value="draft" checked><span><strong>A draft from this project</strong><small>Title, abstract, a slide for each saved scene and the references. You edit it from there.</small></span></label>
+        <label><input type="radio" name="start" value="blank"><span><strong>An empty talk</strong><small>One title slide.</small></span></label>
+        <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
+      </fieldset>
+      <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>
+      <label class="talk-field"><span>Name (optional)</span><input type="text" name="title" maxlength="300" autocomplete="off"></label>
+      <div class="confirm-dialog-actions">
+        <button type="button" class="detail-action" data-talk-cancel>Cancel</button>
+        <button type="submit" class="detail-action detail-action-primary" data-talk-create>Create</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    (() => {
+      const dialog = document.querySelector('[data-new-talk-dialog]');
+      const file = dialog.querySelector('[type="file"]');
+      const create = dialog.querySelector('[data-talk-create]');
+      document.querySelector('[data-new-talk]').addEventListener('click', () => dialog.showModal());
+      dialog.querySelector('[data-talk-cancel]').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('change', () => {
+        const upload = dialog.querySelector('[name="start"]:checked').value === 'upload';
+        dialog.querySelector('[data-talk-file]').hidden = !upload;
+        file.disabled = !upload;
+      });
+      dialog.querySelector('form').addEventListener('submit', () => {
+        create.disabled = true;
+        create.textContent = file.disabled ? 'Creating…' : 'Uploading…';
+      });
+      window.addEventListener('pageshow', () => { create.disabled = false; create.textContent = 'Create'; });
+    })();
+  </script>
   {% endif %}
 
   <section class="mb-5" data-model-registry>

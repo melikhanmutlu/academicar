@@ -89,7 +89,7 @@ from viewer_lighting import viewer_lighting_bp
 from embed_config import effective_embed_config, clean_embed_config, embed_settings_bp
 from model_media import model_media_bp
 from comparisons import comparisons_bp
-from presentation import presentation_bp, process_powerpoint_glb_job
+from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from scenes import (
     remove_scene_ar_files,
     scene_ar_enabled,
@@ -360,7 +360,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 # The presenter saves the font files with the talk (offline, "Download talk").
                 policy = policy.replace(
                     "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
-                )
+                ) + "; media-src 'self' blob:"  # videos on slides are played from memory (they work offline too)
             elif presenter_viewer:
                 policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
             response.headers.setdefault(header_name, policy)
@@ -3915,6 +3915,7 @@ def collect_paper_file_paths(app: Flask, paper: Paper) -> list[tuple[str, str]]:
             paths.append(("file", os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.source_path))))
         if attachment.preview_pdf_path and attachment.preview_pdf_path != attachment.source_path:
             paths.append(("file", os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.preview_pdf_path))))
+        paths.extend(("file", path) for path in talk_media_paths(attachment.id))
     paths.append(("file", os.path.join(app.config["QR_FOLDER"], paper_qr_filename(paper.id))))
     return paths
 
@@ -7590,6 +7591,8 @@ def register_routes(app: Flask) -> None:
         if not project_supports_feature(project, "presentation_library"):
             abort(403)
         attachment = ProjectAttachment.query.filter_by(id=attachment_id, project_id=project.id).first_or_404()
+        if attachment.file_type == TALK_TYPE:  # only the project's editors open a talk
+            return redirect(url_for("presentation.present_material", slug=slug, attachment_id=attachment.id))
         if not _is_admin_preview(project.user_id):
             track_event("material_viewed", owner_user_id=project.user_id, project_id=project.id)
         return render_template(
@@ -7613,7 +7616,7 @@ def register_routes(app: Flask) -> None:
         if not project_supports_feature(project, "presentation_library"):
             abort(403)
         attachment = ProjectAttachment.query.filter_by(id=attachment_id, project_id=project.id).first_or_404()
-        if not attachment.preview_pdf_path:
+        if not attachment.preview_pdf_path or (attachment.file_type == TALK_TYPE and not can_edit_project(project)):
             abort(404)
         return _project_document_response(project, attachment.preview_pdf_path, inline_pdf=True)
 
@@ -7623,6 +7626,8 @@ def register_routes(app: Flask) -> None:
         if not project_supports_feature(project, "presentation_library"):
             abort(403)
         attachment = ProjectAttachment.query.filter_by(id=attachment_id, project_id=project.id).first_or_404()
+        if attachment.file_type == TALK_TYPE and not (attachment.source_path and can_edit_project(project)):
+            abort(404)
         return _project_document_response(project, attachment.source_path, inline_pdf=False)
 
     @app.route("/dashboard")
@@ -11918,7 +11923,11 @@ def register_routes(app: Flask) -> None:
     def project_attachment_delete(slug, attachment_id):
         project = active_paper_query().filter_by(slug=slug).first_or_404()
         attachment = ProjectAttachment.query.filter_by(id=attachment_id, project_id=project.id).first_or_404()
-        paths = [os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.source_path))]
+        paths = talk_media_paths(attachment.id)
+        is_talk = attachment.file_type == TALK_TYPE
+        back = url_for("project_detail", slug=slug, _anchor="talks") if is_talk else url_for("project_edit", slug=slug)
+        if attachment.source_path:  # a talk made from scratch has no file
+            paths.append(os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.source_path)))
         if attachment.preview_pdf_path and attachment.preview_pdf_path != attachment.source_path:
             paths.append(os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.preview_pdf_path)))
         db.session.delete(attachment)
@@ -11927,13 +11936,13 @@ def register_routes(app: Flask) -> None:
         except SQLAlchemyError:
             db.session.rollback()
             flash("Could not remove the supporting material.", "danger")
-            return redirect(url_for("project_edit", slug=slug))
+            return redirect(back)
         for path in paths:
             cleanup_file(path)
             mirror_delete(f"pdfs/{os.path.basename(path)}")
         log_audit("project_attachment_deleted", user_id=current_user.id, resource_id=str(attachment_id))
-        flash("Supporting material removed.", "success")
-        return redirect(url_for("project_edit", slug=slug))
+        flash("Talk deleted." if is_talk else "Supporting material removed.", "success")
+        return redirect(back)
 
     @app.route("/papers/<slug>/delete", methods=["POST"])
     @login_required
