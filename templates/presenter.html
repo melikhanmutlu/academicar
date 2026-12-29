@@ -64,6 +64,7 @@
     .p-views { display:none; gap:4px; margin-left:8px; }
     .p-views.is-on { display:inline-flex; }
     .p-views .p-btn { padding:6px 12px; }
+    .p-views .p-btn:disabled { opacity:.35; cursor:default; border-color:var(--line); }
     .p-slide { position:relative; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); overflow:hidden; }
     .p-slide canvas { display:block; width:100%; height:100%; object-fit:contain; }
     /* A slide made here: every size follows its own box (cqw / cqmin), so it
@@ -206,6 +207,7 @@
     .p-shell:fullscreen .p-nav { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(32,32,32,.85); color:#fff; opacity:0; transition:opacity .2s; z-index:30; }
     .p-shell:fullscreen .p-nav:hover, .p-shell:fullscreen.show-nav .p-nav { opacity:1; }
     .p-shell:fullscreen .p-nav .p-btn { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
+    .p-shell:fullscreen .p-nav .p-btn[aria-pressed="true"] { background:#fff; color:var(--ink); }
     .p-shell:fullscreen .p-count { color:#ddd; }
     @media (max-width: 760px) {
       .p-main { flex-direction:column; }

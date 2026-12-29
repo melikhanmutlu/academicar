@@ -296,7 +296,7 @@ async function show(i, atStep) {
   showCount();
 
   const page = slide.layout === 'page';
-  slideFills = !page && (has3D(slide) || Boolean(document.fullscreenElement));
+  slideFills = !page && (modeOf(slide) !== 'slide' || has3D(slide) || Boolean(document.fullscreenElement));
   slideAspect = null;
   setLayout(slide);
   if (page) {
@@ -337,6 +337,7 @@ function preloadAround(i) {
 
 const SPLIT_KEY = 'academicar-present:split';
 let layoutMode = 'split'; // slide | split | model, for slides that carry a viewer beside them
+let freeMode = 'slide';  // the same for slides without a model: the talk's model opens when asked for
 let splitShare = 0.5;     // the viewer's share of the stage
 let shareChosen = false;  // until the divider is moved, a phone gives the viewer more room
 try {
@@ -432,6 +433,8 @@ async function playView(frame, glide) {
 }
 
 function showViewers(slide, replay = false) {
+  const free = !has3D(slide); // opened by the speaker: it stays as they leave it
+  if (free) slide = { layout: slide.layout, model_id: talkModel(slide), scene_id: null };
   const views = viewsOf(slide);
   const wanted = slide.layout === 'compare'
     ? [slide, slide.b].map((view, side) => ({ ...view, side: side ? 'b' : 'a' })).filter((view) => modelsById[view.model_id])
@@ -459,7 +462,7 @@ function showViewers(slide, replay = false) {
     }
     const at = Math.min(step, Math.max(0, views.length - 1));
     const key = JSON.stringify([slide._k, sceneId, motion || null, at]);
-    if (!replay && frame.view?.key === key) return; // only redrawn: the speaker's view stays
+    if (!replay && frame.view && (free || frame.view.key === key)) return; // only redrawn: the speaker's view stays
     frame.view = { key, scene_id: sceneId, motion, replay };
     if (frame.loaded) playView(frame, before.includes(frame)).catch(() => {});
   });
@@ -470,26 +473,46 @@ function applyShare() {
   split.style.setProperty('--split-3d', `${(share * 100).toFixed(2)}%`);
 }
 
-// Where the slide and its viewer go: slide | split | model | compare.
+// The model a slide without one of its own can bring up: the last one shown
+// before it in the talk, else the next one, else the project's first.
+const ownModel = (slide) => [slide.model_id, slide.b?.model_id].find((id) => modelsById[id]);
+function talkModel(slide) {
+  const at = Math.max(0, slides.indexOf(slide));
+  const nearest = [...slides.slice(0, at).reverse(), ...slides.slice(at)].find(ownModel);
+  return nearest ? ownModel(nearest) : data.models?.[0]?.id;
+}
+
+// Slides that are only 3D have no slide to put beside it.
+const isOnly3D = (slide) => has3D(slide) && ['model', 'compare'].includes(slide.layout);
+
+function modeOf(slide) { // slide | split | model | compare
+  if (isOnly3D(slide)) return slide.layout;
+  if (has3D(slide)) return layoutMode;
+  return talkModel(slide) ? freeMode : 'slide';
+}
+
+// Where the slide and its viewer go.
 function setLayout(slide) {
-  const with3D = has3D(slide);
-  const choice = with3D && ['page', 'text'].includes(slide.layout);
-  const mode = choice ? layoutMode : with3D ? slide.layout : 'slide';
+  const mode = modeOf(slide);
   if (mode !== 'slide') showViewers(slide);
   else active.forEach((frame) => frame.el.contentWindow?.viewerMotion?.stop());
   split.dataset.mode = mode;
-  viewsEl.classList.toggle('is-on', choice);
+  viewsEl.classList.toggle('is-on', Boolean(talkModel(slide)));
   for (const button of viewsEl.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    button.setAttribute('aria-pressed', String(button.dataset.mode === (mode === 'compare' ? 'model' : mode)));
+    button.disabled = isOnly3D(slide) && button.dataset.mode !== 'model';
   }
   applyShare();
   fitSlide();
 }
 
 function setMode(mode) {
-  if (!viewsEl.classList.contains('is-on')) return false;
-  layoutMode = mode;
-  rememberSplit();
+  const slide = sequence[index];
+  if (!slide || isOnly3D(slide) || !talkModel(slide)) return false;
+  if (has3D(slide)) {
+    layoutMode = mode;
+    rememberSplit();
+  } else freeMode = mode;
   show(index);
   return true;
 }
@@ -701,7 +724,8 @@ const mediaNames = () => [...new Set([deck.logo, ...slides.map((s) => s.media)].
 
 function viewerModels() {
   const bound = slides.flatMap((s) => [s.model_id, s.b?.model_id]);
-  return [...new Set(bound)].map((id) => modelsById[id]).filter(Boolean);
+  const own = [...new Set(bound)].map((id) => modelsById[id]).filter(Boolean);
+  return own.length ? own : (data.models || []).slice(0, 1); // what Split and 3D open (talkModel)
 }
 
 function offlineUrls() {
