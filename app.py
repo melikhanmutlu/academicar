@@ -6157,11 +6157,11 @@ def register_routes(app: Flask) -> None:
             return redirect(url_for("contact"))
         return render_template("contact.html")
 
-    @app.route("/tip", methods=["GET", "POST"], endpoint="medical_tr")
+    @app.route("/tanitim", methods=["GET", "POST"], endpoint="medical_tr")
     @app.route("/institutional", methods=["GET", "POST"])
     @limiter.limit("5 per hour", methods=["POST"])
     def institutional_inquiry():
-        # /tip is the Turkish page for physicians: same enquiry form, own copy.
+        # /tanitim is the Turkish page for physicians: same enquiry form, own copy.
         turkish = request.endpoint == "medical_tr"
 
         def page(**context):
@@ -6173,7 +6173,7 @@ def register_routes(app: Flask) -> None:
                 for key, days in ((key, plan.duration_days) for key, plan in plans.items())
                 if days
             }
-            return render_template("tip.html", plans=plans, windows=windows, **context)
+            return render_template("tanitim.html", plans=plans, windows=windows, **context)
 
         # Unlike /contact this is NOT gated by CONTACT_ENABLED: B2B leads are
         # the point of the institutional offering, so the form stays live even
@@ -6218,7 +6218,7 @@ def register_routes(app: Flask) -> None:
             recipient = current_app.config.get("CONTACT_EMAIL") or "info@academicar.com"
             delivered = email_utils.send_email(
                 recipient,
-                "AcademicAR görüşme talebi (/tip)" if turkish else "AcademicAR institutional inquiry",
+                "AcademicAR görüşme talebi (/tanitim)" if turkish else "AcademicAR institutional inquiry",
                 (
                     f"Institution: {institution_name}\n"
                     f"Contact: {contact_name}\n"
@@ -6234,7 +6234,7 @@ def register_routes(app: Flask) -> None:
                 "institution_inquiry_submitted",
                 details={**inquiry, "delivered": bool(delivered)},
             )
-            queue_ga_event("generate_lead", form="tip" if turkish else "institutional")
+            queue_ga_event("generate_lead", form="tanitim" if turkish else "institutional")
             if delivered is False:
                 public_email = current_app.config.get("INSTITUTIONAL_EMAIL") or recipient
                 flash(

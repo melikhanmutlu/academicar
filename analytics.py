@@ -634,7 +634,7 @@ def ga_content_group(path: str) -> str:
         return "home"
     for prefix, group in (
         ("/blog", "blog"), ("/ar-for", "use_case"), ("/pricing", "pricing"),
-        ("/institutional", "institutional"), ("/tip", "use_case"), ("/view/", "viewer"), ("/m/", "viewer"),
+        ("/institutional", "institutional"), ("/tanitim", "use_case"), ("/view/", "viewer"), ("/m/", "viewer"),
         ("/s/", "viewer"), ("/c/", "viewer"), ("/demo", "demo"), ("/p/", "project"),
         ("/i/", "institution"), ("/auth", "auth"),
         ("/dashboard", "app"), ("/projects", "app"), ("/papers", "app"), ("/models", "app"),
