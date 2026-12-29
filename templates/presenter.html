@@ -168,7 +168,7 @@
     .p-form:last-child { border-bottom:0; }
     .p-form h3 { margin:0; font-size:13px; }
     .p-form label, .p-field { display:grid; gap:4px; font-size:12px; color:var(--muted); }
-    .p-form select, .p-form input[type="text"], .p-form textarea { width:100%; min-width:0; min-height:36px; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; color:var(--ink); }
+    .p-form select, .p-form input[type="text"], .p-form input[type="number"], .p-form textarea { width:100%; min-width:0; min-height:36px; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; color:var(--ink); }
     .p-form textarea { min-height:112px; resize:vertical; }
     .p-form .p-btn { font-size:13px; }
     .p-form label.p-check { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:13px; }
@@ -194,21 +194,44 @@
     #deck-theme button { width:52px; height:32px; border-radius:6px; font-size:13px; font-weight:600; }
     #deck-accent button { width:26px; height:26px; border-radius:50%; background:var(--s-accent, #ff682c); border-color:transparent; }
     .p-saved { padding:8px 16px 10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:8px; }
+    .p-icon[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
+    #exit-btn { display:none; }
+    #model-pick { max-width:170px; min-height:36px; border:1px solid var(--line); border-radius:999px; padding:6px 10px; background:#fff; color:var(--ink); font-size:14px; }
+    #model-pick[hidden], .p-inks[hidden], .p-toast[hidden], .p-laser[hidden] { display:none; }
+    .p-inks { display:inline-flex; align-items:center; gap:6px; }
+    .p-inks [data-ink] { appearance:none; width:26px; height:26px; border-radius:50%; border:2px solid transparent; background:var(--ink-c); cursor:pointer; padding:0; }
+    .p-inks [data-ink][aria-pressed="true"] { outline:2px solid currentColor; outline-offset:2px; }
+    .p-inks .p-btn { padding:5px 11px; }
+    .p-inks .p-btn:disabled { opacity:.4; cursor:default; }
+    .p-ink { position:absolute; inset:0; width:100%; height:100%; z-index:12; pointer-events:none; }
+    .p-ink.is-drawing { pointer-events:auto; cursor:crosshair; touch-action:none; }
+    .p-ink polyline { fill:none; stroke-width:4px; stroke-linecap:round; stroke-linejoin:round; }
+    .p-laser { position:absolute; left:-9px; top:-9px; width:18px; height:18px; border-radius:50%; background:#ff2d20; box-shadow:0 0 0 3px rgba(255,255,255,.75), 0 0 18px 8px rgba(255,45,32,.55); z-index:14; pointer-events:none; }
+    .p-stage.is-laser .p-pane-slide { cursor:none; }
+    .p-toast { position:absolute; left:50%; top:20px; transform:translateX(-50%); z-index:40; max-width:min(440px, calc(100% - 32px)); padding:12px 18px; border-radius:12px; background:#202020; color:#fff; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+    .p-pane-slide { touch-action:pan-y pinch-zoom; }
     .p-stage.is-dropping::after { content:"Drop to add it to the slide"; position:absolute; inset:12px; z-index:19; display:flex; align-items:center; justify-content:center; border:2px dashed var(--accent); border-radius:12px; background:rgba(255,255,255,.9); font-weight:600; }
     .p-black { position:absolute; inset:0; background:#000; z-index:20; display:none; }
     .p-black.is-on { display:block; }
     /* Presenting (full screen): only the slide on black, controls on hover. */
-    .p-shell:fullscreen { background:#000; }
-    .p-shell:fullscreen .p-bar, .p-shell:fullscreen .p-edit, .p-shell:fullscreen .p-rail { display:none; }
-    .p-shell:fullscreen .p-stage { background:#000; }
-    .p-shell:fullscreen .p-pane-slide { padding:0; }
-    .p-shell:fullscreen .p-divider::before { background:#333; }
-    .p-shell:fullscreen .p-slide { box-shadow:none; }
-    .p-shell:fullscreen .p-nav { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(32,32,32,.85); color:#fff; opacity:0; transition:opacity .2s; z-index:30; }
-    .p-shell:fullscreen .p-nav:hover, .p-shell:fullscreen.show-nav .p-nav { opacity:1; }
-    .p-shell:fullscreen .p-nav .p-btn { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
-    .p-shell:fullscreen .p-nav .p-btn[aria-pressed="true"] { background:#fff; color:var(--ink); }
-    .p-shell:fullscreen .p-count { color:#ddd; }
+    .p-shell.is-presenting { background:#000; }
+    .p-shell.is-presenting .p-bar, .p-shell.is-presenting .p-edit, .p-shell.is-presenting .p-rail { display:none; }
+    .p-shell.is-presenting .p-stage { background:#000; }
+    .p-shell.is-presenting .p-pane-slide { padding:0; }
+    .p-shell.is-presenting .p-divider::before { background:#333; }
+    .p-shell.is-presenting .p-slide { box-shadow:none; }
+    .p-shell.is-presenting .p-nav { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.12); border-radius:26px; background:rgba(32,32,32,.92); color:#fff; opacity:0; pointer-events:none; transition:opacity .2s; z-index:30; }
+    .p-shell.is-presenting .p-nav:hover, .p-shell.is-presenting.show-nav .p-nav, .p-shell.is-presenting .p-nav:focus-within, .p-shell.is-presenting .p-nav.is-drawing { opacity:1; pointer-events:auto; }
+    .p-shell.is-presenting .p-nav .p-btn { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
+    .p-shell.is-presenting .p-nav .p-btn[aria-pressed="true"] { background:#fff; color:var(--ink); }
+    .p-shell.is-presenting .p-count { color:#ddd; }
+    .p-shell.is-presenting { position:fixed; inset:0; z-index:100; height:auto; }
+    .p-shell.is-presenting #exit-btn { display:inline-flex; }
+    .p-shell.is-presenting .p-nav { width:max-content; max-width:calc(100% - 24px); flex-wrap:wrap; }
+    .p-shell.is-presenting .p-nav .p-icon { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
+    .p-shell.is-presenting .p-nav .p-icon[aria-pressed="true"] { background:#fff; color:var(--ink); }
+    .p-shell.is-presenting #model-pick { background:#333; color:#fff; border-color:rgba(255,255,255,.25); }
     @media (max-width: 760px) {
       .p-main { flex-direction:column; }
       .p-edit { width:auto; border-left:0; border-top:1px solid var(--line); height:42vh; }
@@ -237,7 +260,13 @@
       .p-divider { width:auto; height:12px; margin:-4px 0; cursor:row-resize; }
       .p-divider::before { top:50%; bottom:auto; left:0; right:0; width:auto; height:1px; transform:translateY(-50%); }
       .p-divider::after { width:36px; height:4px; }
-      .p-nav { flex-wrap:wrap; }
+      .p-nav { flex-wrap:wrap; gap:8px; padding:8px 10px; }
+      .p-count { min-width:52px; }
+      .p-views, .p-tools { margin-left:0; }
+      .p-nav .p-btn { padding:6px 11px; }
+      #speaker-btn { display:none; }
+      /* Drawing on a small screen: only what drawing needs, so the slide stays in view. */
+      .p-nav.is-drawing > :not(.p-tools), .p-nav.is-drawing #laser-btn { display:none; }
       .p-actions { gap:6px; }
       .p-actions .p-btn { padding:6px 11px; font-size:13px; }
       .p-long { display:none; }
@@ -299,6 +328,7 @@
         </div>
       {% endif %}
       <div class="p-black" id="black" aria-hidden="true"></div>
+      <div class="p-toast" id="toast" role="alert" hidden></div>
     </main>
 
     {% if ready %}
@@ -350,6 +380,9 @@
             </div>
           </div>
         </div>
+        <div class="p-form" id="form-notes">
+          <label>Speaker notes <textarea id="slide-notes" maxlength="4000" placeholder="Only you see these, in the speaker view"></textarea></label>
+        </div>
         <div class="p-form" id="form-compare">
           {% for side, label in [('left', 'Left'), ('right', 'Right')] %}
           <h3>{{ label }}</h3>
@@ -373,6 +406,7 @@
               {% for value in ['orange', 'blue', 'green', 'crimson', 'violet', 'gold'] %}<button type="button" data-value="{{ value }}" data-accent="{{ value }}" title="{{ value|title }}" aria-label="{{ value|title }}"></button>{% endfor %}
             </div>
           </div>
+          <label>Length in minutes <input id="deck-minutes" type="number" min="1" max="600" inputmode="numeric" placeholder="For the clock in the speaker view"></label>
           <label>Font <select id="deck-font"><option value="sans">Sans serif</option><option value="serif">Serif</option></select></label>
           <div class="p-row">
             <button type="button" class="p-btn" id="logo-choose">Add a logo</button>
@@ -395,7 +429,7 @@
     {% endif %}
   </div>
 
-  <nav class="p-nav" aria-label="Slides">
+  <nav class="p-nav" id="nav" aria-label="Slides">
     <button type="button" class="p-btn" id="prev-btn" aria-label="Previous slide">&larr;</button>
     <span class="p-count" id="count">–</span>
     <button type="button" class="p-btn" id="next-btn" aria-label="Next slide">&rarr;</button>
@@ -403,6 +437,18 @@
       <button type="button" class="p-btn" data-mode="slide" aria-pressed="false" title="Slide only (1)">Slide</button>
       <button type="button" class="p-btn" data-mode="split" aria-pressed="true" title="Slide and 3D side by side (2)">Split</button>
       <button type="button" class="p-btn" data-mode="model" aria-pressed="false" title="3D only (3)">3D</button>
+    </span>
+    <select id="model-pick" aria-label="Show another model" title="Show another model" hidden></select>
+    <span class="p-tools" role="group" aria-label="Presenting tools">
+      <button type="button" class="p-icon" id="laser-btn" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="currentColor"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/></svg></button>
+      <button type="button" class="p-icon" id="draw-btn" aria-label="Draw" title="Draw on the slide or the model (D)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.8-3.2 7.6-7.6 2.4 2.4-7.6 7.6zM9.5 4.1l2.4 2.4"/></svg></button>
+      <span class="p-inks" id="inks" role="group" aria-label="Drawing" hidden>
+        {% for value, label in [('#ff3b30', 'Red'), ('#ffcc00', 'Yellow'), ('#34c759', 'Green'), ('#2f8cff', 'Blue')] %}<button type="button" data-ink="{{ value }}" style="--ink-c:{{ value }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"></button>{% endfor %}
+        <button type="button" class="p-btn" id="ink-undo" disabled>Undo</button>
+        <button type="button" class="p-btn" id="ink-clear" title="Clear (C)" disabled>Clear</button>
+      </span>
+      <button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
+      <button type="button" class="p-icon" id="exit-btn" aria-label="Stop presenting" title="Stop presenting (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </span>
   </nav>
 </div>
@@ -422,6 +468,7 @@
   "draco": ["https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_wasm_wrapper.js",
             "https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_decoder.wasm"],
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
+  "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
   "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,

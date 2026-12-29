@@ -31,12 +31,15 @@ let slideEl = null;
 let shownKey = null;
 let editor = null; // presenter-edit.js, once opened
 let renderToken = 0;
+let stageTools = null; // presenter-stage.js: laser, drawing, speaker window
 
 let lastKey = 0;
 const withKey = (slide) => { lastKey += 1; slide._k = lastKey; return slide; };
 // What is saved, packed and undone: the talk without its page-only names.
 const talkJson = () => JSON.stringify({ v: 2, deck, slides }, (key, value) => (key === '_k' ? undefined : value));
-const isEditing = () => Boolean(editor?.open) && !document.fullscreenElement;
+// Full screen, or filling the window where a browser has no full screen (iPhone).
+let presenting = false;
+const isEditing = () => Boolean(editor?.open) && !presenting;
 
 function openingSlides() {
   if (data.talk?.slides) return data.talk.slides.filter((s) => s.layout !== 'page' || s.page <= pageCount);
@@ -86,10 +89,12 @@ function showCount() {
 function goToStep(n) {
   const slide = sequence[index];
   step = Math.max(0, Math.min(stepCount(slide) - 1, n));
+  if (viewsOf(slide).length > 1) picked = null; // the slide's own scenes go on
   revealLines(slide);
   if (split.dataset.mode !== 'slide') showViewers(slide);
   showCount();
   editor?.stepped(step);
+  stageTools?.changed();
 }
 
 // ---- layout --------------------------------------------------------------
@@ -300,7 +305,7 @@ async function show(i, atStep) {
   showCount();
 
   const page = slide.layout === 'page';
-  slideFills = !page && (modeOf(slide) !== 'slide' || has3D(slide) || Boolean(document.fullscreenElement));
+  slideFills = !page && (modeOf(slide) !== 'slide' || has3D(slide) || presenting);
   slideAspect = null;
   setLayout(slide);
   if (page) {
@@ -322,6 +327,7 @@ async function show(i, atStep) {
   enterSlide(el, old, direction);
   preloadAround(index);
   editor?.shown(slide);
+  stageTools?.changed();
 }
 
 let preloadTimer = null;
@@ -404,7 +410,7 @@ function frameFor(modelId, id = modelId, keep = []) {
   el.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
   el.title = `3D viewer: ${modelsById[modelId].name}`;
   el.addEventListener('load', () => {
-    try { forwardKeys(el.contentWindow); } catch { /* not same-origin */ }
+    try { forwardKeys(el.contentWindow); stageTools?.watch(el); } catch { /* not same-origin */ }
     frame.loaded = true;
     playView(frame, false).catch(() => {});
   });
@@ -437,14 +443,18 @@ async function playView(frame, glide) {
 }
 
 function showViewers(slide, replay = false) {
+  const shown = slide;
   const free = !has3D(slide); // opened by the speaker: it stays as they leave it
   if (free) slide = { layout: slide.layout, model_id: talkModel(slide), scene_id: null };
   const source = heldFrom(slide);
   // Held: the last view of the slide it comes from, so on the way from there
   // nothing moves and the model stays as the speaker left it.
   if (source) slide = { ...source, layout: slide.layout, model_id: ownModel(source), scene_id: modelsById[source.model_id] ? source.scene_id : source.b.scene_id };
+  // Another model picked by the speaker, until they leave this slide.
+  const swapped = picked && picked.k === viewKey(shown) && picked.id !== slide.model_id;
+  if (swapped) slide = { layout: slide.layout, model_id: picked.id, scene_id: null };
   const views = viewsOf(slide);
-  const at = source ? views.length - 1 : Math.min(step, Math.max(0, views.length - 1));
+  const at = source && !swapped ? views.length - 1 : Math.min(step, Math.max(0, views.length - 1));
   const wanted = slide.layout === 'compare'
     ? [slide, slide.b].map((view, side) => ({ ...view, side: side ? 'b' : 'a' })).filter((view) => modelsById[view.model_id])
     : [{ ...views[at], model_id: slide.model_id, side: '' }];
@@ -470,7 +480,7 @@ function showViewers(slide, replay = false) {
       viewerPane.append(label);
     }
     const key = JSON.stringify([slide._k, sceneId, motion || null, at]);
-    if (!replay && frame.view && (free || frame.view.key === key)) return; // only redrawn: the speaker's view stays
+    if (!replay && frame.view && (free || swapped || frame.view.key === key)) return; // only redrawn: the speaker's view stays
     frame.view = { key, scene_id: sceneId, motion, replay };
     if (frame.loaded) playView(frame, before.includes(frame)).catch(() => {});
   });
@@ -498,9 +508,29 @@ function modeOf(slide) { // slide | split | model | compare
   return talkModel(slide) ? freeMode : 'slide';
 }
 
+// The speaker can bring up another of the talk's models: { k: viewKey, id }.
+let picked = null;
+const modelPick = document.getElementById('model-pick');
+const viewKey = (slide) => (has3D(slide) ? (heldFrom(slide) || slide)._k : 'free');
+
+function drawModelPick(slide, mode) {
+  // Without internet only the models saved with the talk can open.
+  const list = navigator.onLine || data.package ? Object.values(modelsById) : viewerModels();
+  modelPick.hidden = isEditing() || list.length < 2 || !['split', 'model'].includes(mode);
+  if (modelPick.hidden) return;
+  modelPick.replaceChildren(...list.map((model) => new Option(model.name, model.id)));
+  modelPick.value = picked?.id || ownModel(slide) || ownModel(heldFrom(slide)) || talkModel(slide);
+}
+modelPick.addEventListener('change', () => {
+  picked = { k: viewKey(sequence[index]), id: modelPick.value };
+  modelPick.blur(); // the clicker's keys change slides again
+  show(index);
+});
+
 // Where the slide and its viewer go.
 function setLayout(slide) {
   const mode = modeOf(slide);
+  if (picked && picked.k !== viewKey(slide)) picked = null;
   if (mode !== 'slide') showViewers(slide);
   else active.forEach((frame) => frame.el.contentWindow?.viewerMotion?.stop());
   split.dataset.mode = mode;
@@ -509,8 +539,25 @@ function setLayout(slide) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === (mode === 'compare' ? 'model' : mode)));
     button.disabled = isOnly3D(slide) && button.dataset.mode !== 'model';
   }
+  drawModelPick(slide, mode);
   applyShare();
   fitSlide();
+  placeNav();
+}
+
+// Full screen, the controls float over the slide and stay clear of the viewer's own buttons.
+function placeNav() {
+  const nav = document.getElementById('nav');
+  nav.removeAttribute('style');
+  if (!presenting) return;
+  const { mode } = split.dataset;
+  if (mode === 'split' && !stacked()) {
+    const width = slidePane.clientWidth;
+    nav.style.left = `${width / 2}px`;
+    nav.style.maxWidth = `${Math.max(280, width - 24)}px`;
+    if (width < 304) nav.style.left = '152px';
+  } else if (mode === 'split') nav.style.bottom = `${viewerPane.clientHeight + 12}px`;
+  else if (mode !== 'slide') nav.style.bottom = '116px';
 }
 
 function setMode(mode) {
@@ -549,6 +596,7 @@ divider.addEventListener('pointermove', (event) => {
   shareChosen = true;
   applyShare();
   fitSlide();
+  placeNav();
 });
 const endDrag = (event) => {
   if (!divider.hasPointerCapture?.(event.pointerId)) return;
@@ -585,20 +633,55 @@ function prev() {
 
 document.getElementById('next-btn').addEventListener('click', next);
 document.getElementById('prev-btn').addEventListener('click', prev);
-document.getElementById('present-btn').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else shell.requestFullscreen?.().catch(() => {});
-});
+const presentBtn = document.getElementById('present-btn');
+function setPresenting(on) {
+  if (presenting === on) return;
+  presenting = on;
+  shell.classList.toggle('is-presenting', on);
+  buildSequence(); // hidden and empty slides leave the talk while presenting
+  stageTools?.presenting(on);
+  requestAnimationFrame(() => { fitSlide(); show(index); });
+}
+function togglePresenting() {
+  if (!presenting) {
+    setPresenting(true);
+    shell.requestFullscreen?.().catch(() => {});
+  } else if (document.fullscreenElement) document.exitFullscreen();
+  else setPresenting(false);
+}
+presentBtn.addEventListener('click', togglePresenting);
+document.getElementById('exit-btn').addEventListener('click', togglePresenting);
+document.addEventListener('fullscreenchange', () => setPresenting(Boolean(document.fullscreenElement)));
+
+const toggleBlack = () => blackEl.classList.toggle('is-on');
+blackEl.addEventListener('click', toggleBlack);
+
+// A finger swipes to the next slide; the 3D viewer keeps its own gestures.
+let touch = null;
+slidePane.addEventListener('touchstart', (event) => {
+  const [finger] = event.touches;
+  touch = event.touches.length === 1 && !event.target.closest('video') ? { x: finger.clientX, y: finger.clientY } : null;
+}, { passive: true });
+slidePane.addEventListener('touchend', (event) => {
+  if (!touch || isEditing() || stageTools?.busy) return;
+  const [finger] = event.changedTouches;
+  const dx = finger.clientX - touch.x;
+  const dy = finger.clientY - touch.y;
+  touch = null;
+  if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  if (dx < 0) next(); else prev();
+}, { passive: true });
 
 function handleKey(key) {
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) next();
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) prev();
   else if (key === 'Home') show(0, 0);
   else if (key === 'End') show(sequence.length - 1);
-  else if (key === 'f' || key === 'F') document.getElementById('present-btn').click();
-  else if (key === 'b' || key === 'B' || key === '.') blackEl.classList.toggle('is-on');
+  else if (key === 'f' || key === 'F') togglePresenting();
+  else if (key === 'Escape' && presenting && !document.fullscreenElement) togglePresenting();
+  else if (key === 'b' || key === 'B' || key === '.') toggleBlack();
   else if (['1', '2', '3'].includes(key)) return setMode(['slide', 'split', 'model'][Number(key) - 1]);
-  else return false;
+  else return Boolean(stageTools?.key(key));
   return true;
 }
 
@@ -613,17 +696,25 @@ window.addEventListener('keydown', (event) => {
   }
 }, true);
 
+const toast = document.getElementById('toast');
+let toastTimer = null;
+function notify(text) {
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+
 let navTimer = null;
-shell.addEventListener('pointermove', () => {
+// The mouse shows the controls as it moves, a finger with a tap.
+function wakeNav(event) {
+  if (event.pointerType === 'touch' && event.type === 'pointermove') return;
   shell.classList.add('show-nav');
   clearTimeout(navTimer);
-  navTimer = setTimeout(() => shell.classList.remove('show-nav'), 2000);
-});
-document.addEventListener('fullscreenchange', () => {
-  document.getElementById('present-btn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Start presenting';
-  buildSequence(); // hidden and empty slides leave the talk while presenting
-  requestAnimationFrame(() => { fitSlide(); show(index); });
-});
+  navTimer = setTimeout(() => shell.classList.remove('show-nav'), event.pointerType === 'touch' ? 4000 : 2000);
+}
+shell.addEventListener('pointermove', wakeNav);
+shell.addEventListener('click', wakeNav);
 let resizeTimer = null;
 window.addEventListener('resize', () => {
   fitSlide();
@@ -691,6 +782,7 @@ async function toggleEditor(open = !editor?.open) {
       get pageCount() { return pageCount; },
       get current() { return sequence[index]; },
       get index() { return index; },
+      get presenting() { return presenting; },
       // The talk changed: redraw it on the slide named by `key` and save.
       update(key, { save: later = true } = {}) {
         buildSequence(key);
@@ -736,7 +828,7 @@ function viewerModels() {
 }
 
 function offlineUrls() {
-  const urls = [location.href, data.presenter_js, data.fonts, ...mediaNames().map(mediaAddress)];
+  const urls = [location.href, data.presenter_js, data.stage_js, data.fonts, ...mediaNames().map(mediaAddress)];
   if (data.pdf_url) urls.push(data.pdf_url, data.pdfjs, data.pdfjs_worker);
   for (const m of viewerModels()) {
     // The viewer's page, its model and the studio lighting preset; its scripts,
@@ -910,6 +1002,17 @@ async function start() {
   // The address without ?edit=1 is the one saved offline.
   if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {
+    const { createStage } = await import(data.stage_js);
+    stageTools = createStage({
+      stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify,
+      get deck() { return deck; },
+      get sequence() { return sequence; },
+      get current() { return sequence[index]; },
+      get index() { return index; },
+      get step() { return step; },
+      get mode() { return split.dataset.mode; },
+      get presenting() { return presenting; },
+    });
     if (data.pdf_url) await openPdf();
     slides = openingSlides().map(withKey);
     buildSequence();

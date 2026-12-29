@@ -188,6 +188,7 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
     package: true,
     csrf: '',
     save_url: '',
+    stage_js: await download(data.stage_js),
     pdfjs: data.pdf_url ? await download(data.pdfjs) : '',
     pdfjs_worker: data.pdf_url ? await download(data.pdfjs_worker) : '',
   });

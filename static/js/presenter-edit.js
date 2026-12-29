@@ -248,9 +248,12 @@ export function createEditor(p) {
     change((slide) => { if (event.target.checked) slide.reveal = true; else delete slide.reveal; });
     p.goToStep(0);
   });
+  $('slide-notes').addEventListener('input', () => change((slide) => {
+    if ($('slide-notes').value) slide.notes = $('slide-notes').value; else delete slide.notes;
+  }, { field: 'notes' }));
   // A click on the slide leads to the field behind it.
   $('slide-pane').addEventListener('click', (event) => {
-    if (!editor.open || document.fullscreenElement) return;
+    if (!editor.open || p.presenting) return;
     const field = event.target.closest('[data-field]')?.dataset.field;
     if (field === 'media') $('media-file').click();
     else if (field) $(`slide-${field}`).focus();
@@ -426,6 +429,10 @@ export function createEditor(p) {
       if (button) change(() => { p.deck[key] = button.dataset.value; });
     });
   }
+  $('deck-minutes').addEventListener('input', (event) => change(() => {
+    const minutes = Math.round(Number(event.target.value));
+    if (minutes > 0) p.deck.minutes = Math.min(600, minutes); else delete p.deck.minutes;
+  }, { field: 'minutes' }));
   $('logo-file').addEventListener('change', async (event) => {
     const [file] = event.target.files;
     event.target.value = '';
@@ -469,6 +476,7 @@ export function createEditor(p) {
       $('text-reveal').checked = Boolean(slide.reveal);
       show('text-from-scene', layout === 'text' && Boolean(modelsById[slide.model_id]?.scenes.some((s) => s.id === slide.scene_id)));
     }
+    setValue($('slide-notes'), slide.notes || '');
     const media = ['text_media', 'media'].includes(layout);
     show('form-media', media);
     if (media) {
@@ -511,6 +519,7 @@ export function createEditor(p) {
       }
     }
     for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).value = p.deck[key];
+    setValue($('deck-minutes'), p.deck.minutes ? String(p.deck.minutes) : '');
     for (const key of ['theme', 'accent']) {
       $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === p.deck[key])));
     }

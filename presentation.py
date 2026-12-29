@@ -56,6 +56,7 @@ MAX_SLIDES = 400
 MAX_SLIDE_TITLE = 200
 MAX_SLIDE_TEXT = 2000
 MAX_CLICK_STEPS = 12
+MAX_NOTES = 4000
 LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "references")
 VIEWER_LAYOUTS = ("page", "text", "model")  # may carry the viewer; "compare" carries two
 MOTIONS = ("turn", "closer", "sweep", "explode")
@@ -254,6 +255,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     ``steps`` (more scenes, one per click, ``[{"scene_id", "motion"}]``);
     ``hold`` (page, text) keeps the model of the slide before it open instead;
     ``compare`` holds a second one in ``b``. ``reveal``: one text line per click.
+    ``notes``: for the speaker only.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -293,6 +295,8 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
                 slide[key] = item[key][:limit] if isinstance(item.get(key), str) else ""
             if item.get("reveal") is True:
                 slide["reveal"] = True
+        if isinstance(item.get("notes"), str) and item["notes"].strip():
+            slide["notes"] = item["notes"][:MAX_NOTES]
         if item.get("skip") is True:
             slide["skip"] = True
         if layout in ("text_media", "media"):
@@ -319,6 +323,9 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
 
     given = raw.get("deck") if isinstance(raw.get("deck"), dict) else {}
     deck = {key: given[key] for key, allowed in DECK_CHOICES.items() if given.get(key) in allowed}
+    minutes = given.get("minutes")
+    if isinstance(minutes, int) and not isinstance(minutes, bool) and 1 <= minutes <= 600:
+        deck["minutes"] = minutes  # length of the talk, for the speaker's clock
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
     return {"v": 2, "deck": deck, "slides": slides}

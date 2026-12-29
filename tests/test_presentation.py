@@ -225,6 +225,18 @@ def test_clean_talk_keeps_a_model_open_over_slides():
     assert [slide.get("hold") for slide in slides] == [True, None, None, None]
 
 
+def test_clean_talk_speaker_notes_and_length():
+    def clean(slides, deck):
+        return clean_talk(_talk(slides, deck), None, set())
+
+    talk = clean([{"layout": "text", "title": "A", "notes": "Say this. " * 900}, {"layout": "title", "notes": "  "}], {"minutes": 12})
+    assert len(talk["slides"][0]["notes"]) == 4000
+    assert "notes" not in talk["slides"][1]
+    assert talk["deck"]["minutes"] == 12
+    assert "minutes" not in clean([], {"minutes": 0})["deck"]
+    assert "minutes" not in clean([], {"minutes": True})["deck"]
+
+
 def _png(size=(40, 20)):
     out = io.BytesIO()
     Image.new("RGB", size, "red").save(out, "PNG")
