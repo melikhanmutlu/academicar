@@ -3760,9 +3760,9 @@ FAQ_ITEMS = (
     },
     {
         "q": "How long does the model stay online?",
-        "a": "Access depends on the model's plan: Free access lasts 3 days, "
-             "Academic gives 3 years, and Extended Archive keeps it online for "
-             "10 years. You can upgrade a model at any time without changing its "
+        "a": "Access depends on the model's plan: Free access lasts {free}, "
+             "Academic gives {academic}, and Extended Archive keeps it online for "
+             "{extended_archive}. You can upgrade a model at any time without changing its "
              "link or QR code.",
     },
     {
@@ -5551,9 +5551,9 @@ def _create_model_for_paper(
             message += f" until {funding_institution.contract_ends_at.strftime('%Y-%m-%d')}"
         message += "."
     elif institutional_fallback_reason in {"quota_models", "quota_storage"}:
-        message += " Your institution's quota is currently full, so this model uses the free 3-day plan."
+        message += " Your institution's quota is currently full, so this model uses the Free plan."
     elif institutional_fallback_reason in {"contract_expired", "suspended"}:
-        message += " Your institution's contract is not active, so this model uses the free 3-day plan."
+        message += " Your institution's contract is not active, so this model uses the Free plan."
     return True, message
 
 
@@ -6087,7 +6087,12 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/faq")
     def faq():
-        return render_template("faq.html", faqs=FAQ_ITEMS)
+        windows = {key: access_window_label(plan.duration_days) for key, plan in get_license_plans().items()}
+        faqs = [
+            {**item, "a": item["a"].format(**windows)} if "{free}" in item["a"] else item
+            for item in FAQ_ITEMS
+        ]
+        return render_template("faq.html", faqs=faqs)
 
     @app.route("/about")
     def about():
@@ -6403,7 +6408,8 @@ def register_routes(app: Flask) -> None:
             lastmods[url] = blog_post_modified_date(post)
         # Public, non-deleted publication pages are indexable SEO assets.
         public_papers = (
-            Paper.query.filter(Paper.is_public.is_(True))
+            Paper.query.options(selectinload(Paper.models))
+            .filter(Paper.is_public.is_(True))
             .filter(db.or_(Paper.status.is_(None), Paper.status != "deleted"))
             .order_by(Paper.created_at.desc())
             .limit(5000)
@@ -6412,6 +6418,8 @@ def register_routes(app: Flask) -> None:
         for paper in public_papers:
             if is_placeholder_title(paper.title):
                 continue  # "test", "deneme 2"…: kept public, but out of search
+            if paper.models and all(model_access_status(m) == "expired" for m in paper.models):
+                continue  # nothing left to view: a dead end for a search visitor
             try:
                 urls.append(public_url("paper_public", slug=paper.slug))
             except Exception:

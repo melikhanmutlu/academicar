@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Pricing & Plans - AcademicAR{% endblock %}
-{% block meta_description %}AcademicAR pricing: projects are free; each shared 3D / AR model gets its own plan. Free for 3 days, Academic for 3 years, Extended Archive for 10 years. Institutional licensing available.{% endblock %}
+{% block meta_description %}AcademicAR pricing: projects are free; each shared 3D / AR model gets its own plan. {% for key, name in (('free', 'Free'), ('academic', 'Academic'), ('extended_archive', 'Extended Archive')) if license_plans.get(key) %}{{ name }} for {{ access_window_label(license_plans[key].duration_days) }}{{ '. ' if loop.last else ', ' }}{% endfor %}Institutional licensing available.{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pricing.css', v=asset_version) }}">

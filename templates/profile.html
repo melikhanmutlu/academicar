@@ -85,7 +85,7 @@
     <div class="profile-card profile-licensing-card">
       <div class="profile-stat-grid">
         <div class="profile-stat-card">
-          <span>Free (3-day)</span>
+          <span>Free ({{ access_window_label(license_plans['free'].duration_days) }})</span>
           <strong>{{ free_model_count }}</strong>
           <small>Watermarked, temporary access</small>
         </div>

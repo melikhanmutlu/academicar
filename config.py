@@ -264,7 +264,7 @@ class Config:
 
     # Address shown on /institutional for visitors who prefer email (the form
     # itself still delivers to CONTACT_EMAIL).
-    INSTITUTIONAL_EMAIL = os.environ.get("INSTITUTIONAL_EMAIL", "info.yolmed@gmail.com")
+    INSTITUTIONAL_EMAIL = os.environ.get("INSTITUTIONAL_EMAIL", "info@yolmed.com")
 
     # Contact page/form. Hidden for now (no inbox to receive messages). Set
     # CONTACT_ENABLED=1 to re-expose the /contact route, its links, and sitemap entry.
