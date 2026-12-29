@@ -211,6 +211,28 @@ def test_clean_model_slides_text_slides():
     assert len(clean_model_slides([{"after": 0, "title": "x"}] * 500, 5, set())) == 100
 
 
+def test_clean_model_slides_motion_clicks_and_deck():
+    slides = clean_model_slides(
+        [
+            {"deck": {"transition": "push", "speed": "warp", "x": 1}},
+            {"page": 1, "model_id": "a", "scene_id": 7, "motion": "turn",
+             "steps": [{"scene_id": 8, "motion": "sweep"}, {"scene_id": 99, "motion": ["x"]}, "junk"]},
+            {"after": 0, "title": "T", "text": "one\ntwo", "reveal": True, "model_id": None, "motion": "turn", "steps": [{"scene_id": 7}]},
+            {"page": 2, "model_id": "a", "scene_id": None, "motion": "spin", "steps": [], "reveal": True},
+        ],
+        3, {"a"}, {"a": {7, 8}},
+    )
+    assert slides == [
+        {"after": 0, "title": "T", "text": "one\ntwo", "model_id": None, "scene_id": None, "reveal": True},
+        {"page": 1, "model_id": "a", "scene_id": 7, "motion": "turn",
+         "steps": [{"scene_id": 8, "motion": "sweep"}, {"scene_id": None, "motion": None}]},
+        {"page": 2, "model_id": "a", "scene_id": None},
+        {"deck": {"transition": "push"}},
+    ]
+    many = [{"page": 1, "model_id": "a", "steps": [{"scene_id": 7}] * 40}]
+    assert len(clean_model_slides(many, 1, {"a"}, {"a": {7}})[0]["steps"]) == 12
+
+
 def test_presenter_saves_the_viewer_beside_a_page(app, client):
     from models import ModelScene
 
@@ -245,6 +267,13 @@ def test_presenter_viewer_embed_uses_the_full_layout_for_editors(app, client):
     assert editor.status_code == 200
     assert "X-Frame-Options" not in editor.headers
     assert "data-embed', '1'" not in editor.get_data(as_text=True)
+
+
+def test_motion_engine_is_only_in_the_presenter_viewer(app, client):
+    model_id, _, _ = _make_model(app)
+    _login(client)
+    assert "window.viewerMotion = {" in client.get(f"/view/{model_id}?embed=1&presenter=1").get_data(as_text=True)
+    assert "window.viewerMotion = {" not in client.get(f"/view/{model_id}").get_data(as_text=True)
 
 
 def test_presenter_viewer_is_served_under_the_presenter_page(app, client):

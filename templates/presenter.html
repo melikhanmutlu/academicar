@@ -39,7 +39,12 @@
     .p-split { flex:1; min-width:0; min-height:0; display:flex; position:relative; }
     .p-pane-slide { position:relative; flex:1 1 0; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; padding:16px; overflow:hidden; }
     .p-pane-3d { position:relative; flex:0 0 var(--split-3d, 50%); min-width:0; min-height:0; background:#111; display:none; }
-    .p-pane-3d iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#111; }
+    /* One viewer per model; the others wait unseen (visibility keeps them on
+       screen for model-viewer, which loads nothing out of sight). */
+    .p-pane-3d iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#111; opacity:0; visibility:hidden; transition:opacity .4s, visibility 0s .4s; }
+    .p-pane-3d iframe.is-on { opacity:1; visibility:visible; z-index:1; transition:opacity .4s; }
+    .p-split[data-mode="slide"] .p-pane-3d { display:block; position:absolute; inset:0; visibility:hidden; z-index:-1; pointer-events:none; }
+    .p-split[data-mode="slide"] .p-pane-3d iframe { visibility:hidden; }
     .p-divider { flex:none; width:12px; margin:0 -4px; z-index:3; cursor:col-resize; display:none; position:relative; touch-action:none; }
     .p-divider::before { content:""; position:absolute; top:0; bottom:0; left:50%; width:1px; background:var(--line); transform:translateX(-50%); }
     .p-divider::after { content:""; position:absolute; top:50%; left:50%; width:4px; height:36px; border-radius:999px; background:#bdbdbd; transform:translate(-50%,-50%); }
@@ -63,6 +68,9 @@
     .p-text ul { padding-left:1.1em; display:grid; gap:.45em; }
     .p-text li::marker { color:var(--accent); }
     .p-text .is-empty { color:#b5b5b5; }
+    .p-text li, .p-text p { transition:opacity .45s, transform .45s; }
+    .p-text .is-waiting { opacity:0; transform:translateY(.4em); }
+    .is-editing .p-text .is-waiting { opacity:.35; transform:none; }
     .p-slide canvas { display:block; width:100%; height:100%; object-fit:contain; }
     .p-slide model-viewer { position:absolute; inset:0; width:100%; height:100%; background:#fff; --poster-color:#fff; }
     .p-model-label { position:absolute; left:16px; bottom:14px; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:999px; padding:5px 12px 5px 8px; pointer-events:none; }
@@ -72,7 +80,7 @@
     .p-msg { max-width:440px; text-align:center; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px; }
     .p-msg strong { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
     .p-nav { display:flex; align-items:center; justify-content:center; gap:10px; padding:10px 16px; background:#fff; border-top:1px solid var(--line); }
-    .p-count { min-width:84px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted); }
+    .p-count { background:linear-gradient(var(--accent),var(--accent)) left bottom / var(--steps, 0%) 2px no-repeat; padding-bottom:3px; transition:background-size .3s; min-width:84px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted); }
     .p-edit { width:320px; flex:none; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
     .p-edit[hidden] { display:none; }
     .p-edit-head { padding:14px 16px; border-bottom:1px solid var(--line); }
@@ -91,6 +99,16 @@
     .p-move { appearance:none; border:0; background:none; color:var(--muted); cursor:pointer; padding:4px 5px; border-radius:6px; }
     .p-move:hover { color:var(--ink); background:var(--mist); }
     .p-move:disabled { opacity:.3; cursor:default; }
+    .p-beside label.p-check { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:13px; }
+    .p-beside label.p-check input { width:auto; margin:0; accent-color:var(--ink); }
+    .p-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .p-moves { display:grid; gap:8px; }
+    .p-moves[hidden] { display:none; }
+    .p-steps { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+    .p-steps li { display:grid; grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:center; }
+    .p-step { appearance:none; width:28px; height:28px; border:1px solid var(--line); border-radius:50%; background:#fff; cursor:pointer; font-size:12px; }
+    .p-step[aria-current="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
+    .p-row { display:flex; flex-wrap:wrap; gap:8px; }
     .p-beside select:disabled { background:var(--soft); color:var(--muted); }
     .p-list .p-tag { flex:none; font-size:11px; color:var(--accent); border:1px solid currentColor; border-radius:999px; padding:1px 6px; }
     .p-list { list-style:none; margin:0; padding:8px; overflow:auto; flex:1 1 0; min-height:190px; }
@@ -196,6 +214,7 @@
         <h3>Text on this slide</h3>
         <label>Title <input id="text-title" type="text" maxlength="200" autocomplete="off"></label>
         <label>Text <textarea id="text-body" maxlength="2000" placeholder="One line per bullet"></textarea></label>
+        <label class="p-check"><input id="text-reveal" type="checkbox"> Show the lines one click at a time</label>
         {% if models %}<button type="button" class="p-btn" id="text-from-scene" hidden>Use the scene's title and description</button>{% endif %}
       </div>
       {% if models %}
@@ -210,8 +229,27 @@
         <label>Scene
           <select id="beside-scene" disabled><option value="">Opening view</option></select>
         </label>
+        <div class="p-moves" id="beside-moves" hidden>
+          <label>Movement <select id="beside-motion"></select></label>
+          <ol class="p-steps" id="beside-steps" aria-label="Clicks on this slide"></ol>
+          <div class="p-row">
+            <button type="button" class="p-btn" id="add-step-btn" title="The next click stays on this slide and glides to another scene">Add a click</button>
+            <button type="button" class="p-btn" id="replay-btn">Play</button>
+          </div>
+        </div>
       </div>
       {% endif %}
+      <div class="p-beside">
+        <h3>Whole talk</h3>
+        <div class="p-pair">
+          <label>Slide change
+            <select id="deck-transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option></select>
+          </label>
+          <label>3D movement
+            <select id="deck-speed"><option value="none">None</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Slow</option></select>
+          </label>
+        </div>
+      </div>
       </div>
       <div class="p-saved" id="saved-msg">Changes are saved automatically.</div>
     </aside>

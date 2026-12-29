@@ -49,6 +49,10 @@ MAX_SPLIT_PAGES = 300
 MAX_TEXT_SLIDES = 100
 MAX_SLIDE_TITLE = 200
 MAX_SLIDE_TEXT = 2000
+MAX_CLICK_STEPS = 12
+MOTIONS = ("turn", "closer", "sweep", "explode")
+TRANSITIONS = ("none", "fade", "push")
+MOVE_SPEEDS = ("none", "fast", "normal", "slow")
 
 
 # --------------------------------------------------------------------------
@@ -224,17 +228,41 @@ def clean_model_slides(raw, page_count: int | None, model_ids: set[str], scene_i
       MAX_SPLIT_PAGES. ``scene_id`` must be one of that model's scenes
       (``scene_ids`` maps model id to its scene ids), otherwise it is dropped.
 
+    A slide with a viewer may also hold ``"motion"`` (one of MOTIONS, played
+    once its scene has arrived) and ``"steps"`` (more scenes, one per click,
+    ``[{"scene_id", "motion"}]``); a text slide may hold ``"reveal": True``
+    (one line per click). One ``{"deck": {"transition", "speed"}}`` entry, kept
+    last, carries the talk-wide choices.
+
     Known models only (a text slide outlives its model); slides with ``after``
     come first, then the split pages in page order."""
-    slides, split = [], {}
+    slides, split, deck = [], {}, {}
 
     def known_scene(model_id, scene_id):
         if isinstance(scene_id, bool) or not isinstance(scene_id, int):
             return None
         return scene_id if scene_id in (scene_ids or {}).get(model_id, set()) else None
 
+    def animation(model_id, item):
+        kept = {}
+        if model_id and item.get("motion") in MOTIONS:
+            kept["motion"] = item["motion"]
+        steps = item.get("steps")
+        steps = [
+            {"scene_id": known_scene(model_id, s.get("scene_id")), "motion": s["motion"] if s.get("motion") in MOTIONS else None}
+            for s in (steps if model_id and isinstance(steps, list) else [])[:MAX_CLICK_STEPS] if isinstance(s, dict)
+        ]
+        if steps:
+            kept["steps"] = steps
+        return kept
+
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("deck"), dict):
+            for key, allowed in (("transition", TRANSITIONS), ("speed", MOVE_SPEEDS)):
+                if item["deck"].get(key) in allowed:
+                    deck[key] = item["deck"][key]
             continue
         model_id = item.get("model_id")
         is_text = "title" in item and "page" not in item
@@ -248,7 +276,10 @@ def clean_model_slides(raw, page_count: int | None, model_ids: set[str], scene_i
                 continue
             if (page_count is not None and page > page_count) or page in split or len(split) >= MAX_SPLIT_PAGES:
                 continue
-            split[page] = {"page": page, "model_id": model_id, "scene_id": known_scene(model_id, item.get("scene_id"))}
+            split[page] = {
+                "page": page, "model_id": model_id, "scene_id": known_scene(model_id, item.get("scene_id")),
+                **animation(model_id, item),
+            }
             continue
         after = item.get("after")
         if isinstance(after, bool) or not isinstance(after, int):
@@ -264,13 +295,14 @@ def clean_model_slides(raw, page_count: int | None, model_ids: set[str], scene_i
             slides.append({
                 "after": after, "title": title[:MAX_SLIDE_TITLE], "text": text[:MAX_SLIDE_TEXT],
                 "model_id": model_id, "scene_id": known_scene(model_id, item.get("scene_id")),
+                **animation(model_id, item), **({"reveal": True} if item.get("reveal") is True else {}),
             })
             continue
         if sum("title" not in s for s in slides) >= MAX_MODEL_SLIDES:
             continue
         slides.append({"after": after, "model_id": model_id})
     slides.sort(key=lambda s: s["after"])  # stable: keeps the order within a gap
-    return slides + [split[page] for page in sorted(split)]
+    return slides + [split[page] for page in sorted(split)] + ([{"deck": deck}] if deck else [])
 
 
 def _scene_ids(models: list[Model3D]) -> dict[str, set[int]]:
@@ -295,6 +327,7 @@ def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
     from app import model_asset_token
     from viewer_lighting import model_lighting
 
+    from layer_editor import model_layers
     from scenes import scenes_enabled
 
     hidden, faded = default_ar_materials(model)
@@ -305,6 +338,7 @@ def _model_payload(model: Model3D, slug: str, attachment_id: int) -> dict:
         "name": model.display_name or model.original_filename or "3D model",
         "src": url_for("serve_glb", unique_id=model.id, filename="model.glb") + f"?v={model_asset_token(model)}",
         "poster": url_for("serve_poster", unique_id=model.id) if model.poster_path else None,
+        "parts": len(model_layers(model)),
         "hidden": sorted(hidden),
         "faded": faded,
         "exposure": lighting.get("exposure", 1),

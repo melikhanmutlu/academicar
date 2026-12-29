@@ -413,6 +413,7 @@
        labels off must not show them, dimmed or not). */
     .tour-mode:not(.is-scene-tour) .annotation-hotspot { opacity: 0.35; }
     .tour-mode:not(.is-scene-tour) .annotation-hotspot[data-hidden] { opacity: 0.35; pointer-events: auto; transform: none; }
+    .is-exploded .annotation-hotspot { display: none; }
     .tour-mode .annotation-hotspot.is-tour-active { opacity: 1; background: rgba(255, 104, 44, 0.92); border-color: transparent; }
     .tour-mode .viewer-control-panel { display: none !important; }
     .tour-bar {
@@ -1481,7 +1482,7 @@
       max-field-of-view="60deg"
       min-camera-orbit="auto auto 5%"
       bounds="tight"
-      interaction-prompt="auto"
+      interaction-prompt="{{ 'none' if presenter_view else 'auto' }}"
       autoplay
       animation-crossfade-duration="300"
       reveal="auto">
@@ -2657,6 +2658,7 @@
     const viewerViewParts = new Map();
     window.viewerView = {
       register(name, part) { viewerViewParts.set(name, part); },
+      part: (name) => viewerViewParts.get(name),
       getState() {
         const state = { v: 1 };
         viewerViewParts.forEach((part, name) => {
@@ -2669,6 +2671,7 @@
       },
       async applyState(state) {
         if (!state || typeof state !== 'object') return;
+        window.viewerMotion?.stop();
         for (const [name, part] of viewerViewParts) {
           try { await part.apply(state[name]); } catch (e) { /* keep applying the other parts */ }
         }
@@ -2969,7 +2972,7 @@
             material.setAlphaCutoff(0.5);
             pbr.setBaseColorFactor([factor[0], factor[1], factor[2], 0]);
           } else if (opacity < 0.99) {
-            material.setAlphaMode('BLEND');
+            if (material.getAlphaMode() !== 'BLEND') material.setAlphaMode('BLEND'); // a fade sets this every frame
             pbr.setBaseColorFactor([factor[0], factor[1], factor[2], factor[3] * opacity]);
           } else {
             material.setAlphaMode(mode);
@@ -3366,6 +3369,35 @@
             else viewColors[i] = color && color !== layer.color.toLowerCase() ? color : null;
           });
           if (viewer.loaded) applyAll(); // otherwise onLoad applies the new state
+        },
+        // Presenter transitions: fades and recolours the layers that differ.
+        // Returns step(t), t = 0..1; apply(saved) then settles the exact state.
+        tween: (saved) => {
+          if (!viewer.loaded || !resolveMaterials()) return null;
+          const shown = (entry) => (entry && entry.visible === false ? 0 : Math.min(1, Math.max(0, Number(entry?.opacity ?? 1))));
+          const linear = (hex) => [1, 3, 5].map((k) => srgbToLinear(parseInt(hex.slice(k, k + 2), 16) / 255));
+          const hexOf = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : null);
+          const changes = layerData.map((layer, i) => {
+            const entry = saved && typeof saved === 'object' ? saved[layer.name] : null;
+            const own = hexOf(layer.color);
+            const fromHex = viewColors[i] || own;
+            const toHex = hexOf(entry?.color) || own;
+            return {
+              i, from: shown(state[i]), to: shown(entry),
+              colors: own && !pendingColors.has(i) && fromHex !== toHex ? [linear(fromHex), linear(toHex)] : null,
+            };
+          }).filter((change) => change.from !== change.to || change.colors);
+          if (!changes.length) return null;
+          let first = true;
+          return (t) => {
+            changes.forEach(({ i, from, to, colors }) => {
+              if (colors) mats[i].forEach((entry) => { entry.factor = [...colors[0].map((c, k) => c + (colors[1][k] - c) * t), entry.factor[3]]; });
+              state[i].opacity = from + (to - from) * t;
+              state[i].visible = state[i].opacity > 0.01;
+              apply(i, false);
+            });
+            if (first && t > 0.02) { first = false; syncMeshLayers(); } // a layer fading in joins the picture
+          };
         },
       });
     }
@@ -4085,6 +4117,39 @@
     window.viewerView.register('camera', {
       get: cameraState,
       apply: (saved) => (saved && saved.orbit ? restoreCamera(saved) : undefined),
+      // Glides along the shorter way round; the distance changes by ratio, so a
+      // close-up and a far view meet at an even pace. `widen` opens the angle to
+      // keep separated parts in the picture (the distance has a limit).
+      tween: (saved, widen = [1, 1]) => {
+        if (!viewer.getCameraOrbit) return null;
+        const numbers = (text, units) => {
+          const found = String(text || '').trim().split(/\s+/).map((part) => part.match(/^(-?[\d.]+(?:e[-+]?\d+)?)([a-z]+)$/i));
+          if (found.length !== units.length || !found.every((m, k) => m && m[2] in units[k])) return null;
+          return found.map((m, k) => Number(m[1]) * units[k][m[2]]);
+        };
+        const angle = { rad: 1, deg: Math.PI / 180 };
+        const widenFov = (deg, by) => (Math.atan(Math.tan((deg * Math.PI) / 360) * by) * 360) / Math.PI;
+        const length = { m: 1, cm: 0.01, mm: 0.001 };
+        const now = viewer.getCameraOrbit();
+        const from = { orbit: [now.theta, now.phi, now.radius], target: numbers(viewer.getCameraTarget().toString(), [length, length, length]), fov: widenFov(parseFloat(framedFieldOfView()), 1 / widen[0]) };
+        const goal = saved && saved.orbit ? saved : cameraState();
+        const to = {
+          orbit: saved && saved.orbit ? numbers(goal.orbit, [angle, angle, length]) : from.orbit.slice(),
+          target: numbers(goal.target, [length, length, length]) || from.target,
+          fov: /^[\d.]+deg$/.test(goal.fov || '') ? parseFloat(goal.fov) : from.fov,
+        };
+        if (!from.target || !to.orbit) return null; // "auto" values: apply() places the camera
+        const turn = Math.PI * 2;
+        to.orbit[0] = from.orbit[0] + ((((to.orbit[0] - from.orbit[0]) % turn) + turn * 1.5) % turn) - Math.PI;
+        const mix = (a, b, t) => a + (b - a) * t;
+        return (t) => {
+          const radius = from.orbit[2] * ((to.orbit[2] / from.orbit[2]) ** t);
+          viewer.cameraOrbit = `${mix(from.orbit[0], to.orbit[0], t)}rad ${mix(from.orbit[1], to.orbit[1], t)}rad ${radius}m`;
+          viewer.cameraTarget = from.target.map((value, k) => `${mix(value, to.target[k], t)}m`).join(' ');
+          viewer.fieldOfView = `${widenFov(mix(from.fov, to.fov, t), mix(widen[0], widen[1], t)).toFixed(3)}deg`;
+          viewer.jumpCameraToGoal();
+        };
+      },
     });
     const captureShot = async (view) => {
       if (!viewer.classList.contains('is-loaded') || typeof viewer.toDataURL !== 'function') return;
@@ -6816,10 +6881,230 @@
           const offset = Number(valid && saved.offset);
           setSection(valid ? { axis: saved.axis, offset: Number.isFinite(offset) ? offset : 0, flip: saved.flip === true } : null);
         },
+        // Moves the cut instead of jumping: it travels in from the side it cuts
+        // away, on to the new position, or out again.
+        tween: (saved) => {
+          if (!sectionCtx) return null;
+          const valid = saved && typeof saved === 'object' && Object.prototype.hasOwnProperty.call(AXIS_INDEX, saved.axis);
+          const to = valid ? { axis: saved.axis, offset: Number(saved.offset) || 0, flip: saved.flip === true } : null;
+          const from = section ? { ...section } : null;
+          if (!from && !to) return null;
+          // Where the plane cuts nothing: just past the end it cuts away from.
+          const outside = (cut) => { const [lo, hi] = axisRange(cut.axis); const gap = (hi - lo) * 0.01; return cut.flip ? lo - gap : hi + gap; };
+          const legs = [];
+          if (from && to && from.axis === to.axis && from.flip === to.flip) legs.push([from, from.offset, to.offset]);
+          else {
+            if (from) legs.push([from, from.offset, outside(from)]);
+            if (to) legs.push([to, outside(to), to.offset]);
+          }
+          let leg = -1;
+          return (t) => {
+            const at = Math.min(legs.length - 1, Math.floor(t * legs.length));
+            const [cut, start, end] = legs[at];
+            const local = t * legs.length - at;
+            section = { axis: cut.axis, flip: cut.flip, offset: start + (end - start) * local };
+            updatePlane();
+            if (leg !== at) { leg = at; engageSection(); syncSectionUi(); }
+            requestViewerRender();
+          };
+        },
+        // One pass of the cut through most of the model and back to where it was
+        // (or out): step(t) for viewerMotion's "sweep".
+        sweep: () => {
+          if (!sectionCtx) return null;
+          const home = section ? { ...section } : null;
+          const longest = SECTION_AXES.map(([axis]) => axis).reduce((best, axis) => {
+            const span = ([lo, hi]) => hi - lo;
+            return span(axisRange(axis)) > span(axisRange(best)) ? axis : best;
+          });
+          const cut = home || { axis: longest, offset: 0, flip: false };
+          const [lo, hi] = axisRange(cut.axis);
+          const out = cut.flip ? lo : hi;
+          const deep = cut.flip ? hi - (hi - lo) * 0.3 : lo + (hi - lo) * 0.3;
+          const start = home ? home.offset : out;
+          const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2);
+          let engaged = false;
+          return {
+            step: (t) => {
+              const offset = t < 0.5 ? start + (deep - start) * ease(t * 2) : deep + (start - deep) * ease(t * 2 - 1);
+              section = { axis: cut.axis, flip: cut.flip, offset };
+              updatePlane();
+              if (!engaged) { engaged = true; engageSection(); }
+              syncSectionUi();
+              requestViewerRender();
+            },
+            end: () => setSection(home),
+            pause: () => setSection(section),
+          };
+        },
       });
     }
 
-    // --- Publication figure export (paid plans). Renders the model at the
+    {% if presenter_view %}// --- Motion for the presenter: glides from what is on screen to a saved view
+    // (camera, layer opacity and colour, the cut), optionally separating the
+    // parts, then plays a ready-made move. Built on the view parts' tween().
+    // Touching the model hands the camera to the speaker at once. ---
+    if (viewer) {
+      const motionLayers = {{ viewer_layers|tojson }};
+      const TURN_MS = 24000; // one full turn
+      const CLOSER_MS = 7000;
+      const SWEEP_MS = 9000;
+      const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - ((-2 * x + 2) ** 3) / 2);
+      let run = null;      // { touched, arriving, pause } of the move in progress
+      let explode = null;  // { moves: [{ mesh, from, to }], widen }
+      let exploded = 0;    // 0 = whole, 1 = separated
+
+      const prepareExplode = (hidden = () => false) => {
+        const scene = viewerInternals.getScene();
+        const root = scene && ((scene.models && scene.models[0]) || scene.target);
+        if (!root || motionLayers.length < 2 || (viewer.availableAnimations || []).length) return null;
+        root.updateMatrixWorld(true);
+        const layerOf = new Map();
+        motionLayers.forEach((layer, i) => (layer.materials || [layer.name]).forEach((name) => layerOf.set(name, i)));
+        const parts = motionLayers.map(() => ({ meshes: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }));
+        let Vec3 = null;
+        root.traverse((object) => {
+          if (!object.isMesh || !object.geometry || object.isSkinnedMesh) return;
+          const material = Array.isArray(object.material) ? object.material[0] : object.material;
+          const part = parts[layerOf.get(material && material.name)];
+          if (!part || hidden(motionLayers[layerOf.get(material.name)].name)) return;
+          Vec3 = Vec3 || object.position.constructor;
+          if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+          const box = object.geometry.boundingBox;
+          part.meshes.push(object);
+          for (let k = 0; k < 8; k += 1) {
+            const corner = new Vec3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(object.matrixWorld);
+            corner.toArray().forEach((value, axis) => {
+              part.min[axis] = Math.min(part.min[axis], value);
+              part.max[axis] = Math.max(part.max[axis], value);
+            });
+          }
+        });
+        const used = parts.filter((part) => part.meshes.length);
+        if (used.length < 2) return null;
+        used.forEach((part) => {
+          part.centre = part.min.map((value, axis) => (value + part.max[axis]) / 2);
+          part.radius = Math.hypot(...part.min.map((value, axis) => part.max[axis] - value)) / 2;
+        });
+        const min = [0, 1, 2].map((axis) => Math.min(...used.map((part) => part.min[axis])));
+        const max = [0, 1, 2].map((axis) => Math.max(...used.map((part) => part.max[axis])));
+        const centre = min.map((value, axis) => (value + max[axis]) / 2);
+        const radius = Math.hypot(...min.map((value, axis) => max[axis] - value)) / 2;
+        const away = (part) => part.centre.map((value, axis) => value - centre[axis]);
+        // Parts inside one another (skin over bone) share a centre: line them up
+        // side by side instead of pushing them outwards.
+        const nested = used.every((part) => Math.hypot(...away(part)) < radius * 0.15);
+        const width = (part) => part.max[0] - part.min[0];
+        const total = used.reduce((sum, part) => sum + width(part) * 1.1, 0);
+        let left = -total / 2;
+        let reach = radius;
+        const moves = [];
+        used.forEach((part) => {
+          let shift;
+          if (nested) {
+            shift = [left + width(part) * 0.55 - (part.centre[0] - centre[0]), 0, 0];
+            left += width(part) * 1.1;
+          } else shift = away(part).map((value) => value * 0.9);
+          reach = Math.max(reach, Math.hypot(...away(part).map((value, axis) => value + shift[axis])) + part.radius);
+          part.meshes.forEach((mesh) => {
+            const from = mesh.position.clone();
+            const world = new Vec3().setFromMatrixPosition(mesh.matrixWorld).add(new Vec3(...shift));
+            moves.push({ mesh, from, to: mesh.parent.worldToLocal(world) });
+          });
+        });
+        return { moves, widen: Math.min(2.5, reach / radius) };
+      };
+      const setExploded = (amount) => {
+        exploded = amount;
+        (explode ? explode.moves : []).forEach(({ mesh, from, to }) => mesh.position.lerpVectors(from, to, amount));
+        viewer.classList.toggle('is-exploded', amount > 0); // labels stay with the whole model
+        if (!amount) explode = null;
+        requestViewerRender();
+      };
+      viewer.addEventListener('load', () => { explode = null; exploded = 0; });
+
+      const frames = (move, ms, step) => new Promise((resolve) => {
+        let start = null;
+        const tick = (now) => {
+          if (run !== move) { resolve(false); return; }
+          if (start === null) start = now; // the first frame may compile shaders: do not count it
+          const t = ms === Infinity ? now - start : Math.min(1, (now - start) / ms);
+          step(t);
+          if (ms !== Infinity && t >= 1) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      const orbitBy = (theta, scale, from) => {
+        viewer.cameraOrbit = `${from.theta + theta}rad ${from.phi}rad ${from.radius * scale}m`;
+        viewer.jumpCameraToGoal();
+      };
+      const part = (name) => window.viewerView.part(name);
+      const settle = async (name, value) => { try { await part(name)?.apply(value); } catch (e) { /* keep the rest of the view */ } };
+
+      window.viewerMotion = {
+        // state: a saved view; motion: null | 'turn' | 'closer' | 'sweep' | 'explode'.
+        async go(state, { duration = 1600, motion = null } = {}) {
+          const move = { touched: false, arriving: true, pause: null };
+          run = move;
+          setAutoRotateState(false);
+          if (state.labels === false) await settle('labels', false);
+          for (const name of ['background', 'orientation', 'lighting']) {
+            if (JSON.stringify(part(name)?.get()) !== JSON.stringify(state[name])) await settle(name, state[name]);
+          }
+          if (run !== move) return;
+          if (motion === 'explode' && !explode) explode = prepareExplode((name) => state.layers?.[name]?.visible === false);
+          const apart = [exploded, motion === 'explode' && explode ? 1 : 0];
+          const widen = apart.map((amount) => 1 + ((explode ? explode.widen : 1) - 1) * amount);
+          const steps = {
+            camera: part('camera').tween(state.camera, widen),
+            layers: part('layers')?.tween(state.layers),
+            section: part('section')?.tween(state.section),
+          };
+          if (!steps.camera) await settle('camera', state.camera);
+          const step = (t) => {
+            if (steps.camera && !move.touched) steps.camera(t);
+            steps.layers?.(t);
+            steps.section?.(t);
+            if (apart[0] !== apart[1]) setExploded(apart[0] + (apart[1] - apart[0]) * t);
+          };
+          if (duration > 0) { if (!(await frames(move, duration, (t) => step(ease(t))))) return; }
+          else step(1);
+          if (steps.layers) await settle('layers', state.layers);
+          if (steps.section) await settle('section', state.section);
+          if (state.labels !== false) await settle('labels', state.labels);
+          move.arriving = false;
+          if (run !== move || move.touched) return;
+          const from = viewer.getCameraOrbit();
+          if (motion === 'turn') await frames(move, Infinity, (ms) => orbitBy((ms / TURN_MS) * Math.PI * 2, 1, from));
+          else if (motion === 'closer') await frames(move, CLOSER_MS, (t) => orbitBy(0, 1 - 0.35 * ease(t), from));
+          else if (motion === 'sweep') {
+            const sweep = part('section')?.sweep();
+            if (!sweep) return;
+            move.pause = sweep.pause;
+            if (await frames(move, SWEEP_MS, sweep.step)) sweep.end();
+          }
+        },
+        // Leaves everything where it is.
+        stop() {
+          const move = run;
+          run = null;
+          move?.pause?.();
+          if (exploded) setExploded(0);
+        },
+      };
+      const touch = () => {
+        if (!run) return;
+        if (run.arriving) { run.touched = true; return; } // the layers still finish their fade
+        const { pause } = run;
+        run = null;
+        pause?.();
+      };
+      viewer.addEventListener('pointerdown', touch, true);
+      viewer.addEventListener('wheel', touch, { capture: true, passive: true });
+    }
+
+    {% endif %}    // --- Publication figure export (paid plans). Renders the model at the
     // chosen pixel width by temporarily raising model-viewer's render
     // resolution (devicePixelRatio override + minimumRenderScale, as video
     // recording does for the scale), then composes it on a canvas with an

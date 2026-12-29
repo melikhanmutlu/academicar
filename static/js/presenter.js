@@ -21,13 +21,20 @@ let pdf = null;
 let pageCount = 0;
 // One list holds full-slide 3D models ({after, model_id}), title / text slides
 // ({after, title, text, model_id?, scene_id?}) and the viewer beside a page
-// ({page, model_id, scene_id}).
+// ({page, model_id, scene_id}). A slide with a viewer may add "motion" and
+// "steps" (more scenes, one per click), a text slide "reveal" (one line per
+// click); one {deck} entry holds the talk's transition and movement speed.
 const isText = (s) => 'title' in s;
 let slides = (data.slides || []).filter((s) => !('page' in s) && (isText(s) || modelsById[s.model_id]));
 const beside = new Map((data.slides || []).filter((s) => modelsById[s.model_id] && 'page' in s).map((s) => [s.page, s]));
+const deck = { transition: 'fade', speed: 'normal', ...(data.slides || []).find((s) => s.deck)?.deck };
+const MOVE_MS = { none: 0, fast: 800, normal: 1600, slow: 3000 };
+const entries = () => [...slides, ...beside.values(), { deck }];
 let sequence = [];
 let index = 0;
+let step = 0; // clicks taken on the current slide
 let slideEl = null;
+let shownKey = null;
 const viewers = new Map(); // sequence key -> <model-viewer>
 const thumbs = new Map();  // page number -> data URL
 let renderToken = 0;
@@ -46,6 +53,34 @@ function buildSequence() {
   }
   sequence = seq;
   index = Math.min(index, Math.max(0, sequence.length - 1));
+}
+
+// ---- click steps ---------------------------------------------------------
+
+const linesOf = (slide) => slide.text.split('\n').map((line) => line.trim()).filter(Boolean);
+const viewsOf = (binding) => (binding ? [binding, ...(binding.steps || [])] : []);
+
+// Line n of a text slide and scene n of its viewer arrive on the same click.
+function stepCount(item) {
+  const lines = item?.type === 'text' && slides[item.slide].reveal ? linesOf(slides[item.slide]).length : 1;
+  return Math.max(1, lines, viewsOf(bindingOf(item)).length);
+}
+
+function showCount() {
+  const total = stepCount(sequence[index]);
+  countEl.textContent = `${index + 1} / ${sequence.length}`;
+  countEl.title = total > 1 ? `Click ${step + 1} of ${total} on this slide` : '';
+  countEl.style.setProperty('--steps', total > 1 ? `${((step + 1) / total) * 100}%` : '0%');
+}
+
+function goToStep(n) {
+  const item = sequence[index];
+  step = Math.max(0, Math.min(stepCount(item) - 1, n));
+  revealLines(item);
+  const binding = bindingOf(item);
+  if (binding && layoutMode !== 'slide') showViewer(item, binding);
+  showCount();
+  markStep();
 }
 
 // ---- layout --------------------------------------------------------------
@@ -133,13 +168,48 @@ function modelViewerFor(item) {
   return viewer;
 }
 
-async function show(i) {
+// The slide on screen steps aside for the next one: it stays where it is until
+// the new one is drawn, then they fade or push past each other.
+function leaveSlide() {
+  slidePane.querySelectorAll('.is-leaving').forEach((el) => el.remove());
+  if (!slideEl || !slideEl.childElementCount || !slideEl.offsetWidth) return null;
+  const old = slideEl;
+  Object.assign(old.style, { position: 'absolute', left: `${old.offsetLeft}px`, top: `${old.offsetTop}px` });
+  old.classList.add('is-leaving');
+  slideEl = null;
+  return old;
+}
+
+function enterSlide(el, old, direction) {
+  el.style.visibility = '';
+  if (!old) return;
+  const push = deck.transition === 'push';
+  const timing = { duration: push ? 520 : 420, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' };
+  const width = slidePane.clientWidth;
+  const enter = el.animate(push
+    ? [{ transform: `translateX(${width * direction}px)` }, { transform: 'none' }]
+    : [{ opacity: 0 }, { opacity: 1 }], timing);
+  enter.onfinish = () => enter.cancel();
+  const leave = old.animate(push
+    ? [{ transform: 'none' }, { transform: `translateX(${-width * direction}px)` }]
+    : [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], timing);
+  leave.onfinish = () => old.remove();
+}
+
+async function show(i, atStep) {
   if (!sequence.length) return;
-  index = Math.max(0, Math.min(sequence.length - 1, i));
-  const item = sequence[index];
+  const target = Math.max(0, Math.min(sequence.length - 1, i));
+  const item = sequence[target];
+  const direction = target < index ? -1 : 1;
+  const again = item.key === shownKey; // drawn anew: resized, edited, full screen
+  index = target;
+  step = Math.min(atStep ?? (again ? step : 0), stepCount(item) - 1);
   const token = ++renderToken;
+  const old = shownKey && !again && deck.transition !== 'none' ? leaveSlide() : null;
+  shownKey = item.key;
   const el = ensureSlideEl();
-  countEl.textContent = `${index + 1} / ${sequence.length}`;
+  if (old) el.style.visibility = 'hidden';
+  showCount();
   updateList();
 
   slideFills = item.type === 'text' && Boolean(bindingOf(item));
@@ -170,14 +240,15 @@ async function show(i) {
     hint.textContent = 'Drag to rotate · scroll to zoom';
     el.replaceChildren(viewer, label, hint);
   }
+  enterSlide(el, old, direction);
   preloadAround(index);
 }
 
 function renderText(slide, el) {
   const box = document.createElement('div');
   box.className = 'p-text';
-  const lines = slide.text.split('\n').map((line) => line.trim()).filter(Boolean);
-  const editing = !document.fullscreenElement && editPanel && !editPanel.hidden;
+  const lines = linesOf(slide);
+  const editing = isEditing();
   if (slide.title.trim() || (editing && !lines.length)) {
     const title = document.createElement('h2');
     title.textContent = slide.title.trim() || 'Title';
@@ -199,6 +270,17 @@ function renderText(slide, el) {
   }
   el.replaceChildren(box);
   fitText();
+  revealLines(sequence[index]);
+}
+
+const isEditing = () => !document.fullscreenElement && Boolean(editPanel) && !editPanel.hidden;
+
+function revealLines(item) {
+  if (item?.type !== 'text') return;
+  const { reveal } = slides[item.slide];
+  const lines = slideEl?.querySelectorAll('.p-text li, .p-text p') || [];
+  lines.forEach((line, n) => line.classList.toggle('is-waiting', Boolean(reveal) && n > step));
+  slideEl?.classList.toggle('is-editing', isEditing()); // lines still to come stay readable while editing
 }
 
 function fitText() {
@@ -227,7 +309,16 @@ function preloadAround(i) {
       viewer.addEventListener('load', () => { viewer.style.cssText = ''; }, { once: true });
     }
   }
+  // The same for the viewer beside a slide, once this slide has settled. Not on
+  // phones, where a second 3D view costs too much memory.
+  clearTimeout(preloadTimer);
+  if (layoutMode === 'slide' || matchMedia('(pointer: coarse)').matches) return;
+  preloadTimer = setTimeout(() => {
+    const ahead = [i + 1, i + 2].map((j) => bindingOf(sequence[j])).find((binding) => binding && !frames.has(binding.model_id));
+    if (ahead) frameFor(ahead.model_id);
+  }, 2500);
 }
+let preloadTimer = null;
 
 // ---- split view (the real viewer beside a page) ---------------------------
 
@@ -244,13 +335,15 @@ const rememberSplit = () => {
   try { localStorage.setItem(SPLIT_KEY, JSON.stringify({ mode: layoutMode, share: shareChosen ? splitShare : null })); } catch { /* private mode */ }
 };
 
-let frame = null;      // the one viewer iframe, kept while moving between pages
-let frameModel = null;
-let frameScene = null;
+// The viewers beside the slides: one per model, kept while moving between
+// slides, stacked in the pane with only the current one visible.
+const MAX_FRAMES = matchMedia('(pointer: coarse)').matches ? 1 : 3;
+const frames = new Map(); // model id -> { model, el, loaded, opening, view }
+let activeFrame = null;
 
 // One URL per model (the scene is applied once it has loaded), so the
 // offline copy of the viewer serves every slide that shows that model.
-const frameUrl = (binding) => modelsById[binding.model_id].viewer_url;
+const frameUrl = (modelId) => modelsById[modelId].viewer_url;
 
 async function viewerReady(win) {
   // The model is loaded and the viewer is ready to take a scene.
@@ -273,54 +366,71 @@ function forwardKeys(win) {
   }, true);
 }
 
-let frameLoaded = false;
-let openingView = null; // the viewer's state before any scene, for "Opening view" slides
-
-async function applyFrameScene() {
-  const win = frame.contentWindow;
-  const model = frameModel;
-  const sceneId = frameScene;
-  await viewerReady(win);
-  if (frameModel !== model || !win.viewerScenes) return;
-  openingView = openingView || win.viewerView.getState();
-  if (frameScene !== sceneId) return; // moved on meanwhile
-  const scene = win.viewerScenes.list().find((s) => s.id === sceneId);
-  if (scene) await win.viewerScenes.show(scene);
-  else await win.viewerView.applyState(openingView);
-}
-
-function ensureFrame(binding) {
-  if (frame && frameModel === binding.model_id) {
-    // Same model as before: switch the scene in place, without a reload.
-    if (binding.scene_id !== frameScene) {
-      frameScene = binding.scene_id;
-      if (frameLoaded) applyFrameScene().catch(() => {});
-    }
-    return;
+function frameFor(modelId) {
+  let frame = frames.get(modelId);
+  if (frame) {
+    frames.delete(modelId); // most recently used last
+    frames.set(modelId, frame);
+    return frame;
   }
-  if (!frame) {
-    frame = document.createElement('iframe');
-    frame.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
-    frame.addEventListener('load', () => {
-      try { forwardKeys(frame.contentWindow); } catch { /* not same-origin */ }
-      frameLoaded = true;
-      applyFrameScene().catch(() => {});
-    });
-    viewerPane.appendChild(frame);
+  for (const [id, other] of frames) {
+    if (frames.size < MAX_FRAMES) break;
+    if (other === activeFrame && MAX_FRAMES > 1) continue;
+    other.el.remove();
+    frames.delete(id);
   }
-  frame.title = `3D viewer: ${modelsById[binding.model_id].name}`;
-  frameLoaded = false;
-  openingView = null;
+  const el = document.createElement('iframe');
+  frame = { model: modelId, el, loaded: false, opening: null, view: null };
+  frames.set(modelId, frame);
+  el.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
+  el.title = `3D viewer: ${modelsById[modelId].name}`;
+  el.addEventListener('load', () => {
+    try { forwardKeys(el.contentWindow); } catch { /* not same-origin */ }
+    frame.loaded = true;
+    playView(frame, false).catch(() => {});
+  });
   if (data.package) {
     // A downloaded talk carries the viewer inside itself.
-    window.__talk.viewer(frameUrl(binding)).then((html) => {
-      if (frameModel === binding.model_id) frame.srcdoc = html;
-    });
+    window.__talk.viewer(frameUrl(modelId)).then((html) => { el.srcdoc = html; });
   } else {
-    frame.src = frameUrl(binding);
+    el.src = frameUrl(modelId);
   }
-  frameModel = binding.model_id;
-  frameScene = binding.scene_id;
+  viewerPane.appendChild(el);
+  return frame;
+}
+
+// Brings the viewer to its slide's scene: gliding there when it was already on
+// screen, at once when it has just appeared.
+async function playView(frame, glide) {
+  const { view } = frame;
+  const win = frame.el.contentWindow;
+  await viewerReady(win);
+  if (!win.viewerScenes && !win.viewerMotion) return;
+  frame.opening = frame.opening || win.viewerView.getState(); // for "Opening view"
+  if (!view || frame.view !== view) return; // moved on meanwhile
+  const scene = win.viewerScenes?.list().find((s) => s.id === view.scene_id);
+  win.viewerScenes?.markActive(scene ? scene.id : null);
+  if (view.replay) await win.viewerMotion.go(frame.opening, { duration: 0 });
+  await win.viewerMotion.go(scene ? scene.state : frame.opening, {
+    duration: glide || view.replay ? MOVE_MS[deck.speed] : 0,
+    motion: view.motion || null,
+  });
+}
+
+function showViewer(item, binding, replay = false) {
+  const frame = frameFor(binding.model_id);
+  const wasOn = frame === activeFrame && split.dataset.mode !== 'slide';
+  if (frame !== activeFrame) {
+    activeFrame?.el.contentWindow?.viewerMotion?.stop();
+    activeFrame = frame;
+    frames.forEach((other) => other.el.classList.toggle('is-on', other === frame));
+  }
+  const views = viewsOf(binding);
+  const { scene_id: sceneId, motion } = views[Math.min(step, views.length - 1)];
+  const key = JSON.stringify([item.key, sceneId, motion || null, Math.min(step, views.length - 1)]);
+  if (!replay && frame.view?.key === key) return; // only redrawn: the speaker's view stays
+  frame.view = { key, scene_id: sceneId, motion, replay };
+  if (frame.loaded) playView(frame, wasOn).catch(() => {});
 }
 
 // The viewer bound to a page or a text slide, if any.
@@ -338,7 +448,8 @@ function applyShare() {
 function setLayout(item) {
   const binding = bindingOf(item);
   const mode = binding ? layoutMode : 'slide';
-  if (binding && mode !== 'slide') ensureFrame(binding);
+  if (binding && mode !== 'slide') showViewer(item, binding);
+  else activeFrame?.el.contentWindow?.viewerMotion?.stop();
   split.dataset.mode = mode;
   viewsEl.classList.toggle('is-on', Boolean(binding));
   for (const button of viewsEl.querySelectorAll('button')) {
@@ -406,8 +517,14 @@ divider.addEventListener('keydown', (event) => {
 
 // ---- navigation ----------------------------------------------------------
 
-const next = () => show(index + 1);
-const prev = () => show(index - 1);
+function next() {
+  if (step < stepCount(sequence[index]) - 1) goToStep(step + 1);
+  else if (index < sequence.length - 1) show(index + 1, 0);
+}
+function prev() {
+  if (step > 0) goToStep(step - 1);
+  else if (index > 0) show(index - 1, stepCount(sequence[index - 1]) - 1);
+}
 
 document.getElementById('next-btn').addEventListener('click', next);
 document.getElementById('prev-btn').addEventListener('click', prev);
@@ -419,7 +536,7 @@ document.getElementById('present-btn').addEventListener('click', () => {
 function handleKey(key) {
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) next();
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) prev();
-  else if (key === 'Home') show(0);
+  else if (key === 'Home') show(0, 0);
   else if (key === 'End') show(sequence.length - 1);
   else if (key === 'f' || key === 'F') document.getElementById('present-btn').click();
   else if (key === 'b' || key === 'B' || key === '.') blackEl.classList.toggle('is-on');
@@ -498,6 +615,7 @@ function updateBeside() {
     if (textTitle.value !== slide.title) textTitle.value = slide.title;
     if (textBody.value !== slide.text) textBody.value = slide.text;
     if (textFromScene) textFromScene.hidden = !boundScene(binding);
+    textReveal.checked = Boolean(slide.reveal);
   }
   if (!besideEl) return;
   besideEl.hidden = !['page', 'text'].includes(item?.type);
@@ -509,11 +627,15 @@ function updateBeside() {
   besideScene.replaceChildren(opening, ...scenes.map((sc) => new Option(sc.title, String(sc.id))));
   besideScene.value = binding?.scene_id ? String(binding.scene_id) : '';
   besideScene.disabled = !scenes.length;
+  updateMoves(binding);
 }
 
 function setBeside(binding) {
   const item = sequence[index];
-  if (item?.type === 'text') Object.assign(slides[item.slide], binding || { model_id: null, scene_id: null });
+  if (item?.type === 'text') {
+    const { motion, steps, ...slide } = slides[item.slide];
+    slides[item.slide] = { ...slide, model_id: null, scene_id: null, ...binding };
+  }
   else if (item?.type !== 'page') return;
   else if (binding) beside.set(item.page, { page: item.page, ...binding });
   else beside.delete(item.page);
@@ -527,8 +649,115 @@ besideModel?.addEventListener('change', () => {
 });
 besideScene?.addEventListener('change', () => {
   const binding = bindingOf(sequence[index]);
-  if (binding) setBeside({ model_id: binding.model_id, scene_id: besideScene.value ? Number(besideScene.value) : null });
+  if (!binding) return;
+  binding.scene_id = besideScene.value ? Number(besideScene.value) : null;
+  save();
+  goToStep(0);
 });
+
+// ---- motion and click steps of the viewer beside a slide ---
+
+const besideMotion = document.getElementById('beside-motion');
+const stepList = document.getElementById('beside-steps');
+const addStep = document.getElementById('add-step-btn');
+const MAX_STEPS = 12;
+
+const motionOptions = (model) => [
+  new Option('No movement', ''), new Option('Slow turn', 'turn'), new Option('Move closer', 'closer'),
+  new Option('Section sweep', 'sweep'), ...(model.parts > 1 ? [new Option('Separate the parts', 'explode')] : []),
+];
+
+function updateMoves(binding) {
+  document.getElementById('beside-moves').hidden = !binding;
+  if (!binding) return;
+  const model = modelsById[binding.model_id];
+  besideMotion.replaceChildren(...motionOptions(model));
+  besideMotion.value = binding.motion || '';
+  addStep.disabled = (binding.steps || []).length >= MAX_STEPS;
+  stepList.replaceChildren(...(binding.steps || []).map((entry, n) => {
+    const li = document.createElement('li');
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'p-step';
+    go.textContent = String(n + 1);
+    go.title = 'Show this click';
+    go.setAttribute('aria-label', `Show click ${n + 1}`);
+    go.addEventListener('click', () => goToStep(n + 1));
+    const scene = document.createElement('select');
+    scene.setAttribute('aria-label', `Scene on click ${n + 1}`);
+    scene.append(new Option('Opening view', ''), ...model.scenes.map((sc) => new Option(sc.title, String(sc.id))));
+    scene.value = entry.scene_id ? String(entry.scene_id) : '';
+    scene.addEventListener('change', () => { entry.scene_id = scene.value ? Number(scene.value) : null; save(); goToStep(n + 1); });
+    const motion = document.createElement('select');
+    motion.setAttribute('aria-label', `Movement on click ${n + 1}`);
+    motion.append(...motionOptions(model));
+    motion.value = entry.motion || '';
+    motion.addEventListener('change', () => { entry.motion = motion.value || null; save(); goToStep(n + 1); });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'p-remove';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', `Remove click ${n + 1}`);
+    remove.addEventListener('click', () => {
+      binding.steps.splice(n, 1);
+      save();
+      updateBeside();
+      goToStep(Math.min(step, n));
+    });
+    li.append(go, scene, motion, remove);
+    return li;
+  }));
+  markStep();
+}
+
+function markStep() {
+  stepList?.querySelectorAll('.p-step').forEach((button, n) => button.setAttribute('aria-current', String(n + 1 === step)));
+}
+
+besideMotion?.addEventListener('change', () => {
+  const binding = bindingOf(sequence[index]);
+  if (!binding) return;
+  if (besideMotion.value) binding.motion = besideMotion.value;
+  else delete binding.motion;
+  save();
+  goToStep(0);
+});
+addStep?.addEventListener('click', () => {
+  const binding = bindingOf(sequence[index]);
+  if (!binding) return;
+  // The next saved scene is the likely one: a talk usually walks through them in order.
+  const views = viewsOf(binding);
+  const ids = modelsById[binding.model_id].scenes.map((sc) => sc.id);
+  const following = ids[ids.indexOf(views[views.length - 1].scene_id) + 1];
+  binding.steps = [...(binding.steps || []), { scene_id: following ?? null, motion: null }];
+  save();
+  updateBeside();
+  goToStep(binding.steps.length);
+});
+document.getElementById('replay-btn')?.addEventListener('click', () => {
+  const item = sequence[index];
+  const binding = bindingOf(item);
+  if (!binding) return;
+  if (layoutMode === 'slide') setMode('split');
+  showViewer(item, binding, true);
+});
+
+const textReveal = document.getElementById('text-reveal');
+textReveal?.addEventListener('change', () => {
+  const slide = slides[sequence[index]?.slide];
+  if (!slide) return;
+  if (textReveal.checked) slide.reveal = true;
+  else delete slide.reveal;
+  save();
+  goToStep(0);
+});
+
+for (const name of ['transition', 'speed']) {
+  const select = document.getElementById(`deck-${name}`);
+  if (!select) continue;
+  select.value = deck[name];
+  select.addEventListener('change', () => { deck[name] = select.value; save(); });
+}
 
 function editText() {
   const item = sequence[index];
@@ -628,7 +857,7 @@ function updateList() {
       });
       li.append(remove);
     }
-    li.addEventListener('click', () => show(i));
+    li.addEventListener('click', () => show(i, 0));
     // On a phone the whole panel scrolls: leave it where the person is editing.
     if (i === index && !stacked()) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest' }));
     return li;
@@ -674,7 +903,7 @@ function save() {
 const savesDone = () => (saveTimer ? save() : saving);
 
 async function sendSlides() {
-  const body = JSON.stringify({ page_count: pageCount, slides: [...slides, ...beside.values()] });
+  const body = JSON.stringify({ page_count: pageCount, slides: entries() });
   savedMsg.textContent = 'Saving…';
   try {
     const response = await fetch(data.save_url, {
@@ -831,7 +1060,7 @@ async function downloadTalk() {
       data,
       models: data.models.filter((m) => viewers.includes(m) || slides.some((s) => s.model_id === m.id)),
       viewers,
-      slides: [...slides, ...beside.values()],
+      slides: entries(),
       fetchFile,
       fontFiles,
       openViewer,
