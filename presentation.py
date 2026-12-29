@@ -252,6 +252,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     A slide with the viewer (VIEWER_LAYOUTS) holds ``model_id`` / ``scene_id``,
     an optional ``motion`` (MOTIONS, played once the scene has arrived) and
     ``steps`` (more scenes, one per click, ``[{"scene_id", "motion"}]``);
+    ``hold`` (page, text) keeps the model of the slide before it open instead;
     ``compare`` holds a second one in ``b``. ``reveal``: one text line per click.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
@@ -302,6 +303,8 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             slide.update(viewer(item))
         if layout == "compare":
             slide["b"] = viewer(item["b"] if isinstance(item.get("b"), dict) else {})
+        elif item.get("hold") is True and layout in ("page", "text") and not slide["model_id"]:
+            slide["hold"] = True
         elif slide.get("model_id"):
             if motion(item):
                 slide["motion"] = motion(item)

@@ -83,7 +83,7 @@ export function createEditor(p) {
       box.append(el);
       requestAnimationFrame(() => p.drawMade(slide, el, { thumb: true })); // measured once it is in the page
     }
-    if (slide.layout === 'page' && slide.model_id) {
+    if (slide.layout === 'page' && (slide.model_id || p.heldFrom(slide))) {
       const tag = document.createElement('span');
       tag.className = 'p-tag';
       tag.textContent = '3D';
@@ -100,7 +100,7 @@ export function createEditor(p) {
     const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, slide.layout === 'page' ? pageThumbs.get(slide.page)?.dataset.ready : [p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' ? pageThumbs.get(slide.page)?.dataset.ready : [p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -232,6 +232,7 @@ export function createEditor(p) {
     // Text, pictures and models stay with the slide where the new layout has them.
     const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
     if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
+    if (kept.layout !== 'text') delete kept.hold;
     if (kept.layout !== 'compare') delete kept.b;
     else { delete kept.steps; delete kept.motion; }
     if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
@@ -346,7 +347,23 @@ export function createEditor(p) {
     change((slide) => { (side ? slide.b : slide).scene_id = sceneValue($(id)); });
     p.goToStep(0);
   });
-  pickModel('view-model');
+  $('view-model').addEventListener('change', (event) => change((slide) => {
+    const { value } = event.target;
+    ['motion', 'steps', 'hold'].forEach((key) => delete slide[key]);
+    Object.assign(slide, { model_id: value === 'hold' ? null : value || null, scene_id: null }, value === 'hold' ? { hold: true } : {});
+    p.ensureSplit();
+  }));
+  // The slides after this one that can keep its model: up to the next slide with a model.
+  const followers = () => {
+    const rest = p.slides.slice(p.index + 1);
+    const end = rest.findIndex(p.ownModel);
+    return (end < 0 ? rest : rest.slice(0, end)).filter((slide) => ['page', 'text'].includes(slide.layout));
+  };
+  $('hold-model').addEventListener('click', () => change(() => {
+    const all = followers();
+    const on = all.some((slide) => !slide.hold);
+    all.forEach((slide) => { if (on) slide.hold = true; else delete slide.hold; });
+  }));
   pickScene('view-scene');
   pickModel('left-model');
   pickScene('left-scene');
@@ -465,7 +482,17 @@ export function createEditor(p) {
     if (viewer) {
       const model = modelsById[slide.model_id];
       $('viewer-heading').textContent = layout === 'model' ? '3D model' : '3D model beside it';
-      fill($('view-model'), modelOptions(layout !== 'model' || !model), model ? model.id : '');
+      const before = p.slides.slice(0, p.index).reverse().find(p.ownModel);
+      const options = modelOptions(layout !== 'model' || !model);
+      if (layout !== 'model' && before) options.splice(1, 0, new Option('Keep the model from before', 'hold'));
+      fill($('view-model'), options, model ? model.id : slide.hold && before ? 'hold' : '');
+      const held = p.heldFrom(slide);
+      show('held-note', Boolean(held));
+      if (held) $('held-note').textContent = `${modelsById[p.ownModel(held)].name} stays open, just as you left it on the slide before.`;
+      const after = followers();
+      show('hold-row', Boolean(model) && after.length > 0);
+      $('hold-model').textContent = after.some((s) => !s.hold)
+        ? `Keep open on the next ${after.length === 1 ? 'slide' : `${after.length} slides`}` : 'Close it on the next slides';
       show('view-options', Boolean(model));
       show('no-models', !models.length);
       if (model) {

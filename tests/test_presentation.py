@@ -217,6 +217,14 @@ def test_clean_talk_motion_and_clicks():
     assert "steps" not in odd and "motion" not in odd
 
 
+def test_clean_talk_keeps_a_model_open_over_slides():
+    slides = clean_talk(_talk([
+        {"layout": "page", "page": 1, "hold": True}, {"layout": "text", "hold": True, "model_id": "m"},
+        {"layout": "title", "hold": True}, {"layout": "text", "hold": "yes"},
+    ]), 4, {"m"})["slides"]
+    assert [slide.get("hold") for slide in slides] == [True, None, None, None]
+
+
 def _png(size=(40, 20)):
     out = io.BytesIO()
     Image.new("RGB", size, "red").save(out, "PNG")

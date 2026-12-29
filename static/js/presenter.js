@@ -52,7 +52,11 @@ function openingSlides() {
   return list;
 }
 
-const has3D = (slide) => Boolean(modelsById[slide?.model_id] || modelsById[slide?.b?.model_id]);
+const ownModel = (slide) => [slide?.model_id, slide?.b?.model_id].find((id) => modelsById[id]);
+// A slide with `hold` keeps the model of the nearest slide before it that has one.
+const heldFrom = (slide) => (slide?.hold && !ownModel(slide)
+  ? slides.slice(0, Math.max(0, slides.indexOf(slide))).reverse().find(ownModel) : null);
+const has3D = (slide) => Boolean(ownModel(slide) || heldFrom(slide));
 const hasNothing = (slide) => (slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
   : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
     : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
@@ -205,7 +209,7 @@ function drawMade(slide, el, { thumb = false } = {}) {
   }
   if (slide.layout === 'media' || slide.layout === 'text_media') parts.push(mediaElement(slide, thumb));
   if (thumb && has3D(slide)) {
-    for (const id of slide.layout === 'compare' ? [slide.model_id, slide.b?.model_id] : [slide.model_id]) {
+    for (const id of slide.layout === 'compare' ? [slide.model_id, slide.b?.model_id] : [ownModel(slide) || ownModel(heldFrom(slide))]) {
       const box = document.createElement('div');
       box.className = 'p-media is-3d';
       const poster = modelsById[id]?.poster;
@@ -435,10 +439,15 @@ async function playView(frame, glide) {
 function showViewers(slide, replay = false) {
   const free = !has3D(slide); // opened by the speaker: it stays as they leave it
   if (free) slide = { layout: slide.layout, model_id: talkModel(slide), scene_id: null };
+  const source = heldFrom(slide);
+  // Held: the last view of the slide it comes from, so on the way from there
+  // nothing moves and the model stays as the speaker left it.
+  if (source) slide = { ...source, layout: slide.layout, model_id: ownModel(source), scene_id: modelsById[source.model_id] ? source.scene_id : source.b.scene_id };
   const views = viewsOf(slide);
+  const at = source ? views.length - 1 : Math.min(step, Math.max(0, views.length - 1));
   const wanted = slide.layout === 'compare'
     ? [slide, slide.b].map((view, side) => ({ ...view, side: side ? 'b' : 'a' })).filter((view) => modelsById[view.model_id])
-    : [{ ...views[Math.min(step, views.length - 1)], model_id: slide.model_id, side: '' }];
+    : [{ ...views[at], model_id: slide.model_id, side: '' }];
   wanted.forEach((view, n) => { view.id = n && wanted[0].model_id === view.model_id ? `${view.model_id}:b` : view.model_id; });
   const before = split.dataset.mode === 'slide' ? [] : active;
   const next = wanted.map((view) => frameFor(view.model_id, view.id, wanted.map((v) => v.id)));
@@ -460,7 +469,6 @@ function showViewers(slide, replay = false) {
       label.textContent = scene.title;
       viewerPane.append(label);
     }
-    const at = Math.min(step, Math.max(0, views.length - 1));
     const key = JSON.stringify([slide._k, sceneId, motion || null, at]);
     if (!replay && frame.view && (free || frame.view.key === key)) return; // only redrawn: the speaker's view stays
     frame.view = { key, scene_id: sceneId, motion, replay };
@@ -475,7 +483,6 @@ function applyShare() {
 
 // The model a slide without one of its own can bring up: the last one shown
 // before it in the talk, else the next one, else the project's first.
-const ownModel = (slide) => [slide.model_id, slide.b?.model_id].find((id) => modelsById[id]);
 function talkModel(slide) {
   const at = Math.max(0, slides.indexOf(slide));
   const nearest = [...slides.slice(0, at).reverse(), ...slides.slice(at)].find(ownModel);
@@ -677,7 +684,7 @@ async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const { createEditor } = await import(data.editor_js);
     editor = createEditor({
-      data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, talkJson, stacked,
+      data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
       get slides() { return slides; },
       get deck() { return deck; },
       get step() { return step; },
