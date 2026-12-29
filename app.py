@@ -5953,10 +5953,10 @@ def register_routes(app: Flask) -> None:
         models = [
             _model("demo-m1", "Hippocampal Neuron Reconstruction", "Dendritic Spine Density in Aging", "dendritic-spine-density", "Elif Demir", 1, True, 340),
             _model("demo-m2", "Zeolite Framework Unit Cell", "Pore Geometry of Microporous Solids", "pore-geometry-microporous", "Prof. Kenan Aksoy", 3, True, 180),
-            _model("demo-m3", "Patient-Specific Aortic Aneurysm", "Endovascular Repair Planning (Case Series)", None, "Dr. Marco Rossi", 5, False, 870),
+            _model("demo-m3", "Aortic Aneurysm Teaching Model", "Vascular Anatomy (Case Series)", None, "Dr. Marco Rossi", 5, False, 870),
             _model("demo-m4", "Trabecular Bone Microarchitecture", "Load-Bearing Trabeculae under Stress", "load-bearing-trabeculae", "Dr. Marco Rossi", 8, True, 520),
             _model("demo-m5", "Fault Block Structural Model", "Extensional Tectonics in the Aegean", "extensional-tectonics-aegean", "Zeynep Kaya", 12, True, 460),
-            _model("demo-m6", "Pre-op Mandible Reconstruction", "Reconstructive Surgery Workflow", None, "Dr. Leyla Şahin", 16, False, 690),
+            _model("demo-m6", "Mandible Reconstruction Case", "Craniofacial Anatomy Teaching", None, "Dr. Leyla Şahin", 16, False, 690),
             _model("demo-m7", "Ottoman Ceramic Sherd Assemblage", "Glaze Composition of Iznik Ware", "glaze-composition-iznik", "Ayşe Yıldız", 20, True, 305),
             _model("demo-m8", "SARS-CoV-2 Spike Binding Pocket", "Inhibitor Docking at the RBD Interface", "inhibitor-docking-rbd", "Can Öztürk", 24, True, 270),
             _model("demo-m9", "Cadaveric Knee Ligament Study", "Anatomy Teaching Collection", None, "Mehmet Arı", 28, False, 740),

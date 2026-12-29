@@ -60,7 +60,7 @@ def test_demo_institution_overview_links_are_interactive_and_privacy_aware(clien
     assert "/demo/mitochondria/ar" in body
     assert "/institutional" in body
     # A private upload is surfaced but marked private (never linked publicly).
-    assert "Patient-Specific Aortic Aneurysm" in body
+    assert "Aortic Aneurysm Teaching Model" in body
     assert "Private" in body
 
 
