@@ -413,3 +413,45 @@ def test_list_offsite_objects_returns_live_keys(monkeypatch):
     assert r2_mirror.list_offsite_objects("admin_backups/") == [
         {"Key": "admin_backups/a.zip", "LastModified": 1, "Size": 5}
     ]
+
+
+def test_refused_upload_logs_the_providers_reason(tmp_path, monkeypatch, caplog):
+    """Backblaze's 403 has no reason phrase; boto3 turns it into a closed connection."""
+    import socketserver
+    import threading
+
+    from services import r2_mirror
+
+    xml = b"<Error><Code>AccessDenied</Code><Message>storage cap exceeded</Message></Error>"
+
+    class Refuse(socketserver.BaseRequestHandler):
+        def handle(self):
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += self.request.recv(65536)
+            self.request.sendall(
+                b"HTTP/1.1 403 \r\nStrict-Transport-Security: max-age=1\r\nContent-Type: application/xml\r\n"
+                b"Content-Length: %d\r\nConnection: close\r\n\r\n" % len(xml) + xml
+            )
+
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Refuse)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("R2_ACCESS_KEY_ID", "a")
+    monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "b")
+    monkeypatch.setenv("R2_ENDPOINT_URL", f"http://127.0.0.1:{server.server_address[1]}")
+    r2_mirror._get_client.cache_clear()
+    monkeypatch.setattr(r2_mirror, "_last_probe", [])
+    source = tmp_path / "model.glb"
+    source.write_bytes(b"glb")
+    try:
+        assert r2_mirror._upload_sync(str(source), "converted/m/model.glb") is False
+        assert "storage cap exceeded" in caplog.text
+        caplog.clear()
+        assert r2_mirror._upload_sync(str(source), "converted/m/model.glb") is False
+        assert "probe" not in caplog.text
+    finally:
+        r2_mirror._get_client.cache_clear()
+        server.shutdown()
+        server.server_close()

@@ -8,6 +8,7 @@ Mirror failures never block the caller.
 import logging
 import os
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -76,6 +77,39 @@ def _bucket() -> str:
     return os.environ.get("R2_BUCKET_NAME", "academicar-backup")
 
 
+_PROBE_KEY = "upload_probe"
+_PROBE_INTERVAL_SECONDS = 15 * 60
+_last_probe: list[float] = []
+
+
+def _drop_expect_header(params, **_kwargs) -> None:
+    params["headers"].pop("Expect", None)
+
+
+def _log_refusal_reason() -> None:
+    """Log why the provider refuses uploads (at most every 15 minutes).
+
+    Backblaze answers a refused upload with "HTTP/1.1 403 " (no reason phrase).
+    With the "Expect: 100-continue" header boto3 sends, botocore cannot parse
+    that and reports ConnectionClosedError, hiding the message (for example
+    which cap is exceeded). A one-byte upload without that header shows it."""
+    now = time.monotonic()
+    if _last_probe and now - _last_probe[0] < _PROBE_INTERVAL_SECONDS:
+        return
+    _last_probe[:] = [now]
+    client = _get_client()
+    events = client.meta.events
+    events.register_last("before-call.s3", _drop_expect_header, unique_id="mirror-probe")
+    try:
+        client.put_object(Bucket=_bucket(), Key=_PROBE_KEY, Body=b"x")
+        logger.warning("R2 mirror probe: a one-byte upload is accepted, so the provider does not refuse every upload")
+        delete_all_versions(_PROBE_KEY)
+    except Exception as error:
+        logger.warning("R2 mirror probe: upload refused: %s", error)
+    finally:
+        events.unregister("before-call.s3", unique_id="mirror-probe")
+
+
 def _upload_sync(local_path: str, r2_key: str) -> bool:
     """Upload one file. Returns True on success, False if disabled or it failed."""
     try:
@@ -88,6 +122,10 @@ def _upload_sync(local_path: str, r2_key: str) -> bool:
         return True
     except Exception:
         logger.warning("R2 mirror failed: %s", r2_key, exc_info=True)
+        try:
+            _log_refusal_reason()
+        except Exception:
+            logger.warning("R2 mirror probe failed", exc_info=True)
         return False
 
 
