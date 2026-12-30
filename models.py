@@ -1,6 +1,7 @@
 """
 SQLAlchemy database models: User, Paper, Model3D.
 """
+import hashlib
 from datetime import UTC, datetime
 
 from flask_login import UserMixin
@@ -56,6 +57,13 @@ class User(UserMixin, db.Model):
         """Flask-Login gate: deactivated accounts are treated as inactive so
         they cannot authenticate. Overrides UserMixin's always-True default."""
         return self.deactivated_at is None
+
+    def get_id(self) -> str:
+        """Session id for Flask-Login: the account plus a digest of its password
+        hash, so a new password ends every session and remember-me cookie made
+        with the old one (see load_user)."""
+        digest = hashlib.sha256(f"session|{self.id}|{self.password_hash or ''}".encode()).hexdigest()[:32]
+        return f"{self.id}.{digest}"
 
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)

@@ -79,9 +79,10 @@
         <div><span>Converted models</span><strong>{{ format_file_size(storage_breakdown.models.size) }} / {{ storage_breakdown.models.files }}</strong></div>
         <div><span>PDFs</span><strong>{{ format_file_size(storage_breakdown.pdfs.size) }} / {{ storage_breakdown.pdfs.files }}</strong></div>
         <div><span>QR codes</span><strong>{{ format_file_size(storage_breakdown.qr.size) }} / {{ storage_breakdown.qr.files }}</strong></div>
-        {% set orphan_total = orphan_counts.converted + orphan_counts.pdf + orphan_counts.qr %}
+        {% set orphan_models = orphan_counts.converted + orphan_counts.uploads %}
+        {% set orphan_total = orphan_models + orphan_counts.pdf + orphan_counts.qr %}
         {% if orphan_total %}
-        <div><span title="{{ orphan_counts.converted }} model / {{ orphan_counts.pdf }} PDF / {{ orphan_counts.qr }} QR">Orphan files</span><strong>{{ orphan_total }}</strong></div>
+        <div><span title="{{ orphan_models }} model / {{ orphan_counts.pdf }} PDF / {{ orphan_counts.qr }} QR">Orphan files</span><strong>{{ orphan_total }}</strong></div>
         {% endif %}
       </div>
     </div>

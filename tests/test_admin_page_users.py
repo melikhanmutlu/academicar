@@ -12,9 +12,9 @@ def _admin_client(app, client):
         member.set_password("password123")
         db.session.add_all([admin, member])
         db.session.commit()
-        admin_id, member_id = admin.id, member.id
+        admin_id, member_id, session_id = admin.id, member.id, admin.get_id()
     with client.session_transaction() as sess:
-        sess["_user_id"] = str(admin_id)
+        sess["_user_id"] = session_id
         sess["_fresh"] = True
     return admin_id, member_id
 

@@ -1,5 +1,6 @@
 """AcademicAR Flask application entry point."""
 import hashlib
+import hmac
 import json
 import logging
 import math
@@ -19,7 +20,7 @@ from urllib.parse import urljoin, urlparse
 
 from flask import Flask, Response, abort, current_app, flash, g, jsonify, make_response, redirect, render_template, request, send_from_directory, session, url_for
 from flask_limiter.errors import RateLimitExceeded
-from flask_login import LoginManager, current_user, login_required
+from flask_login import COOKIE_NAME, LoginManager, current_user, login_required, login_user
 from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFError
 from slugify import slugify
@@ -269,7 +270,11 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @login_manager.user_loader
     def load_user(user_id):
-        user = db.session.get(User, int(user_id))
+        account_id = user_id.partition(".")[0]
+        user = db.session.get(User, int(account_id)) if account_id.isdecimal() else None
+        # The password changed since this session was signed in (User.get_id).
+        if user is not None and not hmac.compare_digest(user_id.encode(), user.get_id().encode()):
+            return None
         # Deactivated accounts must not resolve to a live session, so an admin
         # deactivation takes effect immediately for already-logged-in users too.
         if user is not None and user.deactivated_at is not None:
@@ -1333,7 +1338,7 @@ ADMIN_FILE_SCAN_CACHE_SECONDS = 300
 
 
 def scan_converted_folder(folder: str, model_ids: set[str]) -> tuple[int, int, int]:
-    """One walk of ``converted/``: (total size, file count, orphan file count).
+    """One walk of ``converted/`` or ``uploads/``: (total size, file count, orphan file count).
 
     A model folder ``converted/<model_id>/`` legitimately holds more than the
     GLB/USDZ (poster.png, collage.png, scenes/…), so only files outside a
@@ -1344,7 +1349,9 @@ def scan_converted_folder(folder: str, model_ids: set[str]) -> tuple[int, int, i
     total_size = total_files = orphan_count = 0
     for root, _, files in os.walk(root_folder):
         relative = os.path.relpath(root, root_folder)
-        is_orphan_dir = relative == "." or relative.split(os.sep, 1)[0] not in model_ids
+        top = relative.split(os.sep, 1)[0]
+        # uploads/_replace_*: a replacement in progress (sweep_orphaned_temp_artifacts)
+        is_orphan_dir = top not in model_ids and not top.startswith("_replace_")
         for filename in files:
             try:
                 total_size += os.path.getsize(os.path.join(root, filename))
@@ -3953,19 +3960,28 @@ def collect_model_file_paths(app: Flask, model: Model3D) -> list[tuple[str, str]
     paths = []
     if model.glb_path:
         paths.append(("dir", os.path.dirname(model.glb_path)))
+    # The originals (uploads/<id>/v<n>), and a raw scan still waiting for the worker.
+    paths += [("dir", os.path.join(app.config[key], model.id)) for key in ("UPLOAD_FOLDER", "MEDICAL_STAGING_FOLDER")]
     if model.qr_code_path:
         paths.append(("file", os.path.join(app.config["QR_FOLDER"], os.path.basename(model.qr_code_path))))
     return paths
 
 
 def collect_model_r2_keys(model: Model3D) -> list[str]:
-    """R2 keys of a model's mirrored files, gathered before its rows are deleted."""
-    base = f"converted/{model.id}"
-    keys = [f"{base}/{name}" for name in ("model.glb", "model.usdz", "ar.glb", "poster.png", "collage.png")]
-    keys.append(f"qr_codes/qr_{model.id}.png")
-    keys += [key for scene in model.scenes for key in scene_ar_keys(model.id, scene.id)]
-    keys += [f"{base}/media/{item.filename}" for item in model.media]
-    return keys
+    """R2 keys of a model's mirrored files, gathered before its rows are deleted.
+    A key ending in "/" stands for everything in that folder."""
+    return [f"converted/{model.id}/", f"uploads/{model.id}/", f"qr_codes/qr_{model.id}.png"]
+
+
+def collect_paper_r2_keys(app: Flask, paper: Paper) -> list[str]:
+    """R2 keys of a project's models, documents and QR code."""
+    prefixes = {os.path.join(app.config["PDF_FOLDER"], ""): "pdfs", os.path.join(app.config["QR_FOLDER"], ""): "qr_codes"}
+    keys = [key for model in paper.models for key in collect_model_r2_keys(model)]
+    for _, path in collect_paper_file_paths(app, paper):
+        prefix = prefixes.get(os.path.join(os.path.dirname(path), ""))
+        if prefix:
+            keys.append(f"{prefix}/{os.path.basename(path)}")
+    return list(dict.fromkeys(keys))
 
 
 def collect_paper_file_paths(app: Flask, paper: Paper) -> list[tuple[str, str]]:
@@ -7497,7 +7513,7 @@ def register_routes(app: Flask) -> None:
     @login_required
     def serve_pdf(paper_id):
         paper = db.session.get(Paper, paper_id)
-        if not paper or not paper.pdf_path:
+        if not paper or paper_is_deleted(paper) or not paper.pdf_path:
             abort(404)
         if not can_edit_project(paper):
             abort(403)
@@ -8358,7 +8374,7 @@ def register_routes(app: Flask) -> None:
         # results: "overview" needs the orphan count for critical
         # alerts, and "storage" renders the full breakdown. Other pages get
         # cheap defaults.
-        orphan_counts = {"converted": 0, "pdf": 0, "qr": 0}
+        orphan_counts = {"converted": 0, "uploads": 0, "pdf": 0, "qr": 0}
         storage_breakdown = {
             "uploads": {"size": 0, "files": 0},
             "models": {"size": 0, "files": 0},
@@ -8376,7 +8392,6 @@ def register_routes(app: Flask) -> None:
             # the Storage page always rescans (and refreshes this cache).
             orphan_counts, storage_breakdown = cached_scan[1], cached_scan[2]
         elif admin_page in {"overview", "storage"}:
-            upload_size, upload_files = scan_folder_size(app.config["UPLOAD_FOLDER"])
             qr_size, qr_files = scan_folder_size(app.config["QR_FOLDER"])
             pdf_size, pdf_files = scan_folder_size(app.config["PDF_FOLDER"])
             # Only the path columns are needed for orphan detection, so query those
@@ -8395,8 +8410,12 @@ def register_routes(app: Flask) -> None:
             converted_size, converted_files, converted_orphans = scan_converted_folder(
                 app.config["CONVERTED_FOLDER"], known_model_ids
             )
+            upload_size, upload_files, upload_orphans = scan_converted_folder(
+                app.config["UPLOAD_FOLDER"], known_model_ids
+            )
             orphan_counts = {
                 "converted": converted_orphans,
+                "uploads": upload_orphans,
                 "pdf": count_orphan_files(app.config["PDF_FOLDER"], expected_pdf_files),
                 "qr": count_orphan_files(app.config["QR_FOLDER"], expected_qr_files),
             }
@@ -10859,7 +10878,7 @@ def register_routes(app: Flask) -> None:
         r2_keys = []
         for paper in user.papers:
             files_to_remove.extend(collect_paper_file_paths(app, paper))
-            r2_keys += [key for model in paper.models for key in collect_model_r2_keys(model)]
+            r2_keys += collect_paper_r2_keys(app, paper)
 
         uid = user.id
         user_email = user.email
@@ -11073,7 +11092,7 @@ def register_routes(app: Flask) -> None:
         purged = 0
         for paper in Paper.query.filter(Paper.id.in_(ids), Paper.status == "deleted").all():
             files = collect_paper_file_paths(app, paper)
-            r2_keys = [key for model in paper.models for key in collect_model_r2_keys(model)]
+            r2_keys = collect_paper_r2_keys(app, paper)
             db.session.delete(paper)
             db.session.commit()
             cleanup_paths(files)
@@ -11421,6 +11440,10 @@ def register_routes(app: Flask) -> None:
         current_user.set_password(new_pw)
         try:
             db.session.commit()
+            # Every session of the old password just ended; renew this one, and
+            # its remember-me cookie when it had one.
+            remembered = app.config.get("REMEMBER_COOKIE_NAME", COOKIE_NAME) in request.cookies
+            login_user(current_user._get_current_object(), remember=remembered)
             log_audit("password_changed", user_id=current_user.id)
             flash("Password updated.", "success")
         except SQLAlchemyError:
@@ -11591,7 +11614,7 @@ def register_routes(app: Flask) -> None:
         r2_keys = []
         for paper in current_user.papers:
             files_to_remove.extend(collect_paper_file_paths(app, paper))
-            r2_keys += [key for model in paper.models for key in collect_model_r2_keys(model)]
+            r2_keys += collect_paper_r2_keys(app, paper)
 
         user_id = current_user.id
         user_email = current_user.email

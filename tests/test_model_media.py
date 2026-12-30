@@ -140,10 +140,8 @@ def test_account_deletion_removes_mirrored_files(client, monkeypatch):
     with client.application.app_context():
         mid = Model3D.query.one().id
     filename = _upload(client, mid, _png()).get_json()["media"]["url"]
-    with client.application.app_context():
-        media_key = f"converted/{mid}/media/{ModelMedia.query.one().filename}"
     client.post("/account/delete", data={"confirm": "DELETE", "current_password": "password123"})
-    assert f"converted/{mid}/model.glb" in deleted and media_key in deleted and f"converted/{mid}/ar.glb" in deleted
+    assert f"converted/{mid}/" in deleted  # the whole folder, saved media included
     assert filename
 
 

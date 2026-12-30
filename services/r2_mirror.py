@@ -148,16 +148,18 @@ def _delete_versions(client, rows: list[dict]) -> None:
 def delete_all_versions(r2_key: str) -> None:
     """Really delete ``r2_key``. Backblaze B2 keeps every version, and a plain
     DeleteObject only hides the file (it keeps taking up, and being billed
-    for, space), so each version and hide marker is deleted by its id."""
+    for, space), so each version and hide marker is deleted by its id. A key
+    ending in "/" deletes everything in that folder."""
+    is_folder = r2_key.endswith("/")
     client = _get_client()
     if client is None:
         return
     rows = []
     for page in client.get_paginator("list_object_versions").paginate(Bucket=_bucket(), Prefix=r2_key):
-        rows += [row for row in page.get("Versions", []) + page.get("DeleteMarkers", []) if row["Key"] == r2_key]
+        rows += [row for row in page.get("Versions", []) + page.get("DeleteMarkers", []) if is_folder or row["Key"] == r2_key]
     if rows:
         _delete_versions(client, rows)
-    else:
+    elif not is_folder:
         client.delete_object(Bucket=_bucket(), Key=r2_key)
 
 

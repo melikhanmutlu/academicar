@@ -364,14 +364,13 @@ def test_deleting_a_model_deletes_every_scene_object_from_r2(app, client, usdz, 
     _, deleted = r2
     model_id = _make_model(app)
     login(client, email="owner@example.com", password=PASSWORD)
-    first = _post(client, f"/models/{model_id}/scenes", title="One", state=HIDE_A_FADE_B).get_json()["scene"]
-    second = _post(client, f"/models/{model_id}/scenes", title="Two", state={"v": 1, "layers": {"C": {"visible": False, "opacity": 1}}}).get_json()["scene"]
+    _post(client, f"/models/{model_id}/scenes", title="One", state=HIDE_A_FADE_B)
+    _post(client, f"/models/{model_id}/scenes", title="Two", state={"v": 1, "layers": {"C": {"visible": False, "opacity": 1}}})
     deleted.clear()
 
     client.post(f"/models/{model_id}/delete")
 
-    assert set(scene_ar_keys(model_id, first["id"]) + scene_ar_keys(model_id, second["id"])) <= set(deleted)
-    assert f"converted/{model_id}/model.glb" in deleted
+    assert f"converted/{model_id}/" in deleted  # the whole folder, scenes included
     assert not (Path(app.config["CONVERTED_FOLDER"]) / model_id).exists()  # local scenes/ goes with the model folder
 
 
