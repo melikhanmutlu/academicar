@@ -29,7 +29,7 @@
  },
  "admin/institution_detail.html": {
   "End access now? Every model funded by this institution goes offline immediately and the institution is suspended (no new funded uploads).": "Erişim hemen kapatılsın mı? Bu kurumun karşıladığı bütün modeller hemen yayından kalkar ve kurum askıya alınır (yeni kurumsal yükleme yapılamaz).",
-  "Remove this member? Their already-funded models keep institutional access.": "Bu üye çıkarılsın mı? Karşılanmış modelleri kurumsal erişimini korur."
+  "Remove this member? Their already-funded models keep institutional access.": "Bu üye çıkarılsın mı? Daha önce yüklediği modeller kurumsal erişimini korur."
  },
  "admin/jobs.html": {
   "Cancel this queued job?": "Sıradaki bu iş iptal edilsin mi?"
@@ -63,7 +63,7 @@
  },
  "base.html": {
   "Dismiss message": "Mesajı kapat",
-  "Interactive 3D models, augmented reality, and QR codes for academic publications, theses, and posters.": "Akademik yayınlar, tezler ve posterler için etkileşimli 3D modeller, artırılmış gerçeklik ve karekodlar."
+  "Interactive 3D models, augmented reality, and QR codes for academic publications, theses, and posters.": "Yayın, tez ve posterleriniz için karekodla açılan 3D ve AR modeller."
  },
  "compare.html": {
   "Hide": "Gizle",
@@ -107,8 +107,8 @@
   "Revoke this invite link? People who have it can no longer join.": "Bu davet bağlantısı iptal edilsin mi? Bağlantıya sahip kişiler artık katılamaz."
  },
  "institution/members.html": {
-  "Make this member an institution admin? They will be able to manage members, invites and the showcase.": "Bu üye kurum yöneticisi yapılsın mı? Üyeleri, davetleri ve vitrini yönetebilir.",
-  "Remove this member? Their uploaded models stay covered; new uploads will not be.": "Bu üye çıkarılsın mı? Yüklediği modeller kurum kapsamında kalır, yeni yüklemeleri kapsanmaz."
+  "Make this member an institution admin? They will be able to manage members, invites and the showcase.": "Bu üye kurum yöneticisi yapılsın mı? Üyeleri, davetleri ve kurum sayfasını yönetebilir.",
+  "Remove this member? Their uploaded models stay covered; new uploads will not be.": "Bu üye çıkarılsın mı? Yüklediği modeller kurum lisansında kalır, yeni yüklemeleri bu lisansı kullanamaz."
  },
  "js/chunked-upload.js": {
   "Cancel upload": "Yüklemeyi iptal et",
@@ -391,7 +391,7 @@
   "Presentation": "Sunum"
  },
  "pricing.html": {
-  "Add interactive 3D models, augmented reality, and stable QR codes to academic publications, theses, and posters.": "Akademik yayınlara, tezlere ve posterlere etkileşimli 3D modeller, artırılmış gerçeklik ve değişmeyen karekodlar ekleyin."
+  "Add interactive 3D models, augmented reality, and stable QR codes to academic publications, theses, and posters.": "Yayınlarınıza, tezlerinize ve posterlerinize 3D modeller, AR ve değişmeyen karekodlar ekleyin."
  },
  "profile.html": {
   "This permanently deletes your account and all related data. Are you sure?": "Hesabınız ve ona bağlı tüm veriler kalıcı olarak silinir. Emin misiniz?"
@@ -419,7 +419,7 @@
   "Applying…": "Uygulanıyor…",
   "Auto rotate off": "Otomatik dönüş kapalı",
   "Auto rotate on": "Otomatik dönüş açık",
-  "Axial": "Aksiyal",
+  "Axial": "Aksiyel",
   "Back": "Arka",
   "Cancel": "Vazgeç",
   "Cancel annotate": "Etiketlemekten vazgeç",
