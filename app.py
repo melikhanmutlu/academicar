@@ -89,6 +89,7 @@ from viewer_lighting import viewer_lighting_bp
 from embed_config import effective_embed_config, clean_embed_config, embed_settings_bp
 from model_media import model_media_bp
 from comparisons import comparisons_bp
+from promo_contents import SECTIONS as PROMO_SECTIONS
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from scenes import (
     remove_scene_ar_files,
@@ -6381,6 +6382,16 @@ def register_routes(app: Flask) -> None:
             abort(404)
         response = send_from_directory(app.config["BLOG_IMAGE_FOLDER"], safe, conditional=True)
         response.headers["Cache-Control"] = "public, max-age=86400"
+        return response
+
+    # Promo videos and brochures. Unlisted on purpose: no menu link, no sitemap
+    # entry, noindex. Reached only by the link the team sends out.
+    @app.route("/icerikler")
+    def promo_contents():
+        folder = os.path.join(current_app.static_folder, "icerikler")
+        sizes = {entry.name: entry.stat().st_size for entry in os.scandir(folder)}
+        response = make_response(render_template("icerikler.html", sections=PROMO_SECTIONS, sizes=sizes))
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
         return response
 
     @app.route("/robots.txt")
