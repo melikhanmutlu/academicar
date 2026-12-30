@@ -19,7 +19,7 @@ def test_every_listed_file_exists_and_is_on_the_page(client, app):
         for name in names:
             assert os.path.isfile(os.path.join(folder, name)), name
         assert names[0] in html and item["title"] in html
-    assert "0 KB" not in re.findall(r"İndir \(([^)]*)\)", html)
+    assert "0 KB" not in re.findall(r"İndir<span>([^<]*)<", html)
 
 
 def test_page_is_unlisted(client):

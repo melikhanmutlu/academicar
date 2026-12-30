@@ -12,26 +12,34 @@
 {% block head %}
 <meta name="robots" content="noindex, nofollow">
 <style>
-  .ic-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-  .ic-nav a { padding: 9px 16px; border: 1px solid #d9d9d9; border-radius: 20px; font-size: 14px; font-weight: 600; color: #202020; }
+  .ic-wrap { max-width: 1400px; margin: 0 auto; padding: 56px 40px 72px; }
+  .ic-nav { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ic-nav a { padding: 10px 18px; border: 1px solid #d9d9d9; border-radius: 20px; font-size: 14px; font-weight: 600; color: #202020; }
   .ic-nav a:hover { border-color: #202020; }
-  .ic-sec { padding-top: 40px; scroll-margin-top: 72px; }
-  .ic-sec > h2 { font-size: 24px; line-height: 1.2; font-weight: 700; color: #202020; margin-bottom: 18px; }
-  .ic-grid { display: grid; gap: 28px 20px; }
+  .ic-sec { padding-top: 88px; scroll-margin-top: 8px; }
+  .ic-sec > h2 { font-size: 28px; line-height: 1.2; font-weight: 700; color: #202020; margin-bottom: 28px; }
+  .ic-grid { display: grid; gap: 48px 36px; }
   .ic-tall { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .ic-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ic-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ic-film { grid-template-columns: minmax(0, 1.7778fr) minmax(0, .5625fr) minmax(0, .5625fr); }
   .ic-thumb { position: relative; display: block; overflow: hidden; border: 1px solid #e0e0e0; border-radius: 8px; background: #f5f5f5; }
   .ic-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .ic-r169 { aspect-ratio: 16 / 9; } .ic-r916 { aspect-ratio: 9 / 16; } .ic-doc { aspect-ratio: 3 / 4; padding: 16px; }
+  @media (hover: hover) { .ic-thumb img { opacity: .85; transition: opacity .2s ease; } .ic-card:hover .ic-thumb img, .ic-thumb:focus-visible img { opacity: 1; } }
+  .ic-r169 { aspect-ratio: 16 / 9; } .ic-r916 { aspect-ratio: 9 / 16; } .ic-doc { aspect-ratio: 3 / 4; padding: 24px; }
   .ic-doc img { object-fit: contain; filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .16)); }
   .ic-thumb:hover { border-color: #202020; }
   .ic-thumb:focus-visible, .ic-card a:focus-visible, .ic-dlg :focus-visible, .ic-nav a:focus-visible { outline: 2px solid #ff682c; outline-offset: 2px; }
-  .ic-play { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 10px; border-radius: 16px; background: rgba(32, 32, 32, .88); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .ic-card h3 { margin-top: 12px; font: 600 16px/1.35 Inter, system-ui, sans-serif; letter-spacing: 0; color: #202020; }
-  .ic-card p { margin-top: 4px; font-size: 14px; line-height: 1.5; color: #4d4d4d; }
-  .ic-get { display: inline-block; margin: 6px 14px 0 0; padding: 4px 0; font-size: 14px; font-weight: 600; color: #202020; text-decoration: underline; text-underline-offset: 4px; }
+  .ic-play { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 14px; background: rgba(32, 32, 32, .88); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ic-card { display: flex; flex-direction: column; }
+  .ic-card h3 { margin-top: 18px; font: 600 17px/1.35 Inter, system-ui, sans-serif; letter-spacing: 0; color: #202020; }
+  .ic-card p { margin: 8px 0 18px; font-size: 15px; line-height: 1.55; color: #4d4d4d; }
+  .ic-acts { display: flex; align-items: center; gap: 14px; margin-top: auto; white-space: nowrap; }
+  .ic-get { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid #d0d0d0; border-radius: 20px; font-size: 14px; font-weight: 600; color: #202020; transition: background .2s ease, border-color .2s ease; }
+  .ic-get span { margin-left: 7px; font-weight: 400; color: #6b6b6b; }
+  .ic-get:hover { border-color: #202020; background: #f5f5f5; }
+  .ic-print { padding: 10px 0; font-size: 14px; color: #4d4d4d; text-decoration: underline; text-underline-offset: 4px; }
+  .ic-print:hover { color: #202020; }
   .ic-dlg { width: fit-content; max-width: min(1100px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 8px; background: #fff; color: #202020; overflow: hidden; }
   .ic-dlg[open] { display: flex; flex-direction: column; }
   .ic-dlg::backdrop { background: rgba(20, 20, 20, .82); }
@@ -45,21 +53,21 @@
   .ic-pages img { display: block; width: 760px; max-width: 100%; height: auto; margin: 0 auto 14px; background: #fff; }
   .ic-pages img:last-child { margin-bottom: 0; }
   @media (max-width: 1023px) {
-    .ic-tall, .ic-four { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -16px; padding: 2px 16px 10px; scroll-padding: 16px; }
-    .ic-tall > *, .ic-four > * { flex: 0 0 min(40vw, 210px); scroll-snap-align: start; }
-    .ic-film { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; } .ic-film > :first-child { grid-column: 1 / -1; }
-    .ic-sec { padding-top: 32px; } .ic-sec > h2 { font-size: 21px; margin-bottom: 14px; }
+    .ic-wrap { padding: 40px var(--ic-pad) 56px; --ic-pad: 32px; }
+    .ic-tall, .ic-four { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--ic-pad)); padding: 2px var(--ic-pad) 14px; scroll-padding: var(--ic-pad); }
+    .ic-tall > *, .ic-four > * { flex: 0 0 min(58vw, 230px); scroll-snap-align: start; }
+    .ic-film { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; } .ic-film > :first-child { grid-column: 1 / -1; }
+    .ic-sec { padding-top: 64px; } .ic-sec > h2 { font-size: 23px; margin-bottom: 20px; }
   }
-  @media (min-width: 640px) and (max-width: 1023px) { .ic-tall, .ic-four { margin: 0 -24px; padding-inline: 24px; scroll-padding: 24px; } }
-  @media (max-width: 767px) { .ic-wide { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
+  @media (max-width: 767px) { .ic-wrap { --ic-pad: 20px; } .ic-wide { grid-template-columns: minmax(0, 1fr); gap: 40px; } .ic-film { gap: 36px 18px; } .ic-tall, .ic-four { gap: 18px; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto px-4 py-10 sm:py-12 sm:px-6 lg:px-8">
+<div class="ic-wrap">
   <header class="max-w-3xl">
     <h1 class="font-serif text-4xl sm:text-5xl lg:text-[2.4rem] font-bold text-[#202020] leading-tight mb-4">Tanıtım videoları ve broşürler</h1>
-    <p class="text-lg text-[#4d4d4d] leading-relaxed mb-6">Resme tıklayınca video oynuyor, broşürlerin sayfaları açılıyor. Beğendiğinizi indirip kullanabilirsiniz.</p>
+    <p class="text-lg text-[#4d4d4d] leading-relaxed mb-8">Resme tıklayınca video oynuyor, broşürlerin sayfaları açılıyor. Beğendiğinizi indirip kullanabilirsiniz.</p>
   </header>
   <nav class="ic-nav" aria-label="Bölümler">
     <a href="#film">Tanıtım filmi</a><a href="#urun">Ürün videoları</a><a href="#kongre">Kısa videolar</a><a href="#brosur">Katalog ve el ilanları</a><a href="#stant">Stant ve LinkedIn</a>
@@ -81,15 +89,17 @@
         </a>
         <h3>{{ item.title }}</h3>
         <p>{{ item.text }}</p>
-        <a class="ic-get" href="{{ file(name) }}" download="{{ save_as }}{{ '.mp4' if video else '.pdf' }}">İndir ({{ size(name) }})</a>
-        {%- if item.print_slug %}<a class="ic-get" href="{{ file(item.print_slug ~ '.pdf') }}" download="{{ save_as }} (baskı).pdf">Matbaa dosyası ({{ size(item.print_slug ~ '.pdf') }})</a>{% endif %}
+        <div class="ic-acts">
+          <a class="ic-get" href="{{ file(name) }}" download="{{ save_as }}{{ '.mp4' if video else '.pdf' }}" aria-label="{{ item.title }}, indir">İndir<span>{{ size(name) }}</span></a>
+          {% if item.print_slug %}<a class="ic-print" href="{{ file(item.print_slug ~ '.pdf') }}" download="{{ save_as }} (baskı).pdf" title="Matbaaya gönderilecek dosya, {{ size(item.print_slug ~ '.pdf') }}">Baskı dosyası</a>{% endif %}
+        </div>
       </article>
       {% endfor %}
     </div>
   </section>
   {% endfor %}
 
-  <p class="mt-12 pt-6 border-t border-[#e8e8e8] text-sm text-[#6b6b6b] leading-relaxed">Eğitim ve sunum içindir, tanı için değildir. BT görüntüleri ve modeller <a class="underline underline-offset-4" href="https://zenodo.org/records/10047292" rel="noopener" target="_blank">TotalSegmentator</a>, temporal kemik modeli <a class="underline underline-offset-4" href="https://doi.org/10.5281/zenodo.1473724" rel="noopener" target="_blank">OpenEar</a> veri setinden hazırlandı, ikisi de <a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/deed.tr" rel="noopener" target="_blank">CC BY 4.0</a>. Videolardaki salon, poster ve telefon görüntüleri ile kurum panelindeki kişiler temsilidir. Sorularınız için: <a class="underline underline-offset-4" href="mailto:info@yolmed.com">info@yolmed.com</a></p>
+  <p class="mt-20 pt-8 border-t border-[#e8e8e8] text-sm text-[#6b6b6b] leading-relaxed">Eğitim ve sunum içindir, tanı için değildir. BT görüntüleri ve modeller <a class="underline underline-offset-4" href="https://zenodo.org/records/10047292" rel="noopener" target="_blank">TotalSegmentator</a>, temporal kemik modeli <a class="underline underline-offset-4" href="https://doi.org/10.5281/zenodo.1473724" rel="noopener" target="_blank">OpenEar</a> veri setinden hazırlandı, ikisi de <a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/deed.tr" rel="noopener" target="_blank">CC BY 4.0</a>. Videolardaki salon, poster ve telefon görüntüleri ile kurum panelindeki kişiler temsilidir. Sorularınız için: <a class="underline underline-offset-4" href="mailto:info@yolmed.com">info@yolmed.com</a></p>
 </div>
 
 <dialog class="ic-dlg" id="icDlg" aria-labelledby="icTitle">
