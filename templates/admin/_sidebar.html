@@ -1,6 +1,7 @@
 {# Left navigation for the admin panel. `active_page` marks the current item.
    Icons are inline line SVGs (no icon library, matching the rest of the app). #}
 <div class="admin-sidebar-brand">
+  <span class="site-brand-mark" aria-hidden="true">A</span>
   <strong>AcademicAR</strong>
   <span>Admin</span>
 </div>
@@ -11,7 +12,7 @@
       <a href="{{ url_for('admin_dashboard') }}" class="{% if active_page == 'overview' %}is-active{% endif %}" {% if active_page == 'overview' %}aria-current="page"{% endif %}>
         <span class="admin-sidenav-label">
           <svg class="admin-sidenav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
-          Dashboard
+          Overview
         </span>
       </a>
     </li>

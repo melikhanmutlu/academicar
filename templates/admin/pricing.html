@@ -14,7 +14,7 @@
       <details class="admin-plan-card" {% if loop.first %}open{% endif %}>
         <summary class="admin-plan-summary">
           <span><strong>{{ plan.label }}</strong><small><code>{{ plan.key }}</code> · {{ '$%.2f'|format(plan.price_usd_cents / 100) }}</small></span>
-          <span class="admin-plan-summary-state">Edit <b aria-hidden="true">⌄</b></span>
+          <span class="admin-plan-summary-state">Edit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
         </summary>
         <form method="POST" action="{{ url_for('admin_pricing_update', plan_key=plan.key) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -49,7 +49,7 @@
             </div>
           </fieldset>
           <div class="admin-editor-actions">
-            <button type="submit" class="admin-btn admin-btn-primary compact">Save {{ plan.label }}</button>
+            <button type="submit" class="admin-btn admin-btn-primary">Save {{ plan.label }}</button>
           </div>
         </form>
       </details>
@@ -70,11 +70,11 @@
         <label class="admin-editor-field"><span>Expires (UTC)</span><input type="datetime-local" name="expires_at"></label>
       </div>
       <fieldset class="admin-feature-matrix"><legend title="None selected = all paid plans">Applies to</legend><div class="admin-feature-options">{% for key in ['academic', 'extended_archive'] %}<label><input type="checkbox" name="plan_keys" value="{{ key }}" checked><span>{{ get_license_plan(key).label }}</span></label>{% endfor %}</div></fieldset>
-      <div class="admin-editor-actions"><button class="admin-btn admin-btn-primary compact" type="submit">Create coupon</button></div>
+      <div class="admin-editor-actions"><button class="admin-btn admin-btn-primary" type="submit">Create coupon</button></div>
     </form>
 
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr><th>Code</th><th>Discount</th><th class="admin-hide-sm">Plans</th><th class="admin-hide-sm">Usage</th><th class="admin-hide-sm">Expiry</th><th>Status</th><th>Actions</th></tr>
         </thead>
@@ -90,7 +90,7 @@
               <td>
                 <form method="POST" action="{{ url_for('admin_coupon_toggle', coupon_id=coupon.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="admin-btn admin-btn-secondary compact" type="submit">{{ 'Pause' if coupon.is_active else 'Activate' }}</button>
+                  <button class="admin-btn admin-btn-secondary" type="submit">{{ 'Pause' if coupon.is_active else 'Activate' }}</button>
                 </form>
               </td>
             </tr>

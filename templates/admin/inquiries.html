@@ -7,7 +7,7 @@
   <section class="admin-section">
     <div class="admin-section-head">
       <span>{{ inquiries_pagination.total }} inquir{{ "y" if inquiries_pagination.total == 1 else "ies" }}</span>
-      <a href="{{ url_for('admin_dashboard', admin_page='institutions') }}#create" class="admin-btn admin-btn-secondary compact">New institution</a>
+      <a href="{{ url_for('admin_dashboard', admin_page='institutions') }}#create" class="admin-btn admin-btn-secondary">New institution</a>
     </div>
     <div class="table-wrap">
       <table class="data-table admin-table">
@@ -18,10 +18,10 @@
           {% for row in inquiries_pagination.items %}
             {% set d = row.details or {} %}
             <tr>
-              <td>{{ d.get("institution_name") or "-" }}</td>
+              <td><strong>{{ d.get("institution_name") or "-" }}</strong></td>
               <td>{{ d.get("contact_name") or "-" }}{% if d.get("email") %}<br><a href="mailto:{{ d.get('email') }}">{{ d.get("email") }}</a>{% endif %}</td>
               <td class="admin-hide-sm">{{ d.get("estimated_members") or "-" }}</td>
-              <td style="white-space:pre-wrap">{{ d.get("message") or "-" }}</td>
+              <td><div class="inquiry-message">{{ d.get("message") or "-" }}</div></td>
               <td class="admin-hide-sm">{{ row.timestamp.strftime("%Y-%m-%d %H:%M") if row.timestamp else "-" }}</td>
             </tr>
           {% else %}

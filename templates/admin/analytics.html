@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}Product analytics{% endblock %}
 {% block admin_subtitle %}Viewer activity and signup-to-payment funnel, last {{ analytics.days }} days.{% endblock %}
-{% block admin_actions %}<a href="{{ url_for('admin_analytics_export') }}" class="admin-btn admin-btn-secondary compact">Export CSV</a>{% endblock %}
+{% block admin_actions %}<a href="{{ url_for('admin_analytics_export') }}" class="admin-btn admin-btn-secondary">Export CSV</a>{% endblock %}
 {% block admin_body %}
   <section class="admin-metrics analytics-metrics">
     <div class="admin-metric"><span>Model views</span><strong>{{ analytics.views }}</strong></div>
@@ -9,6 +9,7 @@
     <div class="admin-metric"><span>QR scans</span><strong>{{ analytics.qr_scans }}</strong></div>
     <div class="admin-metric"><span>AR starts</span><strong>{{ analytics.ar_starts }}</strong></div>
   </section>
+  <div{% if funnel %} class="admin-two-col is-cards"{% endif %}>
   {% if funnel %}
   <section class="admin-section">
     <div class="admin-section-head"><div><h2>Conversion funnel</h2></div></div>
@@ -40,6 +41,7 @@
       </div>
     {% else %}<p class="admin-empty">No views yet.</p>{% endif %}
   </section>
+  </div>
   {% if analytics.devices or analytics.countries or analytics.sources %}
   <section class="admin-three-col admin-audience">
     {% for title, rows in [('Devices', analytics.devices), ('Countries', analytics.countries), ('Traffic sources', analytics.sources)] %}

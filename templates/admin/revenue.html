@@ -36,7 +36,17 @@
     <div class="admin-section-head">
       <h2>Payments</h2>
       {% set pay_total = payments_pagination.total if payments_pagination else payments|length %}
-      <span>{{ pay_total }} payment{{ "" if pay_total == 1 else "s" }}</span>
+      <div class="admin-actions">
+        <span>{{ pay_total }} payment{{ "" if pay_total == 1 else "s" }}</span>
+        {% if payment_counts.get('pending', 0) %}
+        <form method="POST" action="{{ url_for('admin_payments_delete_pending') }}"
+              onsubmit="return confirm('Delete ALL {{ payment_counts.get('pending', 0) }} pending payment record(s)? Paid, refunded, and failed records are kept. This cannot be undone.');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="admin-btn admin-btn-danger">Delete all pending ({{ payment_counts.get('pending', 0) }})</button>
+        </form>
+        {% endif %}
+      </div>
     </div>
     <p class="admin-page-note">"Refunded" only revokes access; refund the money in your payment provider.</p>
     <form method="GET" action="{{ url_for('admin_dashboard', admin_page='revenue') }}" class="admin-filter-bar">
@@ -53,26 +63,18 @@
           <option value="{{ provider }}" {% if filters.provider == provider %}selected{% endif %}>{{ provider }}</option>
         {% endfor %}
       </select>
-      <button type="submit" class="admin-btn admin-btn-secondary compact">Filter</button>
-      <a href="{{ url_for('admin_dashboard', admin_page='revenue') }}" class="admin-btn admin-btn-secondary compact">Clear</a>
-      <a href="{{ url_for('admin_revenue_export', **request.args) }}" class="admin-btn admin-btn-secondary compact">Download CSV</a>
+      <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
+      {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='revenue') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
+      <a href="{{ url_for('admin_revenue_export', **request.args) }}" class="admin-btn admin-btn-secondary is-end">Download CSV</a>
     </form>
-    {% if payment_counts.get('pending', 0) %}
-    <form method="POST" action="{{ url_for('admin_payments_delete_pending') }}" class="admin-bulk-action"
-          onsubmit="return confirm('Delete ALL {{ payment_counts.get('pending', 0) }} pending payment record(s)? Paid, refunded, and failed records are kept. This cannot be undone.');">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="next" value="{{ request.full_path }}">
-      <button type="submit" class="admin-btn admin-btn-danger compact">Delete all pending ({{ payment_counts.get('pending', 0) }})</button>
-    </form>
-    {% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr>
             <th>Invoice</th>
             <th class="revenue-hide-sm">User</th>
             <th class="admin-hide-sm">Amount</th>
-            <th class="admin-hide-sm">Status</th>
+            <th class="admin-hide-sm admin-hide-md">Status</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -98,7 +100,7 @@
                 {{ "%.2f"|format(payment.amount_kurus / 100) }} {{ payment.currency }}
                 {% if payment.discount_amount %}<small><s>{{ "%.2f"|format((payment.amount_before_discount or payment.amount_kurus) / 100) }}</s> · {{ payment.coupon_code or 'discount' }}</small>{% endif %}
               </td>
-              <td class="admin-hide-sm"><span class="status-chip {{ admin_chip_class(payment.status) }}">{{ payment.status|title }}</span></td>
+              <td class="admin-hide-sm admin-hide-md"><span class="status-chip {{ admin_chip_class(payment.status) }}">{{ payment.status|title }}</span></td>
               <td>
                 <div class="admin-actions">
                   <form method="POST" action="{{ url_for('admin_payment_status_update', payment_id=payment.id) }}" class="admin-inline-form" data-status-form onsubmit="return this.elements.status.value !== 'refunded' || window.confirm('Mark this payment refunded? The license it granted is revoked (the model falls back to another paid payment, or to the Free plan).');">
@@ -109,13 +111,13 @@
                         <option value="{{ status }}" {% if payment.status == status %}selected{% endif %}>{{ status|title }}</option>
                       {% endfor %}
                     </select>
-                    <button type="submit" class="admin-btn admin-btn-secondary compact" disabled>Save</button>
+                    <button type="submit" class="admin-btn admin-btn-secondary" disabled>Save</button>
                   </form>
                   <form method="POST" action="{{ url_for('admin_payment_delete', payment_id=payment.id) }}" class="admin-inline-form"
                         onsubmit="return confirm({% if payment.status in ['paid', 'refunded'] %}'This is a {{ payment.status }} payment: deleting it removes it from revenue totals and exports, and does not change the license it granted. Delete permanently?'{% else %}'Delete this payment record permanently?'{% endif %});">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="next" value="{{ request.full_path }}">
-                    <button type="submit" class="admin-btn admin-btn-danger compact">Delete</button>
+                    <button type="submit" class="admin-btn admin-btn-danger">Delete</button>
                   </form>
                 </div>
               </td>

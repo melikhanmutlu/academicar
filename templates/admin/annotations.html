@@ -11,17 +11,17 @@
     </div>
     <form method="GET" action="{{ url_for('admin_dashboard', admin_page='annotations') }}" class="admin-filter-bar">
       <input name="annotation_q" class="field-input" value="{{ filters.annotation_q }}" placeholder="Search label or description">
-      <button type="submit" class="admin-btn admin-btn-secondary compact">Filter</button>
-      <a href="{{ url_for('admin_dashboard', admin_page='annotations') }}" class="admin-btn admin-btn-secondary compact">Clear</a>
+      <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
+      {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='annotations') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr>
             <th>Label</th>
             <th class="admin-hide-sm">Description</th>
             <th>Model</th>
-            <th class="admin-hide-sm">Project</th>
+            <th class="admin-hide-sm admin-hide-md">Project</th>
             <th>Created</th>
             <th>Actions</th>
           </tr>
@@ -30,21 +30,21 @@
           {% for annotation in annotations %}
             <tr>
               <td><strong>{{ annotation.label }}</strong></td>
-              <td class="admin-hide-sm" title="{{ annotation.description or '' }}">{{ (annotation.description or "-")|truncate(120) }}</td>
-              <td>
+              <td class="admin-hide-sm annotations-text" title="{{ annotation.description or '' }}">{{ (annotation.description or "-")|truncate(120) }}</td>
+              <td class="annotations-model">
                 {% if annotation.model %}
                   <a href="{{ url_for('admin_model_detail', model_id=annotation.model.id) }}">{{ annotation.model.display_name or annotation.model.original_filename or annotation.model.id }}</a>
                 {% else %}
                   {{ annotation.model_id }}
                 {% endif %}
               </td>
-              <td class="admin-hide-sm">{{ annotation.model.paper.title if annotation.model and annotation.model.paper else "-" }}</td>
-              <td>{{ annotation.created_at.strftime("%Y-%m-%d %H:%M") if annotation.created_at else "-" }}</td>
+              <td class="admin-hide-sm admin-hide-md">{{ annotation.model.paper.title if annotation.model and annotation.model.paper else "-" }}</td>
+              <td class="admin-nowrap">{{ annotation.created_at.strftime("%Y-%m-%d %H:%M") if annotation.created_at else "-" }}</td>
               <td>
                 <form method="POST" action="{{ url_for('admin_annotation_delete', annotation_id=annotation.id) }}" onsubmit='return confirm({{ ("Delete annotation “" ~ annotation.label ~ "” permanently?")|tojson }})'>
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="next" value="{{ request.full_path }}">
-                  <button type="submit" class="admin-btn admin-btn-danger compact">Delete</button>
+                  <button type="submit" class="admin-btn admin-btn-danger">Delete</button>
                 </form>
               </td>
             </tr>

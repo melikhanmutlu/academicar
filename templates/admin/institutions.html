@@ -7,26 +7,24 @@
 {% block admin_body %}
   {# Refill after a validation error (admin_institution_create). #}
   {% set draft = session.pop('institution_form_draft', {}) %}
-  <details class="admin-new" id="create"{% if draft %} open{% endif %}>
-    <summary class="admin-btn admin-btn-primary compact">New institution</summary>
-    <section class="admin-section">
-      <form method="POST" action="{{ url_for('admin_institution_create') }}" class="admin-editor-body">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        {{ institution_fields(draft) }}
-        <div class="admin-editor-actions">
-          <button type="submit" class="admin-btn admin-btn-primary compact">Create institution</button>
-        </div>
-      </form>
-      <p class="admin-empty">Assign an admin on the detail page afterwards.</p>
-    </section>
-  </details>
 
   <section class="admin-section">
+    <details class="admin-new" id="create"{% if draft %} open{% endif %}>
+      <summary class="admin-btn admin-btn-primary">New institution</summary>
+        <form method="POST" action="{{ url_for('admin_institution_create') }}" class="admin-editor-body">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {{ institution_fields(draft) }}
+          <div class="admin-editor-actions">
+            <button type="submit" class="admin-btn admin-btn-primary">Create institution</button>
+            <p class="admin-empty">Assign an admin on the detail page afterwards.</p>
+          </div>
+        </form>
+    </details>
     <div class="admin-section-head">
       <span>{% set total = institutions_pagination.total if institutions_pagination else institutions|length %}{{ total }} institution{{ "" if total == 1 else "s" }}</span>
     </div>
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr>
             <th>Institution</th>
@@ -66,7 +64,7 @@
               </td>
               <td>
                 <div class="admin-actions">
-                  <a href="{{ url_for('admin_institution_detail', institution_id=institution.id) }}" class="admin-btn admin-btn-secondary compact">Manage</a>
+                  <a href="{{ url_for('admin_institution_detail', institution_id=institution.id) }}" class="admin-btn admin-btn-secondary">Manage</a>
                 </div>
               </td>
             </tr>

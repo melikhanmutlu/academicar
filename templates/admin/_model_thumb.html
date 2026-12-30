@@ -1,0 +1,2 @@
+{# The model's poster, or a cube while it has none. #}
+{% macro model_thumb(model) %}<span class="admin-model-thumb"><img src="{{ url_for('serve_poster', unique_id=model.id) }}?v={{ model_asset_token(model) }}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true; this.nextElementSibling.removeAttribute('hidden');"><svg hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6z"/><path d="M4 6l8 4 8-4"/><path d="M12 22V10"/></svg></span>{% endmacro %}

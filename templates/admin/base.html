@@ -22,10 +22,7 @@
         <p>{% block admin_subtitle %}{% endblock %}</p>
       </div>
       <div class="admin-topbar-actions">
-        {% block admin_actions %}
-          <a href="{{ url_for('dashboard') }}" class="admin-btn admin-btn-secondary compact">My dashboard</a>
-          <a href="{{ url_for('paper_new') }}" class="admin-btn admin-btn-primary compact">New project</a>
-        {% endblock %}
+        {% block admin_actions %}{% endblock %}
       </div>
     </div>
 
@@ -69,6 +66,17 @@
     window.addEventListener('resize', function () {
       if (window.innerWidth > 1023 && sidebar.classList.contains('is-open')) close();
     });
+  })();
+  // A row's editor opens over the table: one at a time, closed by a click
+  // elsewhere or Escape.
+  (function () {
+    function closeEditors(keep) {
+      document.querySelectorAll('.admin-editor[open]').forEach(function (el) {
+        if (el !== keep && el.parentNode.classList.contains('admin-actions')) el.open = false;
+      });
+    }
+    document.addEventListener('click', function (e) { closeEditors(e.target.closest('.admin-editor')); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeEditors(null); });
   })();
   // Phones show table rows stacked (admin.css): each cell after the first gets
   // its column heading as a label. Action cells and blank headings get none.

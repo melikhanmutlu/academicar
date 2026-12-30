@@ -1463,9 +1463,8 @@ body {
 .admin-blog-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 16px 0 24px;
-  max-width: 820px;
+  gap: 16px;
+  margin: 20px 0 28px;
 }
 .admin-blog-field {
   display: flex;
@@ -1476,9 +1475,10 @@ body {
 }
 .admin-blog-field input,
 .admin-blog-field textarea {
-  border: 1px solid #e8e8e8;
+  border: 1px solid #d6d6d6;
   border-radius: 8px;
-  padding: 8px 10px;
+  min-height: 40px;
+  padding: 8px 12px;
   font: inherit;
   color: #202020;
   width: 100%;
@@ -1511,7 +1511,7 @@ body {
 }
 .admin-blog-row-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .admin-blog-uploader {
@@ -6430,7 +6430,9 @@ label.rounded-xl input[type="checkbox"] {
   color: var(--color-midnight-graphite);
 }
 
-/* Admin dashboard */
+/* Admin panel blocks (templates/admin/); the shell, forms, tables and buttons
+   are in admin.css. One card per section: whatever sits inside a card is
+   separated by hairlines and space, never by a second box. */
 .admin-actions,
 .admin-inline-form {
   display: flex;
@@ -6439,241 +6441,173 @@ label.rounded-xl input[type="checkbox"] {
   flex-wrap: wrap;
 }
 
-.admin-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-/* KPI cards: label, value and note stacked from the top; cards in a row
-   share the row height, so values line up whatever the note length. */
-.admin-metric {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--color-light-pearl);
-  background: var(--color-canvas-white);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.admin-metric span,
-.admin-section-head span {
-  color: var(--color-silver-ash);
-  font-family: var(--font-inter);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.admin-metric strong {
-  color: var(--color-midnight-graphite);
-  font-family: var(--font-polysans);
-  font-size: 36px;
-  font-weight: 400;
-  letter-spacing: -0.72px;
-  line-height: 1;
-}
-
-.admin-metric small,
-.admin-table small {
-  display: block;
-  color: var(--color-silver-ash);
-  font-family: var(--font-inter);
-  font-size: 12px;
-  margin-top: 4px;
-}
-
 .admin-section {
-  background: var(--color-canvas-white);
+  margin-bottom: 20px;
+  padding: 28px;
   border: 1px solid var(--color-light-pearl);
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--color-canvas-white);
   scroll-margin-top: 92px;
 }
 
 .admin-section-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 20px;
 }
-
 .admin-section-head h2 {
+  margin: 0;
+  color: var(--color-midnight-graphite);
   font-family: var(--font-polysans);
   font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.44px;
-  color: var(--color-midnight-graphite);
-  margin: 0 0 4px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
-
+.admin-section-head span,
 .admin-section-head p {
-  font-family: var(--font-inter);
-  font-size: 13px;
-  color: var(--color-silver-ash);
   margin: 0;
+  color: var(--admin-muted, #6b6b6b);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-/* Same grid as the KPI row: a short last row keeps the column width instead
-   of one card stretching across the whole row. */
+/* Figures: one strip, a hairline between cells. The first hairline of every
+   row falls outside the clip. */
+.admin-metrics,
 .admin-insight-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 24px 0;
+  margin-left: -25px;
+  clip-path: inset(0 0 0 25px);
 }
-
-.admin-insight-card {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.admin-metrics {
+  margin: 0 0 20px;
+  padding: 24px 0;
   border: 1px solid var(--color-light-pearl);
-  border-radius: 8px;
-  background: var(--color-cloud-whisper);
-  padding: 16px;
+  border-radius: 12px;
+  background: var(--color-canvas-white);
+  clip-path: none;
+  overflow: hidden;
+}
+.admin-metric,
+.admin-insight-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 24px;
+  border-left: 1px solid var(--color-light-pearl);
+  overflow-wrap: anywhere;
 }
-
-.admin-insight-card span {
-  color: var(--color-silver-ash);
-  font-family: var(--font-inter);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.admin-metric { margin-left: -1px; padding: 0 28px; }
+.admin-metric > span,
+.admin-insight-card > span {
+  color: var(--color-dark-shale);
+  font-size: 13px;
+  line-height: 1.4;
 }
-
+.admin-metric strong,
 .admin-insight-card strong {
   color: var(--color-midnight-graphite);
   font-family: var(--font-polysans);
-  font-size: 30px;
-  font-weight: 400;
-  letter-spacing: -0.6px;
-  line-height: 1;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
-
-.admin-insight-card small {
-  color: var(--color-dark-shale);
-  font-family: var(--font-inter);
-  font-size: 12px;
-  line-height: 1.35;
+.admin-metric small,
+.admin-insight-card small,
+.admin-table small {
+  display: block;
+  color: var(--admin-muted, #6b6b6b);
+  font-size: 13px;
+  line-height: 1.45;
 }
-
-.admin-breakdown-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-  align-items: stretch;
-}
+.admin-table small { margin-top: 2px; }
 
 .admin-two-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  gap: 20px;
   align-items: stretch;
 }
-
 .admin-three-col {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
+  gap: 20px;
   align-items: stretch;
 }
 
-.admin-breakdown,
-.admin-watch-grid > div {
+/* A titled list of label/value rows: a card on its own, plain inside one. */
+.admin-breakdown {
+  min-width: 0;
+  padding: 24px;
   border: 1px solid var(--color-light-pearl);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--color-canvas-white);
-  padding: 18px;
 }
-
+.admin-section .admin-breakdown { padding: 0; border: 0; border-radius: 0; }
+.admin-section .admin-two-col { gap: 32px 56px; }
+.admin-section * + .admin-two-col,
+.admin-section-subtable {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-light-pearl);
+}
+.admin-section .admin-section-head + .admin-two-col { margin-top: 0; padding-top: 0; border-top: 0; }
 .admin-breakdown h3,
-.admin-watch-grid h3 {
-  font-family: var(--font-polysans);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.36px;
-  color: var(--color-midnight-graphite);
+.admin-section-subtable h3 {
   margin: 0 0 12px;
+  color: var(--color-midnight-graphite);
+  font-family: var(--font-inter);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
-
-.admin-breakdown > div:not([class]),
-.admin-watch-list li {
+.admin-breakdown h3 small,
+.admin-section-subtable h3 small { color: var(--admin-muted, #6b6b6b); font-size: 13px; font-weight: 400; }
+.admin-breakdown > div:not([class]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 0;
+  gap: 16px;
+  padding: 10px 0;
   border-top: 1px solid var(--color-light-pearl);
-  font-family: var(--font-inter);
-  font-size: 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
 }
-
-.admin-breakdown span,
-.admin-watch-list span {
-  color: var(--color-dark-shale);
+.admin-breakdown > div:not([class]):last-child { padding-bottom: 0; }
+.admin-breakdown > div:not([class]) > span:has(+ strong) { flex-shrink: 0; max-width: 70%; }
+.admin-breakdown span {
   min-width: 0;
   overflow: hidden;
+  color: var(--color-dark-shale);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.admin-breakdown strong,
-.admin-watch-list strong {
+.admin-breakdown strong {
   color: var(--color-midnight-graphite);
   font-weight: 600;
   white-space: nowrap;
-}
-
-.admin-watch-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-  align-items: stretch;
-}
-
-.admin-watch-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.admin-section-subtable {
-  margin-top: 16px;
-  border: 1px solid var(--color-light-pearl);
-  border-radius: 8px;
-  padding: 18px;
-  background: var(--color-canvas-white);
-}
-
-.admin-section-subtable h3 {
-  font-family: var(--font-polysans);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.36px;
-  color: var(--color-midnight-graphite);
-  margin: 0 0 12px;
 }
 
 .admin-sparkline,
 .admin-bar-chart {
-  min-height: 90px;
   display: flex;
   align-items: flex-end;
   gap: 4px;
+  min-height: 90px;
   padding: 12px 0 0;
 }
-
+/* A sparkline inside .admin-breakdown is not a label/value row. */
+.admin-breakdown .admin-sparkline { justify-content: flex-start; border-top: 0; }
 .admin-sparkline span {
   width: 100%;
   min-width: 4px;
@@ -6681,63 +6615,37 @@ label.rounded-xl input[type="checkbox"] {
   border-radius: 4px 4px 0 0;
   background: var(--color-midnight-graphite);
 }
-
-/* A sparkline inside .admin-breakdown must not inherit the breakdown row
-   rules (.admin-breakdown div: centred, space-between, top border). */
-.admin-breakdown .admin-sparkline {
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: 4px;
-  padding: 12px 0 0;
-  border-top: 0;
-}
-
-.admin-bar-chart {
-  gap: 8px;
-  overflow-x: auto;
-}
-
-/* 12 months fit a half-width card, so the most recent months are never
+/* 12 months fit a half-width column, so the most recent months are never
    hidden in a horizontal scroll. */
+.admin-bar-chart { gap: 8px; padding: 12px 8px 0; overflow-x: auto; }
 .admin-bar-chart div {
-  flex: 1 1 0;
-  min-width: 16px;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  min-width: 16px;
 }
-
 .admin-bar-chart span {
   width: 100%;
   max-width: 28px;
   min-height: 2px;
   max-height: 180px;
-  border-radius: 5px 5px 0 0;
+  border-radius: 4px 4px 0 0;
   background: var(--color-sunset-orange);
 }
-
-.admin-bar-chart small {
-  font-family: var(--font-inter);
-  font-size: 11px;
-  color: var(--color-silver-ash);
-}
+.admin-bar-chart small { color: var(--admin-muted, #6b6b6b); font-size: 12px; text-align: center; }
+@media (max-width: 1279px) { .admin-bar-chart small { font-size: 11px; } }
 
 .admin-filter-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 16px;
-  padding: 12px;
-  border: 1px solid var(--color-light-pearl);
-  border-radius: 8px;
-  background: var(--color-cloud-whisper);
+  margin: 0 0 20px;
 }
-.admin-bulk-action {
-  margin: 0 0 16px;
-}
+.admin-bulk-action { margin: 0 0 16px; }
 
 /* ===== New / Edit Project layout with sticky decorative aside ===== */
 /* The global html+body `overflow-x: hidden` coerces overflow-y to `auto`, which
@@ -7093,41 +7001,6 @@ html[lang="tr"] .color-optional-control.is-enabled .color-optional-label::after 
   cursor: not-allowed;
 }
 
-.admin-filter-bar .field-input {
-  width: min(100%, 280px);
-  height: 36px;
-  padding: 8px 10px;
-  font-size: 13px;
-}
-
-/* The legacy .field-select rule (width: 100%, further up in this file)
-   otherwise wins here since nothing else sets a width for it, forcing
-   every filter-bar select onto its own full-width row instead of sitting
-   inline with the search box and buttons. */
-.admin-filter-bar .field-select {
-  width: auto;
-  min-width: 160px;
-  max-width: 220px;
-}
-
-.admin-table strong {
-  display: block;
-  font-weight: 600;
-}
-
-.admin-table .compact-select,
-.admin-table .compact-input {
-  min-width: 132px;
-  width: auto;
-  max-width: 190px;
-  padding: 8px 10px;
-  font-size: 12px;
-}
-
-.admin-table .compact-input {
-  height: 36px;
-}
-
 .btn-secondary.compact,
 .btn-primary.compact {
   min-height: 34px;
@@ -7137,32 +7010,15 @@ html[lang="tr"] .color-optional-control.is-enabled .color-optional-label::after 
   white-space: nowrap;
 }
 
-@media (max-width: 1180px) {
-  .admin-breakdown-grid,
-  .admin-two-col {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 900px) {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .admin-section-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .admin-watch-grid {
-    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 560px) {
   .stats-grid {
     grid-template-columns: 1fr;
-  }
-  .admin-section {
-    padding: 18px;
   }
   .dashboard-upload-band,
   .dashboard-upload-actions {
@@ -7212,22 +7068,6 @@ html[lang="tr"] .color-optional-control.is-enabled .color-optional-label::after 
   }
   .upload-action-row .detail-action-primary {
     flex: 1 1 180px;
-  }
-  .admin-breakdown-grid,
-  .admin-two-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .admin-watch-list li {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .admin-breakdown span,
-  .admin-breakdown strong,
-  .admin-watch-list span,
-  .admin-watch-list strong {
-    max-width: 100%;
-    white-space: normal;
   }
   .paper-form-actions,
   .paper-form-actions > div {

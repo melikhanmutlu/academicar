@@ -8633,7 +8633,7 @@ def register_routes(app: Flask) -> None:
             mirror_failed_count=mirror_failed_count,
             mirror_failed_models=mirror_failed_models,
             security_events=security_events,
-            critical_alerts=critical_alerts,
+            critical_alerts=[{**alert, "text": translate(alert["text"])} for alert in critical_alerts],
             backups=backups,
             backup_requested=backup_requested,
             backup_skipped=backup_skipped,

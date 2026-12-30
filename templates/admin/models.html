@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_model_thumb.html" import model_thumb with context %}
 {% block admin_title %}Models{% endblock %}
 {% block admin_subtitle %}Conversion health and every model's license and access.{% endblock %}
 
@@ -16,7 +17,6 @@
       <div class="admin-insight-card">
         <span>Queued / processing</span>
         <strong>{{ processing_counts.get("queued", 0) }} / {{ processing_counts.get("processing", 0) }}</strong>
-        <small>queued / processing</small>
       </div>
       <div class="admin-insight-card">
         <span>Failed</span>
@@ -35,7 +35,7 @@
         {% for format, count in failed_format_counts.items() %}
           <div><span>{{ format|upper }}</span><strong>{{ count }}</strong></div>
         {% else %}
-          <div><span>None</span></div>
+          <p class="admin-empty">None</p>
         {% endfor %}
       </div>
       <div class="admin-breakdown">
@@ -43,7 +43,7 @@
         {% for model in near_limit_models %}
           <div><span>{{ model.display_name or model.original_filename or model.id }}</span><strong>{{ format_file_size(model.file_size) }} / {{ format_file_size(model.storage_limit_bytes) }}</strong></div>
         {% else %}
-          <div><span>None</span></div>
+          <p class="admin-empty">None</p>
         {% endfor %}
       </div>
     </div>
@@ -53,7 +53,20 @@
     <div class="admin-section-head">
       <h2>All models</h2>
       {% set model_total = models_pagination.total if models_pagination else models|length %}
-      <span>{{ model_total }} {{ "model" if model_total == 1 else "models" }}</span>
+      <div class="admin-actions">
+        <span>{{ model_total }} {{ "model" if model_total == 1 else "models" }}</span>
+        <form method="POST" action="{{ url_for('admin_generate_missing_posters') }}" onsubmit="return confirm('Queue preview renders for up to 100 legacy models without a poster?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="admin-btn admin-btn-secondary">Generate missing previews</button>
+        </form>
+        <form method="POST" action="{{ url_for('admin_generate_missing_posters') }}" onsubmit="return confirm('Queue preview re-renders for up to 100 models not rendered in the last 24 hours (overwrites existing posters)?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="force" value="1">
+          <button type="submit" class="admin-btn admin-btn-secondary">Rebuild previews</button>
+        </form>
+      </div>
     </div>
     <form method="GET" action="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-filter-bar">
       <input name="model_q" class="field-input" value="{{ filters.model_q or '' }}" placeholder="Name, id, public id, or owner email">
@@ -63,32 +76,19 @@
           <option value="{{ status }}" {% if filters.model_status == status %}selected{% endif %}>{{ status|replace("_", " ")|capitalize }}</option>
         {% endfor %}
       </select>
-      <button type="submit" class="admin-btn admin-btn-secondary compact">Filter</button>
-      <a href="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-btn admin-btn-secondary compact">Clear</a>
+      <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
+      {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
-    <div class="admin-actions admin-bulk-action">
-      <form method="POST" action="{{ url_for('admin_generate_missing_posters') }}" onsubmit="return confirm('Queue preview renders for up to 100 legacy models without a poster?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <button type="submit" class="admin-btn admin-btn-secondary compact">Generate missing previews</button>
-      </form>
-      <form method="POST" action="{{ url_for('admin_generate_missing_posters') }}" onsubmit="return confirm('Queue preview re-renders for up to 100 models not rendered in the last 24 hours (overwrites existing posters)?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <input type="hidden" name="force" value="1">
-        <button type="submit" class="admin-btn admin-btn-secondary compact">Rebuild previews</button>
-      </form>
-    </div>
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr>
             <th>Model</th>
-            <th class="admin-hide-sm">User</th>
+            <th class="admin-hide-sm admin-hide-md">User</th>
             <th class="admin-hide-sm">License</th>
             <th>Status</th>
             <th>Uploaded</th>
-            <th class="admin-hide-sm">Size</th>
+            <th class="admin-hide-sm admin-hide-md">Size</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -96,10 +96,12 @@
           {% for model in models %}
             <tr>
               <td>
-                <strong>{{ model.display_name or model.original_filename or model.id }}</strong>
-                <small>{{ model.public_id or "No public id" }}</small>
+                <div class="admin-model-cell">{{ model_thumb(model) }}<div>
+                  <strong><a href="{{ url_for('admin_model_detail', model_id=model.id) }}">{{ model.display_name or model.original_filename or model.id }}</a></strong>
+                  <small>{{ model.public_id or "No public id" }}</small>
+                </div></div>
               </td>
-              <td class="admin-hide-sm">
+              <td class="admin-hide-sm admin-hide-md">
                 {% if model.paper and model.paper.author %}
                   <a href="{{ url_for('admin_user_detail', user_id=model.paper.author.id) }}">{{ model.paper.author.email }}</a>
                 {% else %}
@@ -113,11 +115,11 @@
                 {% if model.processing_error or model.replacement_error %}<small title="{{ model.processing_error or model.replacement_error }}">{{ (model.processing_error or model.replacement_error)|truncate(90) }}</small>{% endif %}
               </td>
               <td class="admin-nowrap">{{ model.created_at.strftime("%Y-%m-%d %H:%M") if model.created_at else "-" }}</td>
-              <td class="admin-hide-sm admin-nowrap">{{ format_file_size(model.file_size) }}</td>
+              <td class="admin-hide-sm admin-hide-md admin-nowrap">{{ format_file_size(model.file_size) }}</td>
               <td>
                 <div class="admin-actions">
-                  {% if paper_is_deleted(model.paper) %}<span class="status-chip models-offline" title="The project was deleted, so its viewer is offline.">Project deleted</span>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary compact">Viewer</a>{% endif %}
-                  <a href="{{ url_for('admin_model_detail', model_id=model.id) }}" class="admin-btn admin-btn-secondary compact">Manage</a>
+                  {% if paper_is_deleted(model.paper) %}<span class="status-chip models-offline" title="The project was deleted, so its viewer is offline.">Project deleted</span>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary">Viewer</a>{% endif %}
+                  <a href="{{ url_for('admin_model_detail', model_id=model.id) }}" class="admin-btn admin-btn-secondary">Manage</a>
                 </div>
               </td>
             </tr>

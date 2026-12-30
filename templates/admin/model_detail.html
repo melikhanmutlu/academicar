@@ -1,16 +1,18 @@
 {% extends "admin/base.html" %}
+{% from "admin/_model_thumb.html" import model_thumb with context %}
 {% block admin_title %}{{ model.display_name or model.original_filename or model.id }}{% endblock %}
 {% block admin_subtitle %}{{ model.id }}{% endblock %}
 {% block admin_actions %}
-  {% if paper_is_deleted(model.paper) %}<span class="admin-btn admin-btn-secondary compact" aria-disabled="true" title="The project was deleted, so its viewer is offline.">Project deleted</span>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary compact">Viewer</a>{% endif %}
-  <a href="{{ url_for('admin_model_download', model_id=model.id, kind='glb') }}" class="admin-btn admin-btn-secondary compact" title="Download the converted GLB (logged)">Download GLB</a>
-  <a href="{{ url_for('admin_model_download', model_id=model.id, kind='usdz') }}" class="admin-btn admin-btn-secondary compact" title="Download the iOS AR file (logged)">USDZ</a>
-  {% if model.current_source_path %}<a href="{{ url_for('admin_model_download', model_id=model.id, kind='source') }}" class="admin-btn admin-btn-secondary compact" title="Download the uploaded source file (logged)">Original file</a>{% endif %}
-  <a href="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-btn admin-btn-secondary compact">Back to models</a>
+  {% if paper_is_deleted(model.paper) %}<span class="admin-btn admin-btn-secondary" aria-disabled="true" title="The project was deleted, so its viewer is offline.">Project deleted</span>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary">Viewer</a>{% endif %}
+  <a href="{{ url_for('admin_model_download', model_id=model.id, kind='glb') }}" class="admin-btn admin-btn-secondary" title="Download the converted GLB (logged)">Download GLB</a>
+  <a href="{{ url_for('admin_model_download', model_id=model.id, kind='usdz') }}" class="admin-btn admin-btn-secondary" title="Download the iOS AR file (logged)">USDZ</a>
+  {% if model.current_source_path %}<a href="{{ url_for('admin_model_download', model_id=model.id, kind='source') }}" class="admin-btn admin-btn-secondary" title="Download the uploaded source file (logged)">Original file</a>{% endif %}
+  <a href="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-btn admin-btn-secondary">Back to models</a>
 {% endblock %}
 
 {% block admin_body %}
-  <section class="admin-metrics">
+  <section class="admin-metrics has-cover">
+    {{ model_thumb(model) }}
     <div class="admin-metric">
       <span>Owner</span>
       <strong class="is-text">
@@ -28,7 +30,7 @@
       <small>{% if model.access_expires_at %}Expires {{ model.access_expires_at.strftime("%Y-%m-%d %H:%M") }} UTC{% else %}No expiry{% endif %}</small>
     </div>
     <div class="admin-metric">
-      <span>Processing</span>
+      <span>Status</span>
       <strong><span class="status-chip {{ admin_chip_class(model.processing_status or 'ready') }}">{{ (model.processing_status or "ready")|replace("_", " ")|capitalize }}</span>{% if model_access_status(model) == "expired" %} <span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}</strong>
       <small>{{ format_file_size(model.file_size) }}{% if model.processing_error %} · <span title="{{ model.processing_error }}">{{ model.processing_error|truncate(120) }}</span>{% endif %}{% if model.replacement_error %} · Replacement: {{ model.replacement_error|truncate(120) }}{% endif %}</small>
     </div>
@@ -42,6 +44,18 @@
   <section class="admin-section">
     <div class="admin-section-head">
       <h2>Actions</h2>
+      <div class="admin-actions">
+        <form method="POST" action="{{ url_for('admin_model_poster_regenerate', model_id=model.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="model_detail">
+          <button type="submit" class="admin-btn admin-btn-secondary">Regenerate poster</button>
+        </form>
+        <form method="POST" action="{{ url_for('admin_model_qr_regenerate', model_id=model.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="model_detail">
+          <button type="submit" class="admin-btn admin-btn-secondary">Regenerate QR</button>
+        </form>
+      </div>
     </div>
     <div class="admin-two-col">
       <div class="admin-breakdown">
@@ -55,7 +69,7 @@
                 <option value="{{ key }}" {% if model.license_type == key %}selected{% endif %}>{{ plan.label }}</option>
               {% endfor %}
             </select>
-            <button type="submit" class="admin-btn admin-btn-secondary compact">Save license</button>
+            <button type="submit" class="admin-btn admin-btn-secondary">Save license</button>
           </form>
           <form method="POST" action="{{ url_for('admin_model_processing_update', model_id=model.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -68,42 +82,40 @@
                 <option value="{{ status }}" {% if (model.processing_status or "ready") == status %}selected{% endif %}>{{ status|replace("_", " ")|capitalize }}</option>
               {% endfor %}
             </select>
-            <button type="submit" class="admin-btn admin-btn-secondary compact">Save status</button>
+            <button type="submit" class="admin-btn admin-btn-secondary">Save status</button>
           </form>
         </div>
       </div>
-      <div class="admin-breakdown">
-        <h3>Poster &amp; QR</h3>
-        <div class="admin-wrap-row">
-          <form method="POST" action="{{ url_for('admin_model_poster_regenerate', model_id=model.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="next" value="model_detail">
-            <button type="submit" class="admin-btn admin-btn-secondary compact">Regenerate poster</button>
-          </form>
-          <form method="POST" action="{{ url_for('admin_model_qr_regenerate', model_id=model.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="next" value="model_detail">
-            <button type="submit" class="admin-btn admin-btn-secondary compact">Regenerate QR</button>
-          </form>
-        </div>
+      <div class="admin-breakdown admin-editor-body">
+        <h3>Access window</h3>
+        <form method="POST" action="{{ url_for('admin_model_access_window_update', model_id=model.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="model_detail">
+          <div class="admin-editor-grid">
+            <label class="admin-editor-field"><span>Access starts (UTC)</span><input type="datetime-local" name="access_starts_at" value="{{ model.access_starts_at.strftime('%Y-%m-%dT%H:%M') if model.access_starts_at else '' }}" required></label>
+            <label class="admin-editor-field"><span>Access expires (UTC, blank = never)</span><input type="datetime-local" name="access_expires_at" value="{{ model.access_expires_at.strftime('%Y-%m-%dT%H:%M') if model.access_expires_at else '' }}"></label>
+          </div>
+          <p class="admin-editor-note">Overrides the dates only; license and limits stay.</p>
+          <div class="admin-editor-actions">
+            <button type="submit" class="admin-btn admin-btn-primary">Save access window</button>
+          </div>
+        </form>
       </div>
     </div>
   </section>
 
   <section class="admin-section">
     <div class="admin-section-head">
-      <h2>Edit</h2>
+      <h2>Appearance &amp; description</h2>
     </div>
-    <details class="admin-editor" open>
-      <summary>Appearance &amp; description</summary>
-      <div class="admin-editor-body">
+    <div class="admin-editor-body">
         <form method="POST" action="{{ url_for('admin_model_appearance_update', model_id=model.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="model_detail">
           {# Only rewrite the GLB for the properties actually edited. #}
           <input type="hidden" name="color_changed" value="0">
           <input type="hidden" name="finish_changed" value="0">
-          <div class="admin-editor-grid">
+          <div class="admin-editor-grid is-four">
             {% if has_layers %}
             <div class="admin-editor-field"><span>Color</span><small class="admin-editor-note">Set per layer — use the Layers panel in the model editor.</small></div>
             {% else %}
@@ -117,32 +129,14 @@
             </label>
             <label class="admin-editor-field"><span>Roughness (0-1)</span><input type="number" name="roughness" min="0" max="1" step="0.05" value="{{ '%.2f'|format(model.appearance_roughness if model.appearance_roughness is not none else 0.35) }}" oninput="this.form.elements.finish_changed.value='1'"></label>
             <label class="admin-editor-field"><span>Metallic (0-1)</span><input type="number" name="metallic" min="0" max="1" step="0.05" value="{{ '%.2f'|format(model.appearance_metallic if model.appearance_metallic is not none else 0.05) }}" oninput="this.form.elements.finish_changed.value='1'"></label>
-            <label class="admin-editor-field is-wide"><span>Display name</span><input name="display_name" value="{{ model.display_name or '' }}" maxlength="255"></label>
+            <label class="admin-editor-field is-half"><span>Display name</span><input name="display_name" value="{{ model.display_name or '' }}" maxlength="255"></label>
+            <label class="admin-editor-field is-half"><span>Description</span><input name="description" value="{{ model.description or '' }}" maxlength="5000"></label>
           </div>
-          <label class="admin-editor-field"><span>Description</span><input name="description" value="{{ model.description or '' }}" maxlength="5000"></label>
           <div class="admin-editor-actions">
-            <button type="submit" class="admin-btn admin-btn-primary compact">Save changes</button>
+            <button type="submit" class="admin-btn admin-btn-primary">Save changes</button>
           </div>
         </form>
-      </div>
-    </details>
-    <details class="admin-editor">
-      <summary>Access window</summary>
-      <div class="admin-editor-body">
-        <form method="POST" action="{{ url_for('admin_model_access_window_update', model_id=model.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="next" value="model_detail">
-          <div class="admin-editor-grid">
-            <label class="admin-editor-field"><span>Access starts (UTC)</span><input type="datetime-local" name="access_starts_at" value="{{ model.access_starts_at.strftime('%Y-%m-%dT%H:%M') if model.access_starts_at else '' }}" required></label>
-            <label class="admin-editor-field"><span>Access expires (UTC, blank = never)</span><input type="datetime-local" name="access_expires_at" value="{{ model.access_expires_at.strftime('%Y-%m-%dT%H:%M') if model.access_expires_at else '' }}"></label>
-          </div>
-          <p class="admin-editor-note">Overrides the dates only; license and limits stay.</p>
-          <div class="admin-editor-actions">
-            <button type="submit" class="admin-btn admin-btn-primary compact">Save access window</button>
-          </div>
-        </form>
-      </div>
-    </details>
+    </div>
   </section>
 
   <section class="admin-section">
@@ -162,7 +156,7 @@
   <section id="jobs" class="admin-section">
     <div class="admin-section-head">
       <h2>Conversion jobs</h2>
-      <a href="{{ url_for('admin_dashboard', admin_page='jobs') }}" class="admin-btn admin-btn-secondary compact">All jobs</a>
+      <a href="{{ url_for('admin_dashboard', admin_page='jobs') }}" class="admin-btn admin-btn-secondary">All jobs</a>
     </div>
     <div class="table-wrap">
       <table class="data-table admin-table">

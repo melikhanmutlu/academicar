@@ -5,7 +5,7 @@
 {% block admin_body %}
   <section id="blog" class="admin-section">
     <details id="blog-new" class="admin-blog-new"{% if blog_form_open %} open{% endif %}>
-      <summary class="admin-btn admin-btn-primary compact">{{ "Edit post" if editing_post else "New post" }}</summary>
+      <summary class="admin-btn admin-btn-primary">{{ "Edit post" if editing_post else "New post" }}</summary>
     <form method="POST"
           action="{{ url_for('admin_blog_update', post_id=editing_post.id) if editing_post else url_for('admin_blog_create') }}"
           class="admin-blog-form">
@@ -40,7 +40,7 @@
         <span title="Uploads, then inserts the Markdown at your cursor">Image</span>
         <div class="admin-blog-uploader">
           <input type="file" id="blog-image-file" accept="image/png,image/jpeg,image/webp,image/gif">
-          <button type="button" class="admin-btn admin-btn-secondary compact" id="blog-image-upload-btn">Upload &amp; insert</button>
+          <button type="button" class="admin-btn admin-btn-secondary" id="blog-image-upload-btn">Upload &amp; insert</button>
           <span id="blog-image-status" class="admin-blog-upload-status"></span>
         </div>
       </div>
@@ -72,9 +72,9 @@
         <span>Published</span>
       </label>
       <div class="admin-blog-actions">
-        <button type="submit" class="admin-btn admin-btn-primary compact">{{ "Update post" if editing_post else "Create post" }}</button>
+        <button type="submit" class="admin-btn admin-btn-primary">{{ "Update post" if editing_post else "Create post" }}</button>
         {% if editing_post %}
-          <a href="{{ url_for('admin_dashboard', admin_page='blog') }}" class="admin-btn admin-btn-secondary compact">Cancel</a>
+          <a href="{{ url_for('admin_dashboard', admin_page='blog') }}" class="admin-btn admin-btn-secondary">Cancel</a>
         {% endif %}
       </div>
     </form>
@@ -85,26 +85,26 @@
     </div>
     {% if blog_posts %}
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr><th>Title</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for p in blog_posts %}
             <tr>
-              <td>{{ p.title }}<br><small class="admin-muted">{{ p.slug }}</small></td>
-              <td><span class="status-chip {{ 'is-ready' if p.is_published else 'is-queued' }}">{{ "Published" if p.is_published else "Draft" }}</span><br><small class="admin-muted">{{ p.created_at.strftime("%Y-%m-%d") if p.created_at else "" }}</small></td>
+              <td><strong>{{ p.title }}</strong><small>{{ p.slug }}</small></td>
+              <td><span class="status-chip {{ 'is-ready' if p.is_published else 'is-queued' }}">{{ "Published" if p.is_published else "Draft" }}</span><small>{{ p.created_at.strftime("%Y-%m-%d") if p.created_at else "" }}</small></td>
               <td>
                 <div class="admin-blog-row-actions">
-                <a href="{{ url_for('blog_post', slug=p.slug) }}" class="admin-btn admin-btn-secondary compact" target="_blank" rel="noopener">{{ "View" if p.is_published else "Preview" }}</a>
-                <a href="{{ url_for('admin_dashboard', admin_page='blog', edit=p.id) }}" class="admin-btn admin-btn-secondary compact">Edit</a>
+                <a href="{{ url_for('blog_post', slug=p.slug) }}" class="admin-btn admin-btn-secondary" target="_blank" rel="noopener">{{ "View" if p.is_published else "Preview" }}</a>
+                <a href="{{ url_for('admin_dashboard', admin_page='blog', edit=p.id) }}" class="admin-btn admin-btn-secondary">Edit</a>
                 <form method="POST" action="{{ url_for('admin_blog_publish', post_id=p.id) }}" class="admin-inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="admin-btn admin-btn-secondary compact">{{ "Unpublish" if p.is_published else "Publish" }}</button>
+                  <button type="submit" class="admin-btn admin-btn-secondary">{{ "Unpublish" if p.is_published else "Publish" }}</button>
                 </form>
                 <form method="POST" action="{{ url_for('admin_blog_delete', post_id=p.id) }}" class="admin-inline" onsubmit='return confirm({{ ("Delete \"" ~ p.title ~ "\" permanently? Built-in posts will not come back.")|tojson }})'>
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="admin-btn admin-btn-danger compact">Delete</button>
+                  <button type="submit" class="admin-btn admin-btn-danger">Delete</button>
                 </form>
                 </div>
               </td>

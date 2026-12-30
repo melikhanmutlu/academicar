@@ -4,7 +4,7 @@
 {% block admin_actions %}
   <form method="POST" action="{{ url_for('admin_ar_doctor_run') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="admin-btn admin-btn-secondary compact">Run AR test</button>
+    <button type="submit" class="admin-btn admin-btn-secondary">Run AR test</button>
   </form>
 {% endblock %}
 
@@ -70,7 +70,7 @@
       <p class="admin-empty">No runs yet.</p>
     {% else %}
       {% set report = (ar_doctor_job.payload or {}).get("report") %}
-      <div class="admin-breakdown">
+      <div class="admin-breakdown is-flat">
         <div><span>Requested</span><strong>{{ ar_doctor_job.created_at.strftime("%Y-%m-%d %H:%M") if ar_doctor_job.created_at else "-" }}</strong></div>
         {% if ar_doctor_job.error %}<div><span>Error</span><strong>{{ ar_doctor_job.error }}</strong></div>{% endif %}
         {% if report %}

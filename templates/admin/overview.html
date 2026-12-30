@@ -6,7 +6,7 @@
   <div class="admin-breakdown admin-attention">
     <h3>Needs attention</h3>
     {% for alert in critical_alerts %}
-      <div><span>{{ alert.text }}</span><a href="{{ alert.url }}" class="admin-btn admin-btn-secondary compact">Review</a></div>
+      <div><span>{{ alert.text }}</span><a href="{{ alert.url }}" class="admin-btn admin-btn-secondary">Review</a></div>
     {% else %}
       <p class="admin-empty">Nothing needs attention.</p>
     {% endfor %}
@@ -44,7 +44,7 @@
     </a>
   </section>
 
-  <div class="admin-three-col">
+  <div class="admin-three-col admin-overview-lists">
     <div class="admin-breakdown">
       <h3>Conversion health</h3>
       {% for status in ["ready", "queued", "processing", "failed", "replacement_failed"] %}

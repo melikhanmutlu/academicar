@@ -32,17 +32,17 @@
           <option value="{{ key }}" {% if filters.job_type == key %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <button type="submit" class="admin-btn admin-btn-secondary compact">Filter</button>
-      <a href="{{ url_for('admin_dashboard', admin_page='jobs') }}" class="admin-btn admin-btn-secondary compact">Clear</a>
+      <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
+      {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='jobs') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions">
         <thead>
           <tr>
             <th>Job</th>
             <th>Status</th>
             <th class="admin-hide-sm">Model</th>
-            <th class="admin-hide-sm">Attempts</th>
+            <th class="admin-hide-sm admin-hide-md">Attempts</th>
             <th class="admin-hide-sm">Error</th>
             <th>Actions</th>
           </tr>
@@ -57,8 +57,8 @@
                 <small class="jobs-model-inline"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}">{{ model_name }}</a></small>
               </td>
               <td><span class="status-chip {{ admin_chip_class(job.status) }}">{{ job.status|replace("_", " ")|capitalize }}</span></td>
-              <td class="admin-hide-sm"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}" title="{{ job.model_id }}">{{ model_name }}</a></td>
-              <td class="admin-hide-sm">{{ job.attempts }} / {{ job.max_attempts }}</td>
+              <td class="admin-hide-sm jobs-model"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}" title="{{ job.model_id }}">{{ model_name }}</a></td>
+              <td class="admin-hide-sm admin-hide-md">{{ job.attempts }} / {{ job.max_attempts }}</td>
               <td class="admin-hide-sm jobs-error" title="{{ job.error or '' }}">{{ (job.error or "-")|truncate(80, True) }}</td>
               <td>
                 <div class="admin-actions">
@@ -66,14 +66,14 @@
                     <form method="POST" action="{{ url_for('admin_job_retry', job_id=job.id) }}">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <input type="hidden" name="next" value="{{ request.full_path }}">
-                      <button type="submit" class="admin-btn admin-btn-secondary compact">Retry</button>
+                      <button type="submit" class="admin-btn admin-btn-secondary">Retry</button>
                     </form>
                   {% endif %}
                   {% if job.status == "pending" %}
                     <form method="POST" action="{{ url_for('admin_job_cancel', job_id=job.id) }}" onsubmit="return confirm('Cancel this queued job?')">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <input type="hidden" name="next" value="{{ request.full_path }}">
-                      <button type="submit" class="admin-btn admin-btn-danger compact">Cancel</button>
+                      <button type="submit" class="admin-btn admin-btn-danger">Cancel</button>
                     </form>
                   {% endif %}
                   <details class="admin-editor jobs-details">
@@ -90,7 +90,7 @@
                           <span>Max attempts</span>
                           <input type="number" name="max_attempts" min="1" max="20" value="{{ job.max_attempts }}">
                         </label>
-                        <button type="submit" class="admin-btn admin-btn-secondary compact">Save</button>
+                        <button type="submit" class="admin-btn admin-btn-secondary">Save</button>
                       </form>
                       <p class="admin-editor-note">Payload</p>
                       <pre class="jobs-pre">{{ job.payload | tojson(indent=2) }}</pre>

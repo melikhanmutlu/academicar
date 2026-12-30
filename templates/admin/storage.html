@@ -9,11 +9,11 @@
       <h3>Storage is nearly full</h3>
       <div>
         <span>Only {{ format_file_size(storage_disk.free) }} ({{ storage_disk.free_percent }}%) free. Uploads are refused below {{ format_file_size(storage_disk.min_free_bytes) }} plus twice the file size.</span>
-        <a href="{{ url_for('admin_dashboard', admin_page='backups') }}" class="admin-btn admin-btn-secondary compact">Backups</a>
+        <a href="{{ url_for('admin_dashboard', admin_page='backups') }}" class="admin-btn admin-btn-secondary">Backups</a>
       </div>
     </div>
     {% endif %}
-    <div class="admin-insight-grid admin-storage-cards">
+    <div class="admin-insight-grid">
       {% if storage_disk %}
       <div class="admin-insight-card">
         <span>Volume</span>
@@ -43,7 +43,7 @@
     <div class="admin-section-subtable">
       <h3>R2 mirror failures <small>{{ mirror_failed_count }} model{{ "" if mirror_failed_count == 1 else "s" }}</small></h3>
       <div class="table-wrap">
-        <table class="data-table admin-table">
+        <table class="data-table admin-table has-actions">
           <thead>
             <tr><th>Model</th><th>Failed at</th><th>Actions</th></tr>
           </thead>
@@ -55,7 +55,7 @@
                 <td>
                   <form method="POST" action="{{ url_for('admin_model_mirror_retry', model_id=model.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="admin-btn admin-btn-secondary compact">Retry mirror</button>
+                    <button type="submit" class="admin-btn admin-btn-secondary">Retry mirror</button>
                   </form>
                 </td>
               </tr>
@@ -71,7 +71,7 @@
         {% for item in storage_by_user %}
           <div><span>{{ item.user.email if item.user else "User " ~ item.user_id }}</span><strong>{{ format_file_size(item.size) }} / {{ item.models }} model{{ "" if item.models == 1 else "s" }}</strong></div>
         {% else %}
-          <div><span class="admin-empty">No models yet.</span></div>
+          <p class="admin-empty">No models yet.</p>
         {% endfor %}
       </div>
       <div class="admin-breakdown">
@@ -88,7 +88,7 @@
     </div>
     <form method="POST" action="{{ url_for('admin_layer_metrics_backfill') }}" class="admin-storage-maint">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="admin-btn admin-btn-secondary compact" title="Queues a worker job per layered model without measurements.">Compute layer measurements</button>
+      <button type="submit" class="admin-btn admin-btn-secondary" title="Queues a worker job per layered model without measurements.">Compute layer measurements</button>
     </form>
   </section>
 {% endblock %}

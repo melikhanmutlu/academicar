@@ -1,9 +1,10 @@
 {% extends "admin/base.html" %}
+{% from "admin/_model_thumb.html" import model_thumb with context %}
 {% block admin_title %}{{ user.username }}{% endblock %}
 {% block admin_subtitle %}{{ user.email }} · joined {{ user.created_at.strftime("%Y-%m-%d") if user.created_at else "-" }}{% if user.deactivated_at %} · deactivated{% endif %}{% endblock %}
 {% block admin_actions %}
-  <a href="{{ url_for('admin_user_dashboard', user_id=user.id) }}" class="admin-btn admin-btn-secondary compact">Dashboard</a>
-  <a href="{{ url_for('admin_dashboard', admin_page='users') }}" class="admin-btn admin-btn-secondary compact">Users</a>
+  <a href="{{ url_for('admin_user_dashboard', user_id=user.id) }}" class="admin-btn admin-btn-secondary">Open dashboard</a>
+  <a href="{{ url_for('admin_dashboard', admin_page='users') }}" class="admin-btn admin-btn-secondary">Users</a>
 {% endblock %}
 
 {% block admin_body %}
@@ -41,18 +42,18 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ request.full_path }}">
         <input type="hidden" name="is_admin" value="{{ '0' if user.is_admin else '1' }}">
-        <button type="submit" class="admin-btn admin-btn-secondary compact">{{ "Remove admin" if user.is_admin else "Make admin" }}</button>
+        <button type="submit" class="admin-btn admin-btn-secondary">{{ "Remove admin" if user.is_admin else "Make admin" }}</button>
       </form>
       {% endif %}
       {% if user.deactivated_at %}
         <form method="POST" action="{{ url_for('admin_user_reactivate', user_id=user.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="admin-btn admin-btn-secondary compact">Reactivate account</button>
+          <button type="submit" class="admin-btn admin-btn-secondary">Reactivate account</button>
         </form>
       {% elif user.id != current_user.id and not user_is_configured_admin(user) %}
         <form method="POST" action="{{ url_for('admin_user_deactivate', user_id=user.id) }}" onsubmit="return confirm('Deactivate this account? The user will be logged out and unable to sign in.')">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="admin-btn admin-btn-danger compact">Deactivate account</button>
+          <button type="submit" class="admin-btn admin-btn-danger">Deactivate account</button>
         </form>
       {% endif %}
     </div>
@@ -69,7 +70,7 @@
               <span>Email</span>
               <input type="email" name="email" value="{{ user.email }}" required>
             </label>
-            <button type="submit" class="admin-btn admin-btn-secondary compact">Save email</button>
+            <button type="submit" class="admin-btn admin-btn-secondary">Save email</button>
           </form>
           <p class="admin-editor-note">Configured-admin promotion is matched by email — renaming can affect auto-promotion.</p>
         {% endif %}
@@ -85,7 +86,7 @@
       <span>{{ papers|length }} {{ "project" if papers|length == 1 else "projects" }}</span>
     </div>
     <div class="table-wrap">
-      <table class="data-table admin-table admin-users-table">
+      <table class="data-table admin-table admin-users-table has-actions">
         <thead>
           <tr>
             <th>Project</th>
@@ -123,7 +124,7 @@
                           <label class="admin-editor-field"><span>Institution</span><input name="institution" value="{{ paper.institution or '' }}" maxlength="300"></label>
                         </div>
                         <div class="admin-editor-actions">
-                          <button type="submit" class="admin-btn admin-btn-primary compact">Save metadata</button>
+                          <button type="submit" class="admin-btn admin-btn-primary">Save metadata</button>
                         </div>
                       </form>
                     </div>
@@ -147,7 +148,7 @@
       <span>{{ models|length }} {{ "model" if models|length == 1 else "models" }}</span>
     </div>
     <div class="table-wrap">
-      <table class="data-table admin-table admin-users-table">
+      <table class="data-table admin-table admin-users-table has-actions">
         <thead>
           <tr>
             <th>Model</th>
@@ -161,14 +162,16 @@
           {% for model in models %}
             <tr>
               <td>
+                <div class="admin-model-cell">{{ model_thumb(model) }}<div>
                 {% if paper_is_deleted(model.paper) %}<span>{{ model.display_name or model.original_filename or model.id }}</span> <small>Project deleted</small>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer">{{ model.display_name or model.original_filename or model.id }}</a>{% endif %}
                 <small class="admin-hide-sm">{{ model_resolver_url(model) if model.public_id else "No public id" }}</small>
+                </div></div>
               </td>
               <td class="admin-hide-sm">{{ model.paper.title if model.paper else "-" }}</td>
               <td class="admin-hide-sm">{{ get_license_plan(model.license_type).label }}</td>
               <td><span class="status-chip {{ admin_chip_class(model_access_status(model)) }}">{{ model_access_status(model)|replace("_", " ")|capitalize }}</span></td>
               <td>
-                <a href="{{ url_for('admin_model_detail', model_id=model.id) }}" class="admin-btn admin-btn-secondary compact">Manage</a>
+                <a href="{{ url_for('admin_model_detail', model_id=model.id) }}" class="admin-btn admin-btn-secondary">Manage</a>
               </td>
             </tr>
           {% else %}
@@ -214,13 +217,13 @@
           </div>
           <p class="admin-editor-note">A paid manual payment with a model id and paid plan grants the model's access window.</p>
           <div class="admin-editor-actions">
-            <button type="submit" class="admin-btn admin-btn-primary compact">Record payment</button>
+            <button type="submit" class="admin-btn admin-btn-primary">Record payment</button>
           </div>
         </form>
       </div>
     </details>
 
-    <div class="admin-two-col admin-mt">
+    <div class="admin-two-col">
       <div class="admin-breakdown">
         <h3>Payments</h3>
         {% for payment in payments %}
