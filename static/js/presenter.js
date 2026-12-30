@@ -780,6 +780,8 @@ async function viewerReady(win) {
 function forwardKeys(win) {
   // A clicker keeps working after a click in the viewer moved the focus there.
   win.addEventListener('keydown', (event) => {
+    if (isEditing()) editor.shortcut(event);
+    if (event.defaultPrevented) return;
     if (event.target.closest?.('select, input, textarea, [contenteditable]')) return;
     const onButton = event.target.closest?.('button, a, [role="button"]');
     if (onButton && [' ', 'Enter'].includes(event.key)) return;
@@ -1173,9 +1175,16 @@ window.addEventListener('keydown', (event) => {
 
 const toast = document.getElementById('toast');
 let toastTimer = null;
-function notify(text) {
+// `action`: { label, run } for a button beside the words, such as Undo.
+function notify(text, action = null) {
   toast.textContent = text;
-  toast.hidden = false;
+  if (action) {
+    const button = document.createElement('button');
+    Object.assign(button, { type: 'button', textContent: action.label });
+    button.addEventListener('click', () => { toast.hidden = true; action.run(); });
+    toast.append(button);
+  }
+  toast.hidden = !text;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
 }

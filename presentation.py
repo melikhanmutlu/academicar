@@ -1113,6 +1113,7 @@ def present_material(slug, attachment_id):
         other_models_url=url_for("presentation.other_models", **base),
         save_url=url_for("presentation.save_talk", **base),
         media_url=url_for("presentation.upload_talk_media", **base),
+        insert_url=url_for("talk_import.insert_file", **base),
         links={"project": project_landing_url(project, absolute=True), "talk": _share_url(attachment)},
         private=project_visibility(project) == "private",
         share_url=url_for("presentation.share_talk", **base) if project.user_id == current_user.id else None,

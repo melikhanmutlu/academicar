@@ -293,3 +293,54 @@ def test_library_is_private(app, client):
     assert client.post(f"{theirs}/{kept['id']}", json={"do": "add"}).status_code == 404
     with app.app_context():
         assert LibrarySlide.query.count() == 1 and User.query.count() == 3
+
+
+# --- slides of a file for a presentation that exists ------------------------
+
+def test_slides_of_a_file_go_into_an_open_presentation(app, client, monkeypatch, tmp_path):
+    _, paper_id, slug = _make_model(app)
+    _login(client)
+    _fake_reader(monkeypatch, tmp_path)
+    url = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present"
+    assert f'"insert_url": "{url}/insert"' in client.get(url).get_data(as_text=True)
+
+    def send(content, name="deck.pptx"):
+        return client.post(f"{url}/insert", data={"file": (io.BytesIO(content), name)}, content_type="multipart/form-data")
+
+    assert send(b"no presentation").status_code == 400 and send(b"%PDF-1.4", "a.pdf").status_code == 400
+    with open(_deck(str(tmp_path / "deck.pptx")), "rb") as handle:
+        content = handle.read()
+    sent = send(content)
+    assert sent.status_code == 201
+    answer = client.get(f"{url}/insert/{sent.get_json()['id']}").get_json()
+    assert answer["state"] == "ready" and [slide["layout"] for slide in answer["slides"]] == ["blank"] * 3
+    assert not any("from" in slide for slide in answer["slides"])
+    texts = [item for slide in answer["slides"] for item in slide["items"] if item["type"] == "text"]
+    assert texts and all(item.get("font") for item in texts)
+    picture = answer["slides"][0]["items"][2]["media"]
+    assert client.get(f"{url}/media/{picture}").status_code == 200
+    # The presentation itself changes only when the person adds the slides.
+    with app.app_context():
+        assert ProjectAttachment.query.one().model_slides is None
+        assert not [name for name in os.listdir(app.config["PDF_FOLDER"]) if name.startswith("insert_")]
+    client.post("/auth/logout")
+    with app.app_context():
+        create_user(email="other@example.com", password="password123")
+    _login(client, email="other@example.com")
+    assert client.get(f"{url}/insert/{sent.get_json()['id']}").status_code in (403, 404)
+    assert send(content).status_code in (403, 404)
+
+
+def test_the_worker_reads_a_file_sent_for_its_slides(app, client, monkeypatch, tmp_path):
+    _, paper_id, slug = _make_model(app)
+    _login(client)
+    monkeypatch.setattr("app._run_jobs_inline", lambda _: False)
+    monkeypatch.setattr(talk_import, "convert_apart", lambda *_: None)
+    url = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present/insert"
+    with open(_deck(str(tmp_path / "deck.pptx")), "rb") as handle:
+        row = client.post(url, data={"file": (handle, "deck.pptx")}, content_type="multipart/form-data").get_json()["id"]
+    assert client.get(f"{url}/{row}").get_json()["state"] == "waiting"
+    assert talk_import.read_next_insert(app) and not talk_import.read_next_insert(app)
+    assert client.get(f"{url}/{row}").get_json()["state"] == "failed"
+    with app.app_context():
+        assert not [name for name in os.listdir(app.config["PDF_FOLDER"]) if name.startswith("insert_")]

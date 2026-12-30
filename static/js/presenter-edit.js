@@ -1,10 +1,11 @@
 // The slide editor of presenter mode (templates/presenter.html), loaded when it
-// is first opened: the slide rail (order, thumbnails), the form of the current
-// slide, the talk-wide design, undo and file uploads. presenter.js owns the
+// is first opened: the slide rail (order, thumbnails, its menu), the panel of the
+// current slide, the talk-wide design, undo, shortcuts and file uploads. presenter.js owns the
 // talk and draws it; every change here goes through change().
 
 const MAX_STEPS = 12;
 const HISTORY = 100;
+const MAX_SLIDES = 400; // presentation.MAX_SLIDES
 const PLAIN = ['title', 'section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
 const NAMES = {
   page: 'PDF page', title: 'Title', section: 'Section title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
@@ -21,14 +22,18 @@ export function createEditor(p) {
   const panel = $('edit-panel');
   const menu = $('layout-menu');
   const pageThumbs = new Map(); // page -> canvas
-  const editor = { open: false, toggle, shown, stepped, looked: () => drawRail(), key: (event) => items.key(event) };
+  const editor = { open: false, toggle, shown, stepped, looked: () => drawRail(), key: (event) => items.key(event) || railKey(event), shortcut };
 
   // ---- undo ----
   let past = [p.talkJson()];
   let at = 0;
   let typing = null; // typing in one field undoes as one step
 
+  let undoable = false; // the message with "Undo" is about the last change only
+  const settle = () => { if (undoable) p.notify(''); undoable = false; };
+
   function change(edit, { field = null } = {}) {
+    settle();
     const slide = p.current;
     const key = edit(slide) ?? p.current?._k;
     const now = p.talkJson();
@@ -46,6 +51,7 @@ export function createEditor(p) {
 
   function travel(by) {
     if (!past[at + by]) return;
+    settle();
     const position = p.index;
     at += by;
     typing = null;
@@ -55,14 +61,6 @@ export function createEditor(p) {
   }
   $('undo-btn').addEventListener('click', () => travel(-1));
   $('redo-btn').addEventListener('click', () => travel(1));
-  window.addEventListener('keydown', (event) => {
-    if (!editor.open || !(event.ctrlKey || event.metaKey) || event.target.closest?.('input, textarea, [contenteditable]')) return;
-    const key = event.key.toLowerCase();
-    if (key !== 'z' && key !== 'y') return;
-    event.preventDefault();
-    travel(key === 'y' || event.shiftKey ? 1 : -1);
-  });
-
   // ---- the rail ----
   function thumbnail(slide) {
     const box = document.createElement('div');
@@ -95,6 +93,24 @@ export function createEditor(p) {
   const nameOf = (slide) => (slide.layout === 'page' ? `Page ${slide.page}`
     : slide.title?.trim() || modelsById[slide.model_id]?.name || NAMES[slide.layout]);
 
+  const MARKS = {
+    remove: '<path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/>',
+    menu: '<path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.4"/>',
+  };
+  function acts() {
+    const box = document.createElement('span');
+    box.className = 'p-acts';
+    for (const [name, label] of [['remove', 'Delete'], ['menu', 'More']]) {
+      const button = document.createElement('button');
+      Object.assign(button, { type: 'button', title: label });
+      button.dataset.do = name;
+      button.setAttribute('aria-label', label);
+      button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${MARKS[name]}</svg>`;
+      box.append(button);
+    }
+    return box;
+  }
+
   function drawRail() {
     const current = p.current?._k;
     const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
@@ -113,10 +129,12 @@ export function createEditor(p) {
         const number = document.createElement('span');
         number.className = 'p-number';
         button.append(number, thumbnail(slide));
-        li.append(button);
+        li.append(button, acts());
       }
       li.dataset.key = slide._k;
       li.classList.toggle('is-current', slide._k === current);
+      li.classList.toggle('is-picked', picked.size > 1 && picked.has(slide._k));
+      li.classList.toggle('is-cut', Boolean(taken?.cut?.includes(slide._k)));
       li.classList.toggle('is-skipped', Boolean(slide.skip));
       li.querySelector('.p-number').textContent = String(n + 1);
       const pick = li.querySelector('.p-pick');
@@ -130,10 +148,54 @@ export function createEditor(p) {
   }
 
   const indexOfKey = (key) => p.slides.findIndex((slide) => slide._k === Number(key));
+
+  // ---- choosing slides ----
+  // The slide on screen, or several of the list: with Shift up to it, with Ctrl one by one.
+  let picked = new Set();
+  let anchor = null;
+  let inRail = true; // the last click was in the list: Delete and the arrows mean slides
+  let taken = null; // copied or cut: { slides, text, cut: their keys }
+  const chosenSlides = () => (picked.size > 1 && picked.has(p.current?._k) ? p.slides.filter((slide) => picked.has(slide._k)) : [p.current].filter(Boolean));
+  function pickUpTo(index) {
+    const from = Math.max(0, indexOfKey(anchor ?? p.current?._k));
+    picked = new Set(p.slides.slice(Math.min(from, index), Math.max(from, index) + 1).map((slide) => slide._k));
+  }
+  function goTo(index, { extend = false } = {}) {
+    const slide = p.slides[index];
+    if (!slide) return;
+    items.clear();
+    if (extend) pickUpTo(index); else { picked.clear(); anchor = slide._k; }
+    p.show(index, 0);
+    drawRail();
+  }
   list.addEventListener('click', (event) => {
     const li = event.target.closest('li');
-    if (li) p.show(indexOfKey(li.dataset.key), 0);
+    if (!li) return;
+    const index = indexOfKey(li.dataset.key);
+    const act = event.target.closest('[data-do]')?.dataset.do;
+    if (act) {
+      if (!chosenSlides().includes(p.slides[index])) goTo(index);
+      if (act === 'remove') removeSlides();
+      else { const box = event.target.closest('button').getBoundingClientRect(); openMenu(slideMenu, box.left, box.bottom + 4); }
+      return;
+    }
+    if (event.shiftKey) { goTo(index, { extend: true }); return; }
+    if (event.ctrlKey || event.metaKey) {
+      const key = p.slides[index]._k;
+      if (picked.size < 2) picked = new Set([p.current._k]);
+      if (picked.has(key) && picked.size > 1) picked.delete(key); else picked.add(key);
+      anchor = key;
+      items.clear();
+      p.show(indexOfKey(picked.has(key) ? key : p.slides.find((slide) => picked.has(slide._k))._k), 0);
+      drawRail();
+      return;
+    }
+    goTo(index);
   });
+  window.addEventListener('pointerdown', (event) => {
+    if (event.target.closest?.('.p-rail')) inRail = true;
+    else if (event.target.closest?.('.p-stage, .p-edit, .p-bench')) inRail = false;
+  }, true);
 
   // Drag to reorder: a line shows where the slide will land.
   let dragged = null;
@@ -159,10 +221,15 @@ export function createEditor(p) {
   list.addEventListener('drop', (event) => {
     if (!dragged || !landing) return;
     event.preventDefault();
-    const from = indexOfKey(dragged);
-    let to = indexOfKey(landing.key) + (landing.after ? 1 : 0);
-    if (from < to) to -= 1;
-    if (from !== to) change(() => { const [slide] = p.slides.splice(from, 1); p.slides.splice(to, 0, slide); return slide._k; });
+    const slide = p.slides[indexOfKey(dragged)];
+    const moved = chosenSlides().includes(slide) ? chosenSlides() : [slide];
+    // It lands before the first slide after the line that stays where it is.
+    const next = p.slides.slice(indexOfKey(landing.key) + (landing.after ? 1 : 0)).find((one) => !moved.includes(one));
+    change(() => {
+      moved.forEach((one) => p.slides.splice(p.slides.indexOf(one), 1));
+      p.slides.splice(next ? p.slides.indexOf(next) : p.slides.length, 0, ...moved);
+      return slide._k;
+    });
   });
   list.addEventListener('dragend', () => { dragged = null; landing = null; clearLanding(); });
 
@@ -284,21 +351,38 @@ export function createEditor(p) {
     }),
   };
 
-  function add(layout) {
+  // New slides stand after the current one; the last of them is shown.
+  function put(added, { first = false } = {}) {
+    if (!added.length) return;
+    if (p.slides.length + added.length > MAX_SLIDES) { p.notify(`A presentation holds at most ${MAX_SLIDES} slides.`); return; }
+    const own = added.map((slide) => p.withKey(slide));
+    picked.clear();
     change(() => {
-      const slide = p.withKey(ready[layout] ? JSON.parse(JSON.stringify(ready[layout]())) : fresh(layout));
-      if (slide.box) p.ensureSplit();
-      p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, slide);
-      return slide._k;
+      if (own.some((slide) => slide.box)) p.ensureSplit();
+      const after = Math.max(-1, ...chosenAt());
+      p.slides.splice(p.current ? after + 1 : p.slides.length, 0, ...own);
+      return own[first ? 0 : own.length - 1]._k;
     });
-    menu.hidden = true;
-    $('add-slide').setAttribute('aria-expanded', 'false');
+    if (own.length > 1) { picked = new Set(own.map((slide) => slide._k)); anchor = own[0]._k; drawRail(); }
+  }
+  const chosenAt = () => chosenSlides().map((slide) => p.slides.indexOf(slide));
+  const setMenu = (open) => {
+    menu.hidden = !open;
+    $('add-slide').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    $('from-pages').hidden = !lostPages().length;
+    menu.querySelector('button[data-layout]').focus();
+  };
+
+  function add(layout) {
+    setMenu(false);
+    put([ready[layout] ? JSON.parse(JSON.stringify(ready[layout]())) : fresh(layout)]);
+    tab(['model', 'compare', 'ct_model'].includes(layout) ? 'model' : 'slide');
     if (['title', 'section', 'closing', 'text', 'text_media', 'qr'].includes(layout)) $('slide-title').focus();
   }
-  $('add-slide').addEventListener('click', () => {
-    menu.hidden = !menu.hidden;
-    $('add-slide').setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) menu.querySelector('button').focus();
+  $('add-slide').addEventListener('click', () => setMenu(menu.hidden));
+  document.addEventListener('pointerdown', (event) => {
+    if (!menu.hidden && !event.target.closest('#layout-menu, #add-slide')) setMenu(false);
   });
   menu.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-layout]');
@@ -306,8 +390,7 @@ export function createEditor(p) {
   });
   menu.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    menu.hidden = true;
-    $('add-slide').setAttribute('aria-expanded', 'false');
+    setMenu(false);
     $('add-slide').focus();
   });
 
@@ -321,12 +404,7 @@ export function createEditor(p) {
         insert(slide, needed) {
           needed.forEach((model) => { modelsById[model.id] ||= model; });
           models = Object.values(modelsById);
-          change(() => {
-            const copy = p.withKey(slide);
-            if (copy.box) p.ensureSplit();
-            p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, copy);
-            return copy._k;
-          });
+          put([slide]);
         },
       });
     }
@@ -334,10 +412,24 @@ export function createEditor(p) {
   }
   const offline = () => p.notify('This needs internet. Check the connection and try again.');
   $('from-library').addEventListener('click', () => {
-    menu.hidden = true;
-    $('add-slide').setAttribute('aria-expanded', 'false');
+    setMenu(false);
     openLibrary().then((tools) => tools.open(), offline);
   });
+  // ---- slides of a PowerPoint or PDF file ----
+  let inserter = null;
+  async function openInsert(file = null) {
+    setMenu(false);
+    try {
+      if (!inserter) {
+        const { createInsert } = await import(data.insert_js);
+        inserter = createInsert({ data, thumbnail, post: p.post, upload, add: (slides) => put(slides, { first: true }) });
+      }
+    } catch { offline(); return; }
+    inserter.open(file);
+  }
+  $('from-file').addEventListener('click', () => openInsert());
+  const isDeck = (file) => /\.(pptx?|pdf)$/i.test(file.name);
+
   // What the slide looks like in a presentation with other choices. A page of
   // the file goes along as a picture.
   async function forLibrary(slide) {
@@ -352,10 +444,9 @@ export function createEditor(p) {
     if (!name) throw new Error(refused);
     return { ...kept, layout: 'blank', title: '', text: '', shape: canvas.width / canvas.height, bg: { color: '#ffffff', media: name } };
   }
-  $('keep-slide').addEventListener('click', async (event) => {
-    const el = event.currentTarget;
+  async function keep() {
     const slide = p.current;
-    el.disabled = true;
+    if (!slide) return;
     let tools = null;
     try {
       tools = await openLibrary();
@@ -365,28 +456,210 @@ export function createEditor(p) {
     } catch (error) {
       if (tools) p.notify(tools.reason(error)); else offline();
     }
-    el.disabled = false;
-  });
+  }
 
+  // ---- what can be done with slides ----
   const move = (by) => {
-    const from = p.index;
-    if (!p.slides[from + by]) return;
-    change(() => { const [slide] = p.slides.splice(from, 1); p.slides.splice(from + by, 0, slide); return slide._k; });
+    const at = chosenAt();
+    if (by < 0 ? at[0] === 0 : at[at.length - 1] >= p.slides.length - 1) return;
+    const { _k } = p.current;
+    change(() => {
+      for (const from of by < 0 ? at : at.reverse()) { const [slide] = p.slides.splice(from, 1); p.slides.splice(from + by, 0, slide); }
+      return _k;
+    });
   };
-  $('move-up').addEventListener('click', () => move(-1));
-  $('move-down').addEventListener('click', () => move(1));
-  $('copy-slide').addEventListener('click', () => change((slide) => {
-    const copy = p.withKey(JSON.parse(JSON.stringify(slide)));
-    p.slides.splice(p.index + 1, 0, copy);
-    return copy._k;
-  }));
-  // A PDF page is hidden, not lost; an extra copy of it can go.
-  const removable = (slide) => slide.layout !== 'page' || p.slides.some((s) => s !== slide && s.page === slide.page);
-  $('remove-slide').addEventListener('click', () => {
-    if (!removable(p.current)) return;
-    const { index } = p;
-    change(() => { p.slides.splice(index, 1); return p.slides[Math.min(index, p.slides.length - 1)]?._k; });
+  const copyOf = (slide) => { const { _k, ...rest } = JSON.parse(JSON.stringify(slide)); return rest; }; // eslint-disable-line no-unused-vars
+  const double = () => put(chosenSlides().map(copyOf));
+  function removeSlides(gone = chosenSlides()) {
+    if (!gone.length) return;
+    const first = p.slides.indexOf(gone[0]);
+    picked.clear();
+    change(() => {
+      gone.forEach((slide) => p.slides.splice(p.slides.indexOf(slide), 1));
+      if (!p.slides.length) p.slides.push(p.withKey(fresh('title'))); // there is always one to write on
+      return p.slides[Math.min(first, p.slides.length - 1)]?._k;
+    });
+    p.notify(gone.length > 1 ? `${gone.length} slides deleted` : 'Slide deleted', { label: 'Undo', run: () => travel(-1) });
+    undoable = true;
+  }
+  const hide = () => {
+    const all = chosenSlides();
+    const on = all.some((slide) => !slide.skip);
+    change((slide) => { all.forEach((one) => { if (on) one.skip = true; else delete one.skip; }); return slide._k; });
+  };
+  // Copied slides stay here; the clipboard gets their titles, so that what was copied last is pasted.
+  function take(cut) {
+    const all = chosenSlides();
+    items.forget();
+    taken = { slides: all.map(copyOf), text: all.map(nameOf).join('\n') || ' ', cut: cut ? all.map((slide) => slide._k) : null };
+    drawRail();
+    return taken.text;
+  }
+  function paste() {
+    if (!taken) return;
+    const { slides, cut } = taken;
+    const gone = p.slides.filter((slide) => cut?.includes(slide._k));
+    if (!gone.length) { put(slides.map(copyOf)); return; }
+    // Cut slides move, once; after that they are copied.
+    taken.cut = null;
+    const after = p.slides.slice(0, Math.max(...chosenAt()) + 1).reverse().find((slide) => !gone.includes(slide));
+    const { _k } = gone[gone.length - 1];
+    change(() => {
+      gone.forEach((slide) => p.slides.splice(p.slides.indexOf(slide), 1));
+      p.slides.splice(after ? p.slides.indexOf(after) + 1 : 0, 0, ...gone);
+      return _k;
+    });
+  }
+  // Pages of the file that are no longer among the slides.
+  const lostPages = () => Array.from({ length: p.pageCount }, (_, n) => n + 1)
+    .filter((page) => !p.slides.some((slide) => slide.page === page || slide.from === page));
+  $('from-pages').addEventListener('click', () => { setMenu(false); put(lostPages().map((page) => ({ layout: 'page', page }))); });
+
+  // ---- the menus of a right click ----
+  const slideMenu = $('slide-menu');
+  const itemMenu = $('item-menu');
+  let opener = null;
+  const closeMenus = () => { slideMenu.hidden = true; itemMenu.hidden = true; };
+  function openMenu(box, x, y) {
+    closeMenus();
+    opener = document.activeElement;
+    if (box === slideMenu) {
+      const all = chosenSlides();
+      const at = chosenAt();
+      $('paste-slide').disabled = !taken;
+      $('move-up').disabled = at[0] === 0;
+      $('move-down').disabled = at[at.length - 1] >= p.slides.length - 1;
+      $('keep-slide').disabled = all.length > 1;
+      $('hide-slide').querySelector('span').textContent = all.some((slide) => !slide.skip) ? 'Hide when presenting' : 'Show when presenting';
+    } else items.menu();
+    box.hidden = false;
+    const { offsetWidth: w, offsetHeight: h } = box;
+    box.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`;
+    box.querySelector('button:not(:disabled)').focus({ preventScroll: true });
+  }
+  list.addEventListener('contextmenu', (event) => {
+    const li = event.target.closest('li');
+    if (!li) return;
+    event.preventDefault();
+    const index = indexOfKey(li.dataset.key);
+    if (!chosenSlides().includes(p.slides[index])) goTo(index);
+    openMenu(slideMenu, event.clientX, event.clientY);
   });
+  $('split').addEventListener('contextmenu', (event) => {
+    if (!editor.open || event.target.closest('[contenteditable="true"]') || !items.point(event)) return;
+    event.preventDefault();
+    openMenu(itemMenu, event.clientX, event.clientY);
+  });
+  document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.p-ctx')) closeMenus(); }, true);
+  window.addEventListener('blur', closeMenus);
+  window.addEventListener('resize', closeMenus);
+  for (const box of [slideMenu, itemMenu]) {
+    box.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      const all = [...box.querySelectorAll('button:not(:disabled)')];
+      const now = all.indexOf(document.activeElement);
+      const to = { ArrowDown: now + 1, ArrowUp: now - 1, Home: 0, End: all.length - 1 }[event.key];
+      if (to !== undefined) { event.preventDefault(); all.at(to % all.length).focus(); }
+      if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); closeMenus(); opener?.focus?.(); }
+    });
+    box.addEventListener('click', (event) => { if (event.target.closest('button')) closeMenus(); });
+    box.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+  const toClipboard = (text) => { navigator.clipboard?.writeText(text).catch(() => {}); };
+  const does = {
+    'new-slide': () => another(), 'cut-slide': () => toClipboard(take(true)), 'take-slide': () => toClipboard(take(false)), 'paste-slide': paste,
+    'copy-slide': double, 'hide-slide': hide, 'move-up': () => move(-1), 'move-down': () => move(1), 'keep-slide': keep, 'remove-slide': () => removeSlides(),
+    'menu-cut': () => toClipboard(items.take(true)), 'menu-copy': () => toClipboard(items.take(false)), 'menu-paste': () => items.paste(),
+    'menu-double': () => items.duplicate(), 'menu-front': () => items.raise(1), 'menu-back': () => items.raise(-1), 'menu-remove': () => items.remove(),
+  };
+  Object.entries(does).forEach(([id, run]) => $(id).addEventListener('click', run));
+  // The next slide, with the layout of this one where that makes sense.
+  const another = () => add(['section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'references'].includes(p.current?.layout) ? p.current.layout : 'text');
+
+  // ---- the keyboard ----
+  const mac = /Mac|iP(hone|ad)/.test(navigator.platform);
+  if (mac) document.querySelectorAll('.p-ctx kbd, .p-keys kbd').forEach((el) => { el.textContent = el.textContent.replace('Ctrl+', '⌘').replace('Alt+', '⌥'); });
+  // Plain keys while the list has the attention; true when one was used.
+  function railKey(event) {
+    if (!editor.open || !p.current) return false;
+    if (event.key === '?') { $('keys-dialog').showModal(); return true; }
+    const erases = /^(Delete|Backspace)$/.test(event.key); // not a string: "Delete" is translated
+    if (!inRail) return erases; // nothing is chosen: not the slide by mistake
+    const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+    if (by) {
+      if (p.slides[p.index + by]) goTo(p.index + by, { extend: event.shiftKey });
+    } else if (erases) removeSlides();
+    else if (event.key === 'Escape' && picked.size > 1) { picked.clear(); drawRail(); } else return false;
+    return true;
+  }
+  const writing = (event) => event.target.closest?.('input, textarea, select, [contenteditable], dialog');
+  // Keys with Ctrl (Cmd on a Mac) or Alt, also from the viewer's own window.
+  function shortcut(event) {
+    if (!editor.open || p.presenting || event.defaultPrevented) return;
+    const key = event.key.toLowerCase();
+    const command = (event.ctrlKey || event.metaKey) && !event.altKey;
+    let run = null;
+    if (command && key === 's') run = () => { p.saveNow().catch(() => {}); };
+    else if (writing(event)) return;
+    else if (command && (key === 'z' || key === 'y')) run = () => travel(key === 'y' || event.shiftKey ? 1 : -1);
+    else if (command && key === 'm') run = another;
+    else if (command && key === 'd' && !items.any) run = double;
+    else if (command && key === 'a' && inRail) run = () => { items.clear(); picked = new Set(p.slides.map((slide) => slide._k)); drawRail(); };
+    else if (event.altKey && !event.ctrlKey && !event.metaKey && ['arrowup', 'arrowdown'].includes(key)) run = () => move(key === 'arrowup' ? -1 : 1);
+    if (!run) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    run();
+  }
+  window.addEventListener('keydown', shortcut, true);
+  // On the window: after presenter-items.js, which answers for elements.
+  for (const name of ['copy', 'cut']) {
+    window.addEventListener(name, (event) => {
+      if (!editor.open || p.presenting) return;
+      if (event.defaultPrevented) { taken = null; drawRail(); return; } // elements were taken
+      if (writing(event) || !getSelection().isCollapsed || !p.current) return;
+      event.preventDefault();
+      event.clipboardData.setData('text/plain', take(name === 'cut'));
+    });
+  }
+  window.addEventListener('paste', (event) => {
+    if (!editor.open || p.presenting || event.defaultPrevented || writing(event) || !taken) return;
+    if (event.clipboardData.getData('text/plain').trim() !== taken.text.trim()) return; // something else was copied since
+    event.preventDefault();
+    paste();
+  });
+  $('keys-btn').addEventListener('click', () => $('keys-dialog').showModal());
+  $('keys-close').addEventListener('click', () => $('keys-dialog').close());
+
+  // ---- the panel: this slide, its 3D model, the whole presentation ----
+  function tab(name) {
+    panel.dataset.tab = name;
+    $('panel-tabs').querySelectorAll('button').forEach((button) => button.setAttribute('aria-selected', String(button.dataset.tab === name)));
+    panel.querySelectorAll('[data-pane]').forEach((pane) => { pane.hidden = pane.dataset.pane !== name; });
+    if (name === 'deck') drawWorn();
+  }
+  $('panel-tabs').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button) tab(button.dataset.tab);
+  });
+  $('panel-tabs').addEventListener('keydown', (event) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const all = [...$('panel-tabs').children];
+    const to = all.at((all.findIndex((one) => one.dataset.tab === panel.dataset.tab) + by) % all.length);
+    tab(to.dataset.tab);
+    to.focus();
+  });
+  $('add-viewer').addEventListener('click', () => add('model'));
+  // The first slide as it looks in this presentation.
+  function drawWorn() {
+    const own = p.slides.find((slide) => slide.layout === 'title');
+    p.drawMade({ layout: 'title', title: own?.title?.trim() || $('talk-title').value.trim(), text: own?.text || '' }, $('design-thumb').firstElementChild, { thumb: true });
+  }
+
   $('skip-slide').addEventListener('change', (event) => change((slide) => {
     if (event.target.checked) slide.skip = true; else delete slide.skip;
   }));
@@ -494,6 +767,8 @@ export function createEditor(p) {
     if (!editor.open || !event.dataTransfer.files.length) return;
     event.preventDefault();
     const files = [...event.dataTransfer.files];
+    const deck = files.find(isDeck);
+    if (deck) { openInsert(deck); return; }
     // On a slide's empty picture: into it. Elsewhere on a slide: an element where it was
     // dropped. Beside the slide, or on one without room: a slide for each file, in order.
     const sheet = event.target.closest('.p-slide .p-canvas');
@@ -860,11 +1135,6 @@ export function createEditor(p) {
     });
     const { layout } = slide;
     const page = layout === 'page';
-    $('slide-heading').textContent = `Slide ${p.index + 1} of ${p.slides.length}`;
-    $('move-up').disabled = p.index === 0;
-    $('move-down').disabled = p.index >= p.slides.length - 1;
-    $('remove-slide').disabled = !removable(slide);
-    $('remove-slide').title = removable(slide) ? 'Delete this slide' : 'A page of the file cannot be deleted. Hide it instead.';
     $('skip-slide').checked = Boolean(slide.skip);
     show('form-layout', !page);
     show('editable-row', page && Boolean(data.editable_url));
@@ -909,6 +1179,7 @@ export function createEditor(p) {
     }
     const viewer = ['page', 'text', 'blank', 'model'].includes(layout);
     show('form-viewer', viewer);
+    show('no-viewer', !viewer && layout !== 'compare');
     if (viewer) {
       const model = modelsById[slide.model_id];
       $('viewer-heading').textContent = layout === 'model' || slide.box ? '3D model' : '3D model beside it';
@@ -951,8 +1222,9 @@ export function createEditor(p) {
       $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === (p.deck[key] || ''))));
     }
     const designed = designName(p.deck.design);
-    $('design-name').textContent = designed;
-    $('design-open').textContent = designed ? 'Change the design' : 'Choose a design';
+    $('design-name').textContent = designed || 'Plain';
+    if (panel.dataset.tab === 'deck') drawWorn();
+    $('design-open').textContent = 'Choose a design';
     show('deck-theme-row', !designed);
     show('accent-own', Boolean(designed));
     $('deck-font').options[0].hidden = !designed;
@@ -970,9 +1242,13 @@ export function createEditor(p) {
     editor.open = open;
     rail.hidden = !open;
     panel.hidden = !open;
+    $('form-add').hidden = !open;
+    $('saved-msg').hidden = !open;
     menu.hidden = true;
+    closeMenus();
     $('talk-name').hidden = open;
     $('talk-title').hidden = !open;
+    tab(panel.dataset.tab);
     $('talk-name').textContent = $('talk-title').value.trim() || $('talk-name').textContent;
     if (open) requestAnimationFrame(drawRail); // once the rail has its size
   }

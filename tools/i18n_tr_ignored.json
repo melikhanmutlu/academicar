@@ -88,6 +88,7 @@
   "box-shadow:0 10px 30px rgba(17,24,39,.12);font-size:14px;line-height:1.45"
  ],
  "js/present-package.js": [
+  ".p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #versions-dialog, #library-dialog, #remote-dialog, #audience, #edit-btn, #edit-panel, #rail, #form-add, #slide-menu, #item-menu, #keys-dialog, #insert-dialog, #saved-msg, #talk-title",
   ".p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #versions-dialog, #library-dialog, #remote-dialog, #audience, #edit-btn, #edit-panel, #rail, #talk-title",
   "<!doctype html>\\n{0}",
   "Content-Length",
@@ -154,21 +155,31 @@
   "left:0;right:0;top:2.6cqh;height:.5cqh;border:solid var(--s-ink);border-width:.35cqh 0 .12cqh;"
  ],
  "js/presenter-edit.js": [
+  "#layout-menu, #add-slide",
   ".is-before, .is-after",
+  ".p-ctx kbd, .p-keys kbd",
   ".p-slide .p-canvas",
+  ".p-stage, .p-edit, .p-bench",
+  "Alt+",
+  "Backspace",
+  "Ctrl+",
   "Escape",
   "Files",
   "Keep open on the next {0}",
   "Sonraki {0} slaytta da açık kalsın",
+  "Tab",
   "input, textarea",
   "input, textarea, [contenteditable]",
+  "input, textarea, select, [contenteditable], dialog",
   "{0} slides"
  ],
  "js/presenter-items.js": [
+  ".p-pop, [aria-controls$=\"-pop\"]",
   ".p-slide:not(.is-leaving) .p-canvas",
   ".p-stroke, .p-grab",
   ".p-text > :not(h2)",
   ".p-text h2",
+  ":scope > [data-add=\"{0}\"]",
   "Backspace",
   "Delete",
   "Enter",
@@ -531,6 +542,21 @@
  ],
  "paper_public.html": [
   "Content-Type"
+ ],
+ "presenter.html": [
+  "Alt+↑",
+  "Alt+↓",
+  "Ctrl+A",
+  "Ctrl+C",
+  "Ctrl+D",
+  "Ctrl+M",
+  "Ctrl+S",
+  "Ctrl+V",
+  "Ctrl+X",
+  "Ctrl+Y",
+  "Ctrl+Z",
+  "Del",
+  "Enter"
  ],
  "pricing.html": [
   "AcademicAR",

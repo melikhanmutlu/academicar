@@ -18,6 +18,7 @@ from app import (
     sweep_orphaned_temp_artifacts,
     warn_if_storage_low,
 )
+from talk_import import read_next_insert
 
 
 def main() -> None:
@@ -58,6 +59,12 @@ def main() -> None:
                 processed = process_next_attachment_preview(app)
             except Exception:
                 app.logger.exception("Unexpected error in presentation preview processing")
+                processed = False
+        if not processed:
+            try:
+                processed = read_next_insert(app)
+            except Exception:
+                app.logger.exception("Unexpected error in reading slides for a presentation")
                 processed = False
         if time.monotonic() - last_report_check >= report_check_interval:
             last_report_check = time.monotonic()

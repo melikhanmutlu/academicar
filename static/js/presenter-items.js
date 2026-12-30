@@ -55,7 +55,26 @@ export function createItems(p, change, upload) {
   let cropping = false; // the chosen picture's frame now chooses what is seen of it
   let typing = false; // the chosen text is being typed on the slide
   let copied = null;
-  const items = { shown, key, drop: (files, event) => addFiles(files, pointAt(event)) };
+  const items = {
+    shown, key, remove: () => remove(), duplicate: () => duplicate(), raise: (by) => raise(by),
+    drop: (files, event) => addFiles(files, pointAt(event)),
+    get any() { return numbers().length > 0; },
+    clear() { if (chosen) choose(null); },
+    forget() { copied = null; },
+    take, paste: () => { if (copied) duplicate(copied.items, copied.key === slide()._k ? 3 : 0); },
+    // A right click: on an element of the slide, chosen from then on.
+    point(event) {
+      const what = holds(slide()) && !typing ? hit(event.target) : null;
+      if (what?.item === undefined) return false;
+      if (!numbers().includes(what.item)) choose(what);
+      return true;
+    },
+    menu() {
+      $('menu-paste').disabled = !copied;
+      $('menu-front').disabled = !chosenItem() || chosen.item >= slide().items.length - 1;
+      $('menu-back').disabled = !chosen?.item;
+    },
+  };
 
   const slide = () => p.current;
   const sheet = () => pane.querySelector('.p-slide:not(.is-leaving) .p-canvas');
@@ -709,19 +728,31 @@ export function createItems(p, change, upload) {
     const kind = event.target.closest('button[data-add]')?.dataset.add;
     if (!kind || !sheet()) return;
     if (kind === 'media') { file.click(); return; }
-    if (kind === 'shape' || kind === 'icon') { openPicks($(`${kind}-picks`).hidden ? kind : null); return; }
+    if (kind === 'shape' || kind === 'icon') { openPicks($(`${kind}-pop`).hidden ? kind : null); return; }
+    openPicks(null);
     addNew(kind);
   });
-  // The shapes and icons to choose from, opened under the buttons.
+  // The shapes and icons to choose from, opened under their button.
   function openPicks(kind) {
     for (const name of ['shape', 'icon']) {
       const box = $(`${name}-picks`);
+      const pop = $(`${name}-pop`);
+      const button = $('form-add').querySelector(`:scope > [data-add="${name}"]`);
       if (name === kind && !box.childElementCount) box.append(...picks(name, (value) => { addNew(name, value); openPicks(null); }));
-      box.hidden = name !== kind;
-      $('form-add').querySelector(`[data-add="${name}"]`).setAttribute('aria-expanded', String(name === kind));
+      pop.hidden = name !== kind;
+      button.setAttribute('aria-expanded', String(name === kind));
+      if (name !== kind) continue;
+      const at = button.getBoundingClientRect();
+      pop.style.top = `${at.bottom + 8}px`;
+      pop.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - pop.offsetWidth - 8))}px`;
     }
-    if (kind) $(`${kind}-picks`).scrollIntoView({ block: 'nearest' });
   }
+  document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.p-pop, [aria-controls$="-pop"]')) openPicks(null); }, true);
+  $('form-add').addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !document.querySelector('.p-pop:not([hidden])')) return;
+    event.stopPropagation();
+    openPicks(null);
+  });
   function picks(kind, done) {
     const all = kind === 'shape' ? p.kit.shapeNames : p.kit.iconNames;
     return all.map(([value, label]) => {
@@ -956,10 +987,14 @@ export function createItems(p, change, upload) {
       const taken = p.editing && !writing(event) && !typing ? chosenItems() : [];
       if (!taken.length || !getSelection().isCollapsed) return;
       event.preventDefault();
-      event.clipboardData.setData('text/plain', taken.map((item) => item.text || '').join('\n') || ' ');
-      copied = { items: clone(taken), key: slide()._k };
-      if (name === 'cut') { copied.key = null; remove(); }
+      event.clipboardData.setData('text/plain', take(name === 'cut'));
     });
+  }
+  function take(cut) {
+    const taken = chosenItems();
+    copied = { items: clone(taken), key: slide()._k };
+    if (cut) { copied.key = null; remove(); }
+    return taken.map((item) => item.text || '').join('\n') || ' ';
   }
   // A picture copied elsewhere, or an element copied here.
   document.addEventListener('paste', (event) => {
@@ -1077,22 +1112,23 @@ export function createItems(p, change, upload) {
   $('item-back').addEventListener('click', () => raise(-1));
   $('item-copy').addEventListener('click', () => duplicate());
   $('item-remove').addEventListener('click', remove);
+  $('item-close').addEventListener('click', () => choose(null));
   $('place-reset').addEventListener('click', () => { chosen = null; change((s) => { delete s.place; }); });
 
   function form() {
     const s = slide();
-    $('form-add').hidden = !holds(s);
+    $('form-add').querySelectorAll('[data-add]').forEach((button) => { button.disabled = !holds(s); });
     const item = chosenItem();
     const part = chosen?.part;
     const many = chosen?.many;
     $('add-layer').hidden = !p.ownModel(s) && !p.heldFrom(s) ? true : p.layerNames().length < 2;
     $('place-row').hidden = !s?.place;
-    $('form-item').hidden = !item && !part && !many;
-    if (!item && !part && !many) return;
+    const own = Boolean(item || many || (part && part !== 'model')); // the model has a form of its own
+    $('edit-panel').classList.toggle('has-item', own);
+    if (!own) return;
     const text = item?.type === 'text';
     const words = text || part === 'title' || part === 'text';
     const line = isLine(item);
-    if (part === 'model') { $('form-item').hidden = true; return; } // it has a form of its own
     $('item-heading').textContent = many ? `${many.length} elements` : part ? PARTS[part] : NAMES[item.type];
     const on = (id, yes) => { $(id).hidden = !yes; };
     const layer = item?.type === 'layer';
@@ -1120,7 +1156,7 @@ export function createItems(p, change, upload) {
     on('table-note', table);
     on('item-align-tools', item || many);
     for (const where of ['across', 'down']) $('item-align-tools').querySelector(`[data-where="${where}"]`).disabled = !(many?.length > 2);
-    on('item-in-turn', many);
+    on('item-in-turn-row', many);
     on('item-click-row', item || many);
     on('item-turn-row', item && !line);
     on('item-media-row', item?.type === 'media');
@@ -1131,9 +1167,9 @@ export function createItems(p, change, upload) {
     on('item-fill-row', item && item.type !== 'media' && !line);
     on('item-weight-row', item && (box || line));
     on('item-loop-row', item?.type === 'media' && p.isVideo(item.media));
-    on('item-tools', item || many);
-    on('item-front', item);
-    on('item-back', item);
+    on('item-copy', item || many);
+    on('item-remove', item || many);
+    on('item-order', item);
     const first = item || (many && s.items[many[0]]);
     if (first) {
       const clicks = Math.max(p.stepCount(s) + 1, 4);

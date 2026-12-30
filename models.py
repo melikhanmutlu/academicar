@@ -236,6 +236,20 @@ class TalkVersion(db.Model):
     saved_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
 
+class TalkInsert(db.Model):
+    """A PowerPoint file whose slides go into a presentation that exists
+    (talk_import.py): read by the worker, then chosen from in the editor."""
+
+    __tablename__ = "talk_inserts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("project_attachments.id", ondelete="CASCADE"), nullable=False, index=True)
+    file = db.Column(db.String(120), nullable=False)
+    state = db.Column(db.String(12), nullable=False, default="waiting", index=True)  # waiting, working, ready, failed
+    slides = db.Column(db.JSON, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+
 class LibrarySlide(db.Model):
     """A slide a person kept to use in other presentations (talk_library.py)."""
 
