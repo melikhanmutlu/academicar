@@ -461,8 +461,7 @@ def serve_scene_ar(unique_id, scene_id, ext):
     (and scene AR); only while the variant is ready."""
     from flask import send_from_directory
 
-    from app import is_uuid, paper_visible_to_request
-    from licensing import model_is_accessible
+    from app import is_uuid, model_open_to_request, paper_visible_to_request
     from services.r2_mirror import ensure_local
 
     if not is_uuid(unique_id):
@@ -471,7 +470,7 @@ def serve_scene_ar(unique_id, scene_id, ext):
     scene = db.session.get(ModelScene, scene_id)
     if not model or not scene or scene.model_id != model.id or scene.ar_status != "ready":
         abort(404)
-    if not paper_visible_to_request(model.paper) or not model_is_accessible(model):
+    if not paper_visible_to_request(model.paper) or not model_open_to_request(model):
         abort(404)
     if not scene_ar_enabled(model):
         abort(404)
@@ -495,12 +494,11 @@ def serve_scene_ar(unique_id, scene_id, ext):
 def scene_ar_status(model_id, scene_id):
     """A scene's AR variant status and file URLs, polled by the viewer while the
     worker builds it; same visibility rules as the model's viewer."""
-    from app import paper_visible_to_request
-    from licensing import model_is_accessible
+    from app import model_open_to_request, paper_visible_to_request
 
     model = _load_model(model_id)
     scene = _model_scene_or_404(model, scene_id)
-    if not paper_visible_to_request(model.paper) or not model_is_accessible(model) or not scenes_enabled(model):
+    if not paper_visible_to_request(model.paper) or not model_open_to_request(model) or not scenes_enabled(model):
         abort(404)
     data = scene_to_dict(scene, model)
     response = jsonify({key: data[key] for key in ("id", "ar_status", "ar_glb_url", "ar_usdz_url")})
@@ -513,7 +511,7 @@ def scene_resolver(public_id):
     """Public scene link. Same access rules as the model QR resolver: always a
     302 to the viewer, the 410/403 explanation page, or a 404."""
     from analytics import track_event
-    from app import paper_visible_to_request, private_project_response
+    from app import model_open_to_request, paper_visible_to_request, private_project_response
 
     scene = ModelScene.query.filter_by(public_id=public_id).first()
     if not scene:
@@ -525,7 +523,7 @@ def scene_resolver(public_id):
     if not paper_visible_to_request(model.paper):
         return private_project_response(model.paper)
     status = model_access_status(model)
-    if status != "active":
+    if not model_open_to_request(model):
         is_owner = current_user.is_authenticated and current_user.id == model.user_id
         return (
             render_template(

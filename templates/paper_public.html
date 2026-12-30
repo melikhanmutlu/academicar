@@ -15,7 +15,9 @@
 {% endblock %}
 
 {% block content %}
-{% set viewable_models = active_models(paper) %}
+{% set viewable = namespace(models=[]) %}
+{% for m in paper.models if model_open_to_request(m) %}{% set viewable.models = viewable.models + [m] %}{% endfor %}
+{% set viewable_models = viewable.models %}
 <div class="app-shell py-10 pb-10">
   <section class="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-5 mb-8 public-hero-grid">
     <div class="surface paper-hero rounded-xl p-6 sm:p-7 reveal-up">
@@ -102,7 +104,7 @@
   <section class="mb-8">
     {% set ns = namespace(active=[]) %}
     {% for m in paper.models %}
-      {% if model_access_status(m) == 'active' %}{% set ns.active = ns.active + [m] %}{% endif %}
+      {% if model_open_to_request(m) %}{% set ns.active = ns.active + [m] %}{% endif %}
     {% endfor %}
     <div class="public-models-heading flex flex-wrap items-end justify-between gap-4 mb-5">
       <h2 class="font-serif text-3xl font-semibold text-[#111827]">3D / AR models</h2>
@@ -151,6 +153,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <h3 class="font-serif text-2xl font-semibold text-[#111827] truncate" title="{{ m.display_name or m.original_filename }}">{{ m.display_name or m.original_filename }}</h3>
                   <span class="detail-chip">{{ format_file_size(m.file_size) }}</span>
+                  {% if model_access_status(m) == 'expired' %}<span class="detail-chip" title="Visitors cannot open this model">Expired</span>{% endif %}
                 </div>
                 {% if m.description %}<p class="text-sm text-[#64748b] mt-2 line-clamp-2">{{ m.description }}</p>{% endif %}
                 {% if m.collage_path %}

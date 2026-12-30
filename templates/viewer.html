@@ -1685,6 +1685,9 @@
           <p class="text-[11px] uppercase tracking-[0.18em] text-white/55">Live spatial viewer</p>
           <h1 class="font-serif text-xl sm:text-2xl font-semibold mt-0.5 line-clamp-1 break-all">{{ model.display_name or model.original_filename }}</h1>
           <p class="text-sm text-white/60 mt-1 line-clamp-1">{{ paper.title }}</p>
+          {% if access_expired is defined and access_expired %}
+            <p class="viewer-expired-note" role="note">This model's access has expired. Only admins can open it.</p>
+          {% endif %}
           {% if model.license_type == 'institutional' and model.institution %}
             <p class="text-xs text-white/45 mt-1 line-clamp-1 flex items-center gap-1.5">
               {% if model.institution.logo_path %}

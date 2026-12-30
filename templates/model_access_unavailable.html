@@ -14,34 +14,8 @@
 {% block content %}
 {# Owners go back to their management page, visitors to the public one. #}
 {% set landing_url = (url_for('project_detail', slug=paper.slug) if is_owner else project_landing_url(paper)) if paper else url_for('landing') %}
-<main class="model-unavail-shell">
-  <div class="model-unavail-card reveal-up">
-
-    <!-- Status icon -->
-    <div class="model-unavail-icon model-unavail-icon--{{ status or 'unavailable' }}">
-      {% if status == "expired" %}
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-      {% elif status == "queued" or status == "processing" %}
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-      {% elif status == "failed" %}
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      {% else %}
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      {% endif %}
-    </div>
-
-    <!-- Headline -->
-    <div class="model-unavail-eyebrow">
-      {% if status == "expired" %}Link expired
-      {% elif status == "queued" %}Processing — queued
-      {% elif status == "processing" %}Processing — converting
-      {% elif status == "failed" %}Conversion failed
-      {% elif status == "disabled" %}Link disabled
-      {% elif status == "private" %}Private project
-      {% else %}Access unavailable
-      {% endif %}
-    </div>
-
+<div class="model-unavail">
+  <div class="model-unavail-copy">
     <h1 class="model-unavail-title">
       {% if status == "expired" and is_owner %}
         This model's access has expired.
@@ -82,50 +56,17 @@
       {% endif %}
     </p>
 
-    <!-- Project metadata panel -->
-    {% if paper %}
-    <div class="model-unavail-meta">
-      <div class="model-unavail-meta-row">
-        <span class="model-unavail-meta-label">Project</span>
-        <span class="model-unavail-meta-value">{{ paper.title }}</span>
-      </div>
-      {% if paper.authors %}
-      <div class="model-unavail-meta-row">
-        <span class="model-unavail-meta-label">Authors</span>
-        <span class="model-unavail-meta-value">{{ paper.authors }}</span>
-      </div>
-      {% endif %}
-      <div class="model-unavail-meta-row">
-        <span class="model-unavail-meta-label">Model</span>
-        <span class="model-unavail-meta-value">{{ model.display_name or model.original_filename or "3D model" }}</span>
-      </div>
-      <div class="model-unavail-meta-row">
-        <span class="model-unavail-meta-label">Access tier</span>
-        <span class="model-unavail-meta-value model-unavail-plan">
-          <span class="model-unavail-plan-dot model-unavail-plan-dot--{{ model.license_type or 'free' }}"></span>
-          {{ get_license_plan(model.license_type).label }}
-        </span>
-      </div>
-      {% if status == "expired" and model.access_expires_at %}
-      <div class="model-unavail-meta-row">
-        <span class="model-unavail-meta-label">Ended</span>
-        <span class="model-unavail-meta-value">{{ model.access_expires_at.strftime('%b %d, %Y') }}</span>
-      </div>
-      {% endif %}
-    </div>
-    {% endif %}
-
     <!-- CTAs -->
     <div class="model-unavail-actions">
       {% if status == "expired" %}
         {% if is_owner and model.license_type == "institutional" and model.institution %}
           {% set admin_emails = institution_admin_emails(model.institution_id) %}
           {% if admin_emails %}
-            <a href="mailto:{{ admin_emails|join(',') }}?subject={{ ('AcademicAR: please renew ' ~ model.institution.name ~ ' access')|urlencode }}" class="btn-primary">Email your institution admin</a>
+            <a href="mailto:{{ admin_emails|join(',') }}?subject={{ ('AcademicAR: please renew ' ~ model.institution.name ~ ' access')|urlencode }}" class="lp-btn lp-btn-dark">Email your institution admin</a>
           {% else %}
-            <a href="{{ url_for('contact_info') }}" class="btn-primary">Contact AcademicAR</a>
+            <a href="{{ url_for('contact_info') }}" class="lp-btn lp-btn-dark">Contact AcademicAR</a>
           {% endif %}
-          <a href="{{ landing_url }}" class="btn-secondary">Go to project page</a>
+          <a href="{{ landing_url }}" class="lp-btn lp-btn-ghost">Go to project page</a>
         {% elif is_owner %}
           {% set upgrade_options = model_upgrade_options(model) %}
           {# Open the plan page with this plan preselected (coupon field,
@@ -140,35 +81,77 @@
             </div>
             <p class="model-unavail-coupon-hint">Have a coupon code? You can enter it on the next step, before payment.</p>
           {% endif %}
-          <a href="{{ landing_url }}" class="btn-secondary">Go to project page</a>
+          <a href="{{ landing_url }}" class="lp-btn lp-btn-ghost">Go to project page</a>
         {% else %}
           {# A visitor cannot renew someone else's model: send them to the
              project; licensing info is secondary. #}
-          <a href="{{ landing_url }}" class="btn-primary">Go to project page</a>
-          <a href="{{ url_for('landing') }}" class="btn-secondary">Learn about AcademicAR</a>
+          <a href="{{ landing_url }}" class="lp-btn lp-btn-dark">Go to project page</a>
+          <a href="{{ url_for('landing') }}" class="lp-btn lp-btn-ghost">Learn about AcademicAR</a>
         {% endif %}
       {% elif status == "queued" or status == "processing" %}
-        <button type="button" onclick="location.reload()" class="btn-primary">Refresh now</button>
-        <a href="{{ landing_url }}" class="btn-secondary">Go to project page</a>
+        <button type="button" onclick="location.reload()" class="lp-btn lp-btn-dark">Refresh now</button>
+        <a href="{{ landing_url }}" class="lp-btn lp-btn-ghost">Go to project page</a>
       {% elif status == "disabled" %}
-        <a href="{{ url_for('landing') }}" class="btn-primary">Learn about AcademicAR</a>
+        <a href="{{ url_for('landing') }}" class="lp-btn lp-btn-dark">Learn about AcademicAR</a>
       {% elif status == "private" %}
-        {% if not current_user.is_authenticated %}<a href="{{ url_for('auth.login', next=request.script_root ~ (request.full_path if request.query_string else request.path)) }}" class="btn-primary">I'm the author &mdash; log in</a>{% endif %}
-        <a href="{{ url_for('landing') }}" class="btn-secondary">Learn about AcademicAR</a>
+        {% if not current_user.is_authenticated %}<a href="{{ url_for('auth.login', next=request.script_root ~ (request.full_path if request.query_string else request.path)) }}" class="lp-btn lp-btn-dark">I'm the author &mdash; log in</a>{% endif %}
+        <a href="{{ url_for('landing') }}" class="lp-btn lp-btn-ghost">Learn about AcademicAR</a>
       {% else %}
-        <a href="{{ landing_url }}" class="btn-primary">Go to project page</a>
-        <a href="{{ url_for('landing') }}" class="btn-secondary">Learn about AcademicAR</a>
+        <a href="{{ landing_url }}" class="lp-btn lp-btn-dark">Go to project page</a>
+        <a href="{{ url_for('landing') }}" class="lp-btn lp-btn-ghost">Learn about AcademicAR</a>
       {% endif %}
     </div>
 
     <!-- Footer note -->
     {% if status not in ("disabled", "private") %}
     <p class="model-unavail-note">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      <span>The QR code and viewer link for this model are permanently reserved and will work again once access is restored.</span>
+      The QR code and viewer link for this model are permanently reserved and will work again once access is restored.
     </p>
     {% endif %}
-
   </div>
-</main>
+
+  {# The printed label the code sits on: what the reader scanned, and its state. #}
+  <div class="model-unavail-desk">
+    <div class="model-unavail-label">
+      {% if paper %}
+      <div class="model-unavail-label-head">
+        <p class="model-unavail-label-title">{{ paper.title }}</p>
+        {% if paper.authors %}<p class="model-unavail-label-authors">{{ paper.authors }}</p>{% endif %}
+      </div>
+      {% else %}
+      <div class="model-unavail-label-head" aria-hidden="true"><i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i></div>
+      {% endif %}
+      <div class="model-unavail-label-body">
+        <div class="model-unavail-code is-{{ status or 'unavailable' }}">
+          {% if paper and model and status != "disabled" %}
+          <img src="{{ url_for('qr_image', model_id=model.id) }}" alt="QR code of this model" width="200" height="200">
+          {% else %}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          {% endif %}
+        </div>
+        {% if paper and model %}
+        <dl class="model-unavail-facts">
+          <div><dt>Model</dt><dd>{{ model.display_name or model.original_filename or "3D model" }}</dd></div>
+          <div><dt>Access tier</dt><dd>{{ get_license_plan(model.license_type).label }}</dd></div>
+          {% if status == "expired" and model.access_expires_at %}
+          <div><dt>Ended</dt><dd>{{ model.access_expires_at.strftime('%b %d, %Y') }}</dd></div>
+          {% endif %}
+        </dl>
+        {% else %}
+        <div class="model-unavail-facts" aria-hidden="true"><i class="model-unavail-bar"></i><i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i></div>
+        {% endif %}
+      </div>
+      <p class="model-unavail-state is-{{ status or 'unavailable' }}">
+        {% if status == "expired" %}Link expired
+        {% elif status == "queued" %}Processing — queued
+        {% elif status == "processing" %}Processing — converting
+        {% elif status == "failed" %}Conversion failed
+        {% elif status == "disabled" %}Link disabled
+        {% elif status == "private" %}Private project
+        {% else %}Access unavailable
+        {% endif %}
+      </p>
+    </div>
+  </div>
+</div>
 {% endblock %}

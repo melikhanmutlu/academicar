@@ -870,3 +870,6 @@ html[data-design="b"].b-split[data-split-active="right"] #controlPanel:hover { o
 html[data-design="b"] .viewer-toolbar[data-target="right"] { border-color: var(--b-accent); }
 html[data-design="b"] .viewer-toolbar .viewer-tool-btn.b-off { opacity: 0.35; cursor: default; }
 html[data-design="b"] .b-split-bar button[data-split-link][aria-pressed="true"] { background: var(--b-accent); color: #fff; }
+
+/* An admin looking at a model whose access window has ended. */
+.viewer-expired-note { margin: 8px 0 0; padding-left: 10px; border-left: 3px solid #ff682c; font-size: 12px; line-height: 1.45; }

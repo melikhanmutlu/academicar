@@ -300,6 +300,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "get_license_plan": get_license_plan,
             "model_resolver_url": model_resolver_url,
             "model_access_status": model_access_status,
+            "model_open_to_request": model_open_to_request,
             "model_upgrade_options": model_upgrade_options,
             "institution_admin_emails": institution_admin_emails,
             "upload_funding_context": upload_funding_context,
@@ -3026,6 +3027,15 @@ def paper_visible_to_request(paper: Paper) -> bool:
     if not current_user.is_authenticated:
         return False
     return current_user.id == paper.user_id or bool(current_user.is_admin) or can_edit_project(paper)
+
+
+def model_open_to_request(model: Model3D) -> bool:
+    """A model opens while its access window runs; a signed-in admin can also
+    open one whose window has ended. Nobody else's access changes."""
+    status = model_access_status(model)
+    return status == "active" or (
+        status == "expired" and current_user.is_authenticated and bool(current_user.is_admin)
+    )
 
 
 def private_project_response(paper: Paper):
@@ -7004,7 +7014,9 @@ def register_routes(app: Flask) -> None:
             return _private_project_response(model.paper)
         status = model_access_status(model)
         is_owner = current_user.is_authenticated and current_user.id == model.user_id
-        if status != "active":
+        # An embedded viewer shows what visitors get, also to an admin.
+        embedded = request.args.get("embed") in ("true", "1")
+        if status != "active" and (embedded or not model_open_to_request(model)):
             return (
                 render_template(
                     "model_access_unavailable.html",
@@ -7050,7 +7062,6 @@ def register_routes(app: Flask) -> None:
             active_scene_id = None
         # An embedded viewer shows visitors' view: no owner tools, and the model's
         # saved embed settings (the owner's Embed page previews unsaved ones via ?cfg=).
-        embedded = request.args.get("embed") in ("true", "1")
         embed_cfg = None
         if embedded:
             preview = None
@@ -7072,6 +7083,7 @@ def register_routes(app: Flask) -> None:
             annotations=annotations, scale_reference=scale_ref,
             dimensions_cm=format_model_dimensions_cm(model),
             is_owner=can_edit,
+            access_expired=status == "expired",
             embed_cfg=embed_cfg,
             scenes=scenes,
             active_scene_id=active_scene_id,
@@ -7102,7 +7114,7 @@ def register_routes(app: Flask) -> None:
         )
         items = []
         for candidate in candidates:
-            if (candidate.processing_status or "ready") != "ready" or model_access_status(candidate) != "active":
+            if (candidate.processing_status or "ready") != "ready" or not model_open_to_request(candidate):
                 continue
             paper = papers[candidate.paper_id]
             if paper_is_deleted(paper) or not _paper_visible_to_request(paper):
@@ -7159,7 +7171,7 @@ def register_routes(app: Flask) -> None:
         if not _paper_visible_to_request(model.paper):
             return _private_project_response(model.paper)
         status = model_access_status(model)
-        if status != "active":
+        if not model_open_to_request(model):
             is_owner = current_user.is_authenticated and current_user.id == model.user_id
             return (
                 render_template(
@@ -7215,7 +7227,7 @@ def register_routes(app: Flask) -> None:
         model = db.session.get(Model3D, unique_id)
         if not model:
             abort(404)
-        if not _paper_visible_to_request(model.paper) or not model_is_accessible(model):
+        if not _paper_visible_to_request(model.paper) or not model_open_to_request(model):
             abort(404)
         if filename in ("model.usdz", "ar.glb") and not plan_supports_feature(model.license_type, "ar"):
             abort(403)
@@ -12569,7 +12581,7 @@ def register_routes(app: Flask) -> None:
         model = db.session.get(Model3D, model_id)
         if not model:
             abort(404)
-        if not _paper_visible_to_request(model.paper) or not model_is_accessible(model):
+        if not _paper_visible_to_request(model.paper) or not model_open_to_request(model):
             abort(404)
         if not plan_supports_feature(model.license_type, "annotations"):
             return jsonify([])

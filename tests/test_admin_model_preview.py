@@ -97,3 +97,47 @@ def test_admin_sees_poster_of_expired_model(client, app):
     assert client.get(f"/files/{model_id}/poster.png").status_code == 404
     _login_admin(client)
     assert client.get(f"/files/{model_id}/poster.png").status_code == 200
+
+
+def _expired_model(app):
+    from datetime import UTC, datetime, timedelta
+    model_id, slug = _private_model(app)
+    with app.app_context():
+        model = db.session.get(Model3D, model_id)
+        model.paper.visibility = "public"
+        model.paper.is_public = True
+        model.public_id = "expired-qr"
+        model.access_expires_at = datetime.now(UTC) - timedelta(days=3)
+        db.session.commit()
+    return model_id, slug
+
+
+def test_admin_can_open_expired_model(client, app):
+    register(client)
+    model_id, slug = _expired_model(app)
+    _login_admin(client)
+    page = client.get(f"/view/{model_id}")
+    assert page.status_code == 200
+    assert "Only admins can open it." in page.get_data(as_text=True)
+    assert client.get(f"/files/{model_id}/model.glb").status_code == 200
+    assert client.get("/m/expired-qr").status_code == 302
+    assert f"/view/{model_id}" in client.get(f"/p/{slug}").get_data(as_text=True)
+    # An embed shows what visitors get.
+    assert client.get(f"/view/{model_id}?embed=true").status_code == 410
+
+
+def test_expired_model_stays_closed_for_everyone_else(client, app):
+    register(client)
+    model_id, slug = _expired_model(app)
+
+    def closed():
+        assert client.get(f"/view/{model_id}").status_code == 410
+        assert client.get(f"/files/{model_id}/model.glb").status_code == 404
+        assert client.get("/m/expired-qr").status_code == 410
+        assert f"/view/{model_id}" not in client.get(f"/p/{slug}").get_data(as_text=True)
+
+    closed()  # the owner
+    client.post("/auth/logout")
+    closed()  # a visitor
+    register(client, email="other@example.com")
+    closed()  # another account
