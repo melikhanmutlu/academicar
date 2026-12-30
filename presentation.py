@@ -38,6 +38,7 @@ from flask import (
     Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for,
 )
 from flask_login import current_user, login_required
+from flask_wtf.csrf import generate_csrf
 from sqlalchemy.exc import SQLAlchemyError
 
 from collaborators import can_edit_project
@@ -1075,6 +1076,17 @@ def other_models(slug, attachment_id):
         ]}
         for other in projects if other.id != project.id and _presentable_models(other)
     ]})
+
+
+@presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/token")
+@login_required
+def presenter_token(slug, attachment_id):
+    """A fresh CSRF token: a talk stays open longer than one lives, and the
+    page may be a copy saved for offline use days ago."""
+    _presenter_material_or_abort(slug, attachment_id)
+    response = jsonify({"csrf": generate_csrf()})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present")

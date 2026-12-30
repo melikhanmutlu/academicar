@@ -14,9 +14,7 @@ export function createLibrary(p) {
   const says = (text, bad = false) => { note.textContent = text; note.classList.toggle('is-error', bad); };
   const reason = (error) => (error.message && !(error instanceof TypeError) ? error.message : 'This needs internet. Check the connection and try again.');
   async function ask(path, body) {
-    const response = await fetch(p.data.library_url + path, body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': p.data.csrf }, body: JSON.stringify(body) }
-      : { cache: 'no-store' });
+    const response = await (body ? p.postJson(p.data.library_url + path, body) : fetch(p.data.library_url + path, { cache: 'no-store' }));
     const answer = await response.json().catch(() => ({}));
     if (!response.ok || !answer.ok) throw new Error(answer.error || '');
     return answer;

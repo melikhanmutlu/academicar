@@ -1222,17 +1222,33 @@ function save() {
 // Everything typed so far is on the server.
 const savesDone = () => (saveTimer ? save() : saving);
 
+// Everything this page sends to the server. Its token runs out after an hour,
+// sooner than many talks: a refused request gets a fresh one and goes again.
+let newToken = null;
+async function post(url, { headers, ...options } = {}) {
+  const send = () => fetch(url, { method: 'POST', credentials: 'same-origin', ...options, headers: { ...headers, 'X-CSRFToken': data.csrf } });
+  const used = data.csrf;
+  const response = await send();
+  if (response.status !== 400 || (await response.clone().json().catch(() => ({}))).code !== 'csrf_expired') return response;
+  if (used === data.csrf) {
+    // 'reload': past the service worker's saved copies.
+    newToken ||= fetch(data.token_url, { cache: 'reload', credentials: 'same-origin' }).then((answer) => answer.json())
+      .then(({ csrf }) => { data.csrf = csrf; }).finally(() => { newToken = null; });
+    try { await newToken; } catch { return response; }
+  }
+  return send();
+}
+const postJson = (url, body, options) => post(url, { ...options, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
 async function sendSlides() {
   const title = document.getElementById('talk-title')?.value;
   const body = JSON.stringify({ ...JSON.parse(talkJson()), page_count: pageCount, title });
   savedMsg.textContent = 'Saving…';
   try {
-    const response = await fetch(data.save_url, {
-      method: 'POST',
+    const response = await post(data.save_url, {
       // Typed text still saves when the page closes (browsers cap this at 64 KB).
       keepalive: body.length < 20000,
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': data.csrf },
+      headers: { 'Content-Type': 'application/json' },
       body,
     });
     if (!response.ok) throw new Error(String(response.status));
@@ -1260,8 +1276,7 @@ async function openVersions() {
       const { createVersions } = await import(data.versions_js);
       versions = createVersions({
         url: data.versions_url,
-        csrf: data.csrf,
-        saveNow, reload,
+        postJson, saveNow, reload,
       });
     }
   } catch {
@@ -1283,6 +1298,7 @@ async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
+      post, postJson,
       kit, colorOf, canvasShape, createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, onSlide, placeModel, looks, lookKey,
       get editing() { return isEditing(); },
       redraw() { show(index); },
@@ -1559,10 +1575,7 @@ if (shareDialog) {
     toggle.disabled = true;
     try {
       await savesDone(); // an older save must not land after the link
-      const response = await fetch(data.share_url, {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': data.csrf },
-        body: JSON.stringify({ on: !data.links.talk }),
-      });
+      const response = await postJson(data.share_url, { on: !data.links.talk });
       const answer = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(answer.error);
       data.links.talk = answer.url;
@@ -1659,7 +1672,7 @@ async function start() {
     const { createStage } = await import(data.stage_js);
     stageTools = createStage(stageKit = {
       stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify, resetView,
-      modelsById, liveUrl: data.live_url, csrf: data.csrf,
+      modelsById, liveUrl: data.live_url, postJson,
       get isBlack() { return blackEl.classList.contains('is-on'); },
       get clock() { return stageTools.clock; },
       get deck() { return deck; },

@@ -496,6 +496,28 @@ def test_ready_designs_are_the_ones_the_page_can_draw(app, client):
     assert client.post(f"/projects/{slug}/talks", data={"start": "research"}).headers["Location"].endswith("edit=1&design=1")
 
 
+def test_a_talk_open_for_hours_gets_a_fresh_token(app, client):
+    _, _, slug = _make_model(app)
+    _login(client)
+    base = f"/p/{slug}/materials/{_new_talk(client, slug, start='blank')}/present"
+    body = {"deck": {}, "slides": [{"layout": "text", "title": "Late"}]}
+    app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        # What presenter.js post() goes by: this code, then this address.
+        refused = client.post(f"{base}/slides", json=body, headers={"X-CSRFToken": "old"})
+        assert (refused.status_code, refused.get_json()["code"]) == (400, "csrf_expired")
+        answer = client.get(f"{base}/token")
+        assert answer.headers["Cache-Control"] == "no-store"
+        token = answer.get_json()["csrf"]
+        assert client.post(f"{base}/slides", json=body, headers={"X-CSRFToken": token}).status_code == 200
+        assert "csrf" not in (app.test_client().get(f"{base}/token").get_json(silent=True) or {})
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = False
+    # Nothing in presenter mode sends the page's own token past post().
+    scripts = [path.read_text(encoding="utf-8") for path in (Path(app.root_path) / "static/js").glob("presenter*.js")]
+    assert sum(script.count("X-CSRFToken") for script in scripts) == 1
+
+
 def test_copied_talk_has_its_own_files_and_no_link(app, client):
     _, paper_id, slug = _make_model(app)
     _login(client)

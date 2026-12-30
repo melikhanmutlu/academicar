@@ -175,7 +175,7 @@ export function createEditor(p) {
     event.currentTarget.disabled = true;
     try {
       await p.saveNow();
-      const response = await fetch(data.editable_url, { method: 'POST', headers: { 'X-CSRFToken': data.csrf } });
+      const response = await p.post(data.editable_url);
       if (!response.ok) throw new Error('');
       p.reload();
     } catch {
@@ -317,7 +317,7 @@ export function createEditor(p) {
     if (!library) {
       const { createLibrary } = await import(data.library_js);
       library = createLibrary({
-        data, thumbnail,
+        data, thumbnail, postJson: p.postJson,
         insert(slide, needed) {
           needed.forEach((model) => { modelsById[model.id] ||= model; });
           models = Object.values(modelsById);
@@ -449,7 +449,7 @@ export function createEditor(p) {
     const body = new FormData();
     body.append('file', file);
     try {
-      const response = await fetch(data.media_url, { method: 'POST', body, headers: { 'X-CSRFToken': data.csrf }, credentials: 'same-origin' });
+      const response = await p.post(data.media_url, { body });
       const answer = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(answer.error || 'The file could not be uploaded. Try again.');
       status('');

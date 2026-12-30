@@ -14,9 +14,7 @@ export function createVersions(p) {
 
   const says = (text, bad = false) => { note.textContent = text; note.classList.toggle('is-error', bad); };
   async function ask(path, body) {
-    const response = await fetch(p.url + path, body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': p.csrf }, body: JSON.stringify(body) }
-      : { cache: 'no-store' });
+    const response = await (body ? p.postJson(p.url + path, body) : fetch(p.url + path, { cache: 'no-store' }));
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || '');
     return data;

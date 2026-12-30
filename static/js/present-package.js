@@ -187,6 +187,7 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
     talk,
     package: true,
     csrf: '',
+    token_url: '',
     save_url: '',
     check_js: '',
     pdf_js: '',

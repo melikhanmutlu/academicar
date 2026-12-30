@@ -987,6 +987,7 @@
   "talk": talk,
   "save_url": save_url,
   "csrf": '' if public else csrf_token(),
+  "token_url": '' if public else url_for('presentation.presenter_token', slug=paper.slug, attachment_id=attachment.id),
   "sw_url": url_for('presentation.presenter_service_worker'),
   "pdfjs": url_for('static', filename='vendor/pdfjs/pdf.min.mjs'),
   "pdfjs_worker": url_for('static', filename='vendor/pdfjs/pdf.worker.min.mjs'),

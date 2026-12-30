@@ -9,12 +9,7 @@ const $ = (id) => document.getElementById(id);
 export function createLive(p) {
   const base = p.liveUrl;
   const ask = async (path, body) => {
-    const response = await fetch(`${base}/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': p.csrf },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout?.(12000),
-    });
+    const response = await p.postJson(`${base}/${path}`, body, { signal: AbortSignal.timeout?.(12000) });
     if (!response.ok) throw new Error(`${path} ${response.status}`);
     return response.json();
   };
