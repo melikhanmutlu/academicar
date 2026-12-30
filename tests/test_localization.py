@@ -45,6 +45,14 @@ def test_the_same_page_in_both_languages(client):
     assert not re.search(r'rel="canonical" href="[^"]*/tr/pricing"', english)
 
 
+def test_language_menu_is_not_one_of_the_nav_links(client):
+    header = client.get("/tr/pricing").get_data(as_text=True).split("<header", 1)[1].split("</header>", 1)[0]
+    menu = header.split('id="nav-lang-menu"', 1)[1].split("</div>", 1)[0]
+    assert re.search(r'href="/pricing"[^>]*data-site-language="en">', menu)
+    assert re.search(r'href="/tr/pricing"[^>]*data-site-language="tr" aria-current="true"', menu)
+    assert "data-site-language" not in header.split('class="site-nav-actions', 1)[1]
+
+
 def test_links_stay_in_turkish_but_files_and_qr_links_do_not(app):
     with app.test_request_context("/tr/pricing"):
         app.preprocess_request()

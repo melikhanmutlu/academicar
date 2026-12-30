@@ -44,7 +44,8 @@ body.hd-c {
 .hd-c .nav-link:hover { color: #fff; border-bottom-color: #fff; }
 .hd-c .site-nav-sep { background: var(--c-line-2); }
 .hd-c .mobile-nav-toggle { color: #fff; }
-.hd-c .nav-account-toggle { color: rgba(255, 255, 255, 0.66); }
+.hd-c .nav-account-toggle,
+.hd-c .nav-lang-toggle { color: rgba(255, 255, 255, 0.66); }
 @media (max-width: 768px) {
   .hd-c .site-nav-actions {
     background: var(--c-bg);

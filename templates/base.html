@@ -67,6 +67,23 @@
         <span class="site-brand-name">AcademicAR</span>
       </a>
 
+      <!-- Language: beside the account area, and beside the hamburger on phones -->
+      <div class="nav-lang" data-nav-dropdown>
+        <button type="button" class="nav-lang-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-lang-menu">
+          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"></path></svg>
+          <span class="nav-lang-label">Language</span>
+          <span>{{ site_language|upper }}</span>
+        </button>
+        <div class="nav-lang-menu" id="nav-lang-menu">
+          {% for code, name in (('en', 'English'), ('tr', 'Türkçe')) %}
+          <a href="{{ switch_url(code) }}" class="nav-lang-item" lang="{{ code }}" hreflang="{{ code }}" data-site-language="{{ code }}"{% if code == site_language %} aria-current="true"{% endif %}>
+            {{ name }}
+            {% if code == site_language %}<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 12.5 10 17.5 19 7.5"></polyline></svg>{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+
       <!-- Mobile hamburger toggle button -->
       <button class="mobile-nav-toggle" aria-label="Toggle Menu" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -81,12 +98,10 @@
         <a href="{{ url_for('pricing') }}" class="nav-link-muted">Pricing</a>
         <a href="{{ url_for('institutional_inquiry') }}" class="nav-link-muted">Institutional</a>
         <a href="{{ url_for('blog_index') }}" class="nav-link-muted">Blog</a>
-        {% set other_language = 'en' if site_language == 'tr' else 'tr' %}
-        <a href="{{ switch_url(other_language) }}" class="nav-link-muted" lang="{{ other_language }}" hreflang="{{ other_language }}" data-site-language="{{ other_language }}">{{ 'English' if other_language == 'en' else 'Türkçe' }}</a>
         <span class="site-nav-sep" aria-hidden="true"></span>
         {% if current_user.is_authenticated %}
           <a href="{{ url_for('dashboard') }}" class="nav-link nav-dashboard-link">Dashboard</a>
-          <div class="nav-account">
+          <div class="nav-account" data-nav-dropdown>
             <button type="button" class="nav-account-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-account-menu" aria-label="Account menu">
               {% if current_user.avatar_url %}
                 <img src="{{ current_user.avatar_url }}" class="nav-avatar" alt="">
@@ -244,28 +259,27 @@
         window.addEventListener("resize", requestTick);
       }
 
-      // Account menu (desktop dropdown; shown inline in the mobile drawer)
-      const accountToggle = document.querySelector('.nav-account-toggle');
-      const account = accountToggle && accountToggle.closest('.nav-account');
-      if (account) {
-        const setAccount = (open) => {
-          account.classList.toggle('is-open', open);
-          accountToggle.setAttribute('aria-expanded', open);
+      // Header dropdowns: account (shown inline in the mobile drawer) and language
+      document.querySelectorAll('[data-nav-dropdown]').forEach((dropdown) => {
+        const toggle = dropdown.querySelector('button[aria-expanded]');
+        const setOpen = (open) => {
+          dropdown.classList.toggle('is-open', open);
+          toggle.setAttribute('aria-expanded', open);
         };
-        accountToggle.addEventListener('click', () => setAccount(!account.classList.contains('is-open')));
+        toggle.addEventListener('click', () => setOpen(!dropdown.classList.contains('is-open')));
         document.addEventListener('click', (event) => {
-          if (!account.contains(event.target)) setAccount(false);
+          if (!dropdown.contains(event.target)) setOpen(false);
         });
-        account.addEventListener('focusout', (event) => {
-          if (!account.contains(event.relatedTarget)) setAccount(false);
+        dropdown.addEventListener('focusout', (event) => {
+          if (!dropdown.contains(event.relatedTarget)) setOpen(false);
         });
         document.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && account.classList.contains('is-open')) {
-            setAccount(false);
-            accountToggle.focus();
+          if (event.key === 'Escape' && dropdown.classList.contains('is-open')) {
+            setOpen(false);
+            toggle.focus();
           }
         });
-      }
+      });
 
       // Remember the chosen language for shared links and QR codes.
       document.querySelectorAll('[data-site-language]').forEach((link) => link.addEventListener('click', () => {

@@ -1548,6 +1548,7 @@
  "Labels and notes on the model": "Model üzerinde etiketler ve notlar",
  "Labels can be at most {0} characters.": "Etiketler en fazla {0} karakter olabilir.",
  "Landing pages": "Giriş sayfaları",
+ "Language": "Dil",
  "Large meshes are automatically compressed and optimized for the web on upload, so they load smoothly even on phones.": "Büyük modeller yüklenirken otomatik olarak sıkıştırılıp web için optimize edilir, telefonda da akıcı açılır.",
  "Larger files": "Daha büyük dosyalar",
  "Largest first": "Önce en büyük",

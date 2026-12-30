@@ -1130,6 +1130,71 @@ body {
   background: var(--color-light-pearl);
 }
 
+/* Header language menu: last item on desktop, beside the hamburger on phones */
+.site-brand { margin-right: auto; }
+.nav-lang { position: relative; order: 1; margin-left: 24px; }
+.nav-lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--font-inter);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-silver-ash);
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.nav-lang-toggle:hover,
+.nav-lang.is-open .nav-lang-toggle { color: var(--color-midnight-graphite); }
+.nav-lang-toggle:focus-visible {
+  outline: 2px solid var(--color-sunset-orange);
+  outline-offset: 2px;
+}
+.nav-lang-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.nav-lang-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 160px;
+  padding: 8px;
+  background: var(--color-canvas-white);
+  border: 1px solid var(--color-light-pearl);
+  border-radius: 8px;
+  z-index: 110;
+}
+.nav-lang.is-open .nav-lang-menu { display: block; }
+.nav-lang-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-family: var(--font-inter);
+  font-size: 14px;
+  color: var(--color-midnight-graphite);
+  text-decoration: none;
+}
+.nav-lang-item[aria-current] { font-weight: 500; }
+.nav-lang-item:hover { background: var(--color-cloud-whisper); }
+.nav-lang-item:focus-visible {
+  outline: 2px solid var(--color-sunset-orange);
+  outline-offset: -2px;
+}
+
 /* Header account menu (signed-in): avatar button + dropdown */
 .nav-account { position: relative; }
 .nav-account-toggle {
@@ -7771,6 +7836,9 @@ body.nav-menu-open {
   .mobile-nav-toggle {
     display: flex;
   }
+
+  .nav-lang { order: 0; margin: 0 8px 0 0; }
+  .nav-lang-toggle { min-height: 44px; padding: 0 8px; }
 
   /* Reduce inner site header padding */
   .site-header-inner {
