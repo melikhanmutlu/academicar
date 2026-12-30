@@ -55,14 +55,12 @@ def test_job_type_filter_and_labels(client):
     assert "No jobs match these filters." in text
 
 
-def test_error_truncated_model_name_shown_no_inline_style(client):
+def test_error_in_popup_model_name_shown_no_inline_style(client):
     _admin(client)
     _seed(client)
     text = client.get("/admin/jobs?job_status=failed").get_data(as_text=True)
-    assert 'title="' + "E" * 300 + '"' in text
-    cell = text.split('jobs-error"')[1].split("</td>")[0]
-    visible = cell.split('">', 1)[1]
-    assert visible.endswith("...") and len(visible) < 100
+    assert 'data-error="' + "E" * 300 + '"' in text
+    assert text.count("E" * 300) == 1  # only behind the status chip, never in the row
     assert "Skull Scan" in text
     assert "<small>job-model-uuid-0001</small>" not in text
     section = text.split('id="jobs"')[1].split("</section>")[0]

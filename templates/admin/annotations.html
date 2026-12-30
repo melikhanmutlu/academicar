@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box with context %}
 {% block admin_title %}Annotations{% endblock %}
-{% block admin_subtitle %}Moderate hotspot labels placed on public 3D models.{% endblock %}
 
 {% block admin_body %}
   {% set total = annotations_pagination.total if annotations_pagination else annotations|length %}
@@ -14,8 +14,9 @@
       <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='annotations') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
+    {% if annotations %}{{ bulk_bar("annotations", "Delete the selected annotations permanently? This cannot be undone.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Label</th>
@@ -29,7 +30,7 @@
         <tbody>
           {% for annotation in annotations %}
             <tr>
-              <td><strong>{{ annotation.label }}</strong></td>
+              <td class="has-box">{{ bulk_box("annotations", annotation.id, annotation.label) }}<strong>{{ annotation.label }}</strong></td>
               <td class="admin-hide-sm annotations-text" title="{{ annotation.description or '' }}">{{ (annotation.description or "-")|truncate(120) }}</td>
               <td class="annotations-model">
                 {% if annotation.model %}

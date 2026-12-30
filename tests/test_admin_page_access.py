@@ -34,7 +34,7 @@ def test_access_page_has_no_viewer_statistics(client):
     assert "Viewer opens" not in html
     assert "Most viewed models" not in html
     assert "viewer trend" not in html
-    assert "Resolved, 30 days" in html
+    assert "Links scanned, 30 days" in html
     assert "1 link" in html
 
 

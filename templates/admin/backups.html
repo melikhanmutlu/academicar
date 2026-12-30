@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box with context %}
 {% block admin_title %}Backups{% endblock %}
-{% block admin_subtitle %}Scheduled and manual archives of the database and stored files.{% endblock %}
 
 {% block admin_body %}
   <section id="backups" class="admin-section">
@@ -17,8 +17,9 @@
         <button type="submit" class="admin-btn admin-btn-primary"{% if backup_requested %} disabled{% endif %}>Create backup now</button>
       </form>
     </div>
+    {% if backups %}{{ bulk_bar("backups", "Delete the selected archives permanently? This cannot be undone.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Archive</th>
@@ -28,7 +29,7 @@
         <tbody>
           {% for backup in backups %}
             <tr>
-              <td>{{ backup.filename }}<small>{{ backup.created_at.strftime("%Y-%m-%d %H:%M") }} UTC &middot; {{ format_file_size(backup.size) }}</small></td>
+              <td class="has-box">{{ bulk_box("backups", backup.filename, backup.filename) }}{{ backup.filename }}<small>{{ backup.created_at.strftime("%Y-%m-%d %H:%M") }} UTC &middot; {{ format_file_size(backup.size) }}</small></td>
               <td>
                 <div class="admin-actions">
                   <a href="{{ url_for('admin_backup_download', filename=backup.filename) }}" class="admin-btn admin-btn-secondary">Download</a>

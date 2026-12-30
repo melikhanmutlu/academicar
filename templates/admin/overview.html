@@ -1,6 +1,5 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}Operations overview{% endblock %}
-{% block admin_subtitle %}Platform health and items that need attention.{% endblock %}
 
 {% block admin_body %}
   <div class="admin-breakdown admin-attention">
@@ -15,32 +14,26 @@
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='users') }}">
       <span>Users</span>
       <strong>{{ totals.users }}</strong>
-      <small>{{ totals.admins }} admin{{ '' if totals.admins == 1 else 's' }} · {{ stats.new_users_7d }} new in 7 days</small>
     </a>
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='content') }}">
       <span>Projects</span>
       <strong>{{ totals.papers }}</strong>
-      <small>{{ totals.public_papers }} public · {{ stats.new_papers_30d }} new in 30 days</small>
     </a>
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='models') }}">
       <span>Models</span>
       <strong>{{ totals.models }}</strong>
-      <small title="Converted and not past their access date">{{ totals.active_models }} ready and in date · {{ format_file_size(stats.total_model_storage) }}</small>
     </a>
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='access') }}">
       <span>QR links</span>
       <strong>{{ totals.qr_links }}</strong>
-      <small>stable resolver links</small>
     </a>
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='revenue') }}">
       <span>Payments</span>
       <strong>{{ totals.payments }}</strong>
-      <small>{{ totals.paid_revenue }} paid</small>
     </a>
     <a class="admin-metric" href="{{ url_for('admin_dashboard', admin_page='jobs') }}">
       <span>Jobs waiting</span>
       <strong>{{ totals.pending_jobs }}</strong>
-      <small>{{ totals.failed_jobs }} failed</small>
     </a>
   </section>
 

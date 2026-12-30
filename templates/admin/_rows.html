@@ -1,0 +1,34 @@
+{# Row selection, deletes and error pop-ups shared by the admin lists. The
+   scripts live in admin/base.html ([data-bulk-form], [data-confirm],
+   [data-error]). Import "with context" for the CSRF token. #}
+
+{# "Select all" plus "Delete selected" above a table; rows join through bulk_box. #}
+{% macro bulk_bar(kind, confirm) %}
+  <form id="bulk-{{ kind }}" method="POST" action="{{ url_for('admin_delete_selected', kind=kind) }}" class="admin-actions admin-bulk-action" data-bulk-form data-confirm="{{ confirm }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <label class="admin-select-all"><input type="checkbox" class="admin-select-box" data-bulk-all> Select all on this page</label>
+    <button type="submit" class="admin-btn admin-btn-danger" data-bulk-submit data-count="0" disabled>Delete selected (0)</button>
+  </form>
+{% endmacro %}
+
+{% macro bulk_box(kind, id, name) %}<input type="checkbox" name="ids" value="{{ id }}" form="bulk-{{ kind }}" class="admin-select-box" data-bulk-item aria-label="Select {{ name }}">{% endmacro %}
+
+{# One row's own delete button, through the same route. #}
+{% macro delete_button(kind, id, confirm, label="Delete") %}
+  <form method="POST" action="{{ url_for('admin_delete_selected', kind=kind) }}" class="admin-inline" data-confirm="{{ confirm }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <input type="hidden" name="ids" value="{{ id }}">
+    <button type="submit" class="admin-btn admin-btn-danger">{{ label }}</button>
+  </form>
+{% endmacro %}
+
+{# A status chip; with an error text it becomes a button that opens the text. #}
+{% macro status_chip(label, tone, error=none, name="") %}
+  {%- if error -%}
+    <button type="button" class="status-chip {{ tone }}" data-error="{{ error }}" data-error-name="{{ name }}" aria-haspopup="dialog" title="Show the error">{{ label }}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg></button>
+  {%- else -%}
+    <span class="status-chip {{ tone }}">{{ label }}</span>
+  {%- endif -%}
+{% endmacro %}

@@ -719,7 +719,7 @@ def admin_return_url(admin_page: str, **kwargs) -> str:
     a local admin URL, else the given admin page."""
     target = (request.form.get("next") or "").strip()
     if target.startswith("/admin") and "//" not in target and "\\" not in target:
-        return target
+        return request.script_root + target  # stay on the Turkish panel (/tr)
     return url_for("admin_dashboard", admin_page=admin_page, **kwargs)
 
 
@@ -9488,6 +9488,20 @@ def register_routes(app: Flask) -> None:
         log_audit("admin_backup_downloaded", user_id=current_user.id, resource_id=safe_name)
         return send_from_directory(backup_folder(app), safe_name, as_attachment=True)
 
+    def delete_backup_archive(name: str) -> bool:
+        """Delete one archive here and from the mirror; False when it is not one."""
+        archive_path = os.path.join(backup_folder(app), os.path.basename(name))
+        if os.path.basename(name) != name or not name.endswith(".zip") or not os.path.isfile(archive_path):
+            return False
+        try:
+            os.remove(archive_path)
+        except OSError:
+            logger.warning("Could not delete backup %s", name, exc_info=True)
+            return False
+        _forget_backup_in_index(app, name)
+        mirror_delete(f"admin_backups/{name}")
+        return True
+
     @app.route("/admin/backups/<filename>/delete", methods=["POST"])
     @login_required
     def admin_backup_delete(filename):
@@ -9497,14 +9511,9 @@ def register_routes(app: Flask) -> None:
         archive_path = os.path.join(backup_folder(app), safe_name)
         if safe_name != filename or not safe_name.endswith(".zip") or not os.path.isfile(archive_path):
             abort(404)
-        try:
-            os.remove(archive_path)
-        except OSError:
-            logger.warning("Could not delete backup %s", safe_name, exc_info=True)
+        if not delete_backup_archive(safe_name):
             flash("The backup could not be deleted. Please try again.", "danger")
             return redirect(url_for("admin_dashboard", admin_page="backups"))
-        _forget_backup_in_index(app, safe_name)
-        mirror_delete(f"admin_backups/{safe_name}")
         log_audit("admin_backup_deleted", user_id=current_user.id, resource_id=safe_name)
         flash(f"Backup deleted: {safe_name}", "success")
         return redirect(url_for("admin_dashboard", admin_page="backups"))
@@ -10926,6 +10935,212 @@ def register_routes(app: Flask) -> None:
             message += f" {failed} could not be deleted; try again."
         flash(message, "warning" if (failed or not deleted) else "success")
         return redirect(admin_return_url("users"))
+
+    def _delete_admin_inquiries(ids):
+        rows = AuditLog.query.filter(
+            AuditLog.event_type == "institution_inquiry_submitted", AuditLog.id.in_(ids)
+        ).all()
+        for row in rows:
+            db.session.delete(row)
+        db.session.commit()
+        return len(rows)
+
+    def _delete_admin_payments(ids):
+        """Like admin_payment_delete: the records go, granted licenses stay."""
+        payments = Payment.query.filter(Payment.id.in_(ids)).all()
+        for payment in payments:
+            settle_coupon_reservation(payment, redeemed=False)
+            db.session.delete(payment)
+        db.session.commit()
+        return len(payments)
+
+    def _delete_admin_annotations(ids):
+        rows = ModelAnnotation.query.filter(ModelAnnotation.id.in_(ids)).all()
+        for row in rows:
+            db.session.delete(row)
+        db.session.commit()
+        return len(rows)
+
+    def _delete_admin_posts(ids):
+        rows = BlogPost.query.filter(BlogPost.id.in_(ids)).all()
+        slugs = [(row.id, row.slug) for row in rows]
+        for row in rows:
+            db.session.delete(row)
+        db.session.commit()
+        for post_id, slug in slugs:
+            # One event per post: deleted_builtin_blog_slugs() reads the slug, so
+            # built-in posts are not seeded again.
+            log_audit("blog_post_deleted", user_id=current_user.id, resource_id=str(post_id), details={"slug": slug})
+        return len(rows)
+
+    def _delete_admin_coupons(ids):
+        """A coupon held by an open checkout stays until that checkout settles."""
+        rows = Coupon.query.filter(Coupon.id.in_(ids), func.coalesce(Coupon.reservation_count, 0) == 0).all()
+        for row in rows:
+            db.session.delete(row)
+        db.session.commit()
+        return len(rows)
+
+    def _delete_admin_jobs(ids):
+        """Finished jobs only: a queued or running one belongs to the worker."""
+        conversions = ("model_upload", "model_replace")
+        rows = ConversionJob.query.filter(
+            ConversionJob.id.in_(ids), ConversionJob.status.in_(("completed", "failed", "cancelled"))
+        ).all()
+        count = len(rows)
+        for row in rows:
+            if row.job_type in conversions and row.status == "completed":
+                # admin_job_retry refuses an older attempt while a newer completed
+                # one is on record; without that record a retry would swap stale
+                # output over the live model, so the older attempts go too.
+                ConversionJob.query.filter(
+                    ConversionJob.model_id == row.model_id,
+                    ConversionJob.id < row.id,
+                    ConversionJob.id.notin_(ids),
+                    ConversionJob.job_type.in_(conversions),
+                    ConversionJob.status.in_(("failed", "cancelled")),
+                ).delete(synchronize_session=False)
+            db.session.delete(row)
+        db.session.commit()
+        return count
+
+    def _delete_admin_models(ids):
+        """Permanent, like the owner's model_delete: rows, files and mirror copies."""
+        deleted = 0
+        for model in Model3D.query.filter(Model3D.id.in_(ids)).all():
+            model_id = model.id
+            file_paths = collect_model_file_paths(app, model)
+            r2_keys = collect_model_r2_keys(model)
+            db.session.delete(model)
+            db.session.commit()
+            log_audit("model_deleted", user_id=current_user.id, resource_id=model_id)
+            cleanup_paths(file_paths)
+            for key in r2_keys:
+                mirror_delete(key)
+            deleted += 1
+        return deleted
+
+    def _delete_admin_projects(ids):
+        """Take projects offline; they can be restored (admin_paper_restore)."""
+        changed = []
+        for paper in Paper.query.filter(Paper.id.in_(ids)).all():
+            if paper.status == "deleted":
+                continue
+            changed.append((paper.id, {"visibility": project_visibility(paper), "status": paper.status}))
+            paper.status = "deleted"
+            paper.is_public = False
+            paper.visibility = "private"
+            paper.deleted_at = datetime.now(UTC)
+            paper.deleted_by_user_id = current_user.id
+        db.session.commit()
+        for paper_id, previous in changed:
+            # Same event as the row's own form: Restore reads the visibility here.
+            log_audit(
+                "admin_paper_visibility_changed",
+                user_id=current_user.id,
+                resource_id=str(paper_id),
+                details={"from": previous, "to": {"visibility": "private", "status": "deleted"}},
+            )
+        return len(changed)
+
+    def _purge_admin_projects(ids):
+        """Remove already deleted projects for good, with their models and files."""
+        purged = 0
+        for paper in Paper.query.filter(Paper.id.in_(ids), Paper.status == "deleted").all():
+            files = collect_paper_file_paths(app, paper)
+            r2_keys = [key for model in paper.models for key in collect_model_r2_keys(model)]
+            db.session.delete(paper)
+            db.session.commit()
+            cleanup_paths(files)
+            for key in r2_keys:
+                mirror_delete(key)
+            purged += 1
+        return purged
+
+    def _delete_admin_backups(names):
+        deleted = 0
+        for name in names:
+            if delete_backup_archive(name):
+                log_audit("admin_backup_deleted", user_id=current_user.id, resource_id=name)
+                deleted += 1
+        return deleted
+
+    # kind -> (admin page, delete function, id type, why a row can be left out)
+    admin_deleters = {
+        "inquiries": ("inquiries", _delete_admin_inquiries, int, ""),
+        "payments": ("revenue", _delete_admin_payments, int, ""),
+        "annotations": ("annotations", _delete_admin_annotations, int, ""),
+        "posts": ("blog", _delete_admin_posts, int, ""),
+        "coupons": ("pricing", _delete_admin_coupons, int, "A coupon used by an open checkout stays."),
+        "jobs": ("jobs", _delete_admin_jobs, int, "Queued and running jobs stay."),
+        "models": ("models", _delete_admin_models, str, ""),
+        "projects": ("content", _delete_admin_projects, int, ""),
+        "projects-permanent": ("content", _purge_admin_projects, int, "Only deleted projects can be removed for good."),
+        "backups": ("backups", _delete_admin_backups, str, ""),
+    }
+
+    @app.route("/admin/delete/<kind>", methods=["POST"])
+    @login_required
+    def admin_delete_selected(kind):
+        """Delete the rows ticked on an admin list, or one row from its button."""
+        require_admin()
+        if kind not in admin_deleters:
+            abort(404)
+        page, delete_rows, id_type, skip_note = admin_deleters[kind]
+        ids = []
+        for raw in request.form.getlist("ids"):
+            try:
+                ids.append(id_type(raw))
+            except (TypeError, ValueError):
+                continue
+        ids = list(dict.fromkeys(ids))[:ADMIN_BULK_DELETE_LIMIT]
+        if not ids:
+            flash("Select at least one row to delete.", "warning")
+            return redirect(admin_return_url(page))
+        try:
+            deleted = delete_rows(ids)
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.exception("Admin delete failed (%s)", kind)
+            flash("Could not delete the selection. Please try again.", "danger")
+            return redirect(admin_return_url(page))
+        log_audit(
+            "admin_rows_deleted",
+            user_id=current_user.id,
+            details={"kind": kind, "count": deleted, "ids": [str(item) for item in ids[:50]]},
+        )
+        if deleted:
+            flash(f"Deleted: {deleted}.", "success")
+        if deleted < len(ids):
+            flash(f"Not deleted: {len(ids) - deleted}.", "warning")
+            if skip_note:
+                flash(skip_note, "warning")
+        return redirect(admin_return_url(page))
+
+    @app.route("/admin/institutions/<int:institution_id>/delete", methods=["POST"])
+    @login_required
+    def admin_institution_delete(institution_id):
+        """Remove an institution that funds no model. Payment records stay."""
+        require_admin()
+        institution = _institution_or_404(institution_id)
+        if Model3D.query.filter_by(institution_id=institution.id).first() is not None:
+            flash("This institution still funds models, so it cannot be deleted. End its access instead.", "warning")
+            return redirect(url_for("admin_institution_detail", institution_id=institution.id))
+        name = institution.name
+        logo = institution.logo_path
+        try:
+            db.session.delete(institution)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.exception("Institution delete failed")
+            flash("Could not delete the institution. Please try again.", "danger")
+            return redirect(url_for("admin_institution_detail", institution_id=institution_id))
+        if logo:
+            cleanup_file(os.path.join(app.config["INSTITUTION_LOGO_FOLDER"], os.path.basename(logo)))
+        log_audit("institution_deleted", user_id=current_user.id, resource_id=str(institution_id), details={"name": name})
+        flash(f"Institution deleted: {name}.", "success")
+        return redirect(url_for("admin_dashboard", admin_page="institutions"))
 
     def _read_blog_form() -> dict:
         rm = (request.form.get("read_minutes") or "").strip()

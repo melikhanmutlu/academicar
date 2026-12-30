@@ -54,7 +54,7 @@ def test_read_minutes_default_matches_public_page(client, app):
     _login_admin(client, app)
     html = client.get("/admin/blog").get_data(as_text=True)
     assert 'name="read_minutes"' in html
-    assert 'value="5"' not in html
+    assert 'name="read_minutes" value="5"' not in html
 
 
 def test_delete_confirm_names_post_and_no_inline_widths(client, app):

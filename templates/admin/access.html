@@ -1,7 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
 {% block admin_title %}QR &amp; viewer{% endblock %}
-{% block admin_subtitle %}Enable or disable public QR links.{% endblock %}
 
 {% block admin_body %}
   <section id="qr" class="admin-section">
@@ -11,9 +10,8 @@
         <strong class="is-text">{{ stats.last_qr_resolved_at.strftime("%Y-%m-%d %H:%M") if stats.last_qr_resolved_at else "-" }}</strong>
       </div>
       <div class="admin-insight-card">
-        <span>Resolved, 30 days</span>
+        <span>Links scanned, 30 days</span>
         <strong>{{ stats.qr_resolved_30d }}</strong>
-        <small>{{ "link" if stats.qr_resolved_30d == 1 else "links" }} with a scan</small>
       </div>
       <div class="admin-insight-card">
         <span>Disabled</span>

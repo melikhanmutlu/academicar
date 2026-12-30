@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button with context %}
 {% block admin_title %}Pricing &amp; plans{% endblock %}
-{% block admin_subtitle %}License plans and coupons.{% endblock %}
 
 {% block admin_body %}
   <section class="admin-section">
@@ -73,25 +73,28 @@
       <div class="admin-editor-actions"><button class="admin-btn admin-btn-primary" type="submit">Create coupon</button></div>
     </form>
 
+    {% if coupons %}{{ bulk_bar("coupons", "Delete the selected coupons permanently? Discounts already used stay on their payments.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr><th>Code</th><th>Discount</th><th class="admin-hide-sm">Plans</th><th class="admin-hide-sm">Usage</th><th class="admin-hide-sm">Expiry</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for coupon in coupons %}
             <tr>
-              <td><code>{{ coupon.code }}</code></td>
+              <td class="has-box">{{ bulk_box("coupons", coupon.id, coupon.code) }}<code>{{ coupon.code }}</code></td>
               <td>{% if coupon.percent_off %}{{ coupon.percent_off }}%{% else %}${{ '%.2f'|format((coupon.fixed_discount_usd_cents or 0) / 100) }}{% endif %}</td>
               <td class="admin-hide-sm">{% if coupon.applicable_plan_keys %}{% for key in coupon.applicable_plan_keys %}{{ get_license_plan(key).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}All paid plans{% endif %}</td>
               <td class="admin-hide-sm">{{ coupon.redemption_count }} / {{ coupon.max_redemptions or '∞' }}{% if coupon.reservation_count %}<small>{{ coupon.reservation_count }} pending</small>{% endif %}</td>
               <td class="admin-hide-sm">{{ coupon.expires_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if coupon.expires_at else 'No expiry' }}</td>
               <td><span class="status-chip {{ 'is-ready' if coupon.is_active else 'is-failed' }}">{{ 'Active' if coupon.is_active else 'Paused' }}</span></td>
-              <td>
+              <td><div class="admin-actions">
                 <form method="POST" action="{{ url_for('admin_coupon_toggle', coupon_id=coupon.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="admin-btn admin-btn-secondary" type="submit">{{ 'Pause' if coupon.is_active else 'Activate' }}</button>
                 </form>
+                {{ delete_button("coupons", coupon.id, "Delete this coupon permanently? Discounts already used stay on their payments.") }}
+                </div>
               </td>
             </tr>
           {% else %}

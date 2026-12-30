@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box with context %}
 {% block admin_title %}Blog{% endblock %}
-{% block admin_subtitle %}Articles shown on /blog. Built-in posts can be edited like any other.{% endblock %}
 
 {% block admin_body %}
   <section id="blog" class="admin-section">
@@ -84,15 +84,16 @@
       <span>{{ blog_posts|length }} post{{ "" if blog_posts|length == 1 else "s" }}</span>
     </div>
     {% if blog_posts %}
+    {% if blog_posts %}{{ bulk_bar("posts", "Delete the selected posts permanently? Built-in posts will not come back.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr><th>Title</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for p in blog_posts %}
             <tr>
-              <td><strong>{{ p.title }}</strong><small>{{ p.slug }}</small></td>
+              <td class="has-box">{{ bulk_box("posts", p.id, p.title) }}<strong>{{ p.title }}</strong><small>{{ p.slug }}</small></td>
               <td><span class="status-chip {{ 'is-ready' if p.is_published else 'is-queued' }}">{{ "Published" if p.is_published else "Draft" }}</span><small>{{ p.created_at.strftime("%Y-%m-%d") if p.created_at else "" }}</small></td>
               <td>
                 <div class="admin-blog-row-actions">

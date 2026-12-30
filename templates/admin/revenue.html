@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box with context %}
 {% block admin_title %}Revenue &amp; payments{% endblock %}
-{% block admin_subtitle %}Payment states, monthly revenue, and billing records.{% endblock %}
 
 {% block admin_body %}
   <section id="revenue-summary" class="admin-section">
@@ -15,7 +15,7 @@
         <div><span>Total paid revenue</span><strong>{{ totals.paid_revenue }}</strong></div>
       </div>
       <div class="admin-breakdown">
-        <h3>Monthly revenue <small>({{ monthly_revenue_currency or config.PAYMENT_CURRENCY }}; hover a bar for every currency)</small></h3>
+        <h3>Monthly revenue ({{ monthly_revenue_currency or config.PAYMENT_CURRENCY }})</h3>
         {% if monthly_revenue|selectattr("amount")|list %}
         <div class="admin-bar-chart">
           {% for month in monthly_revenue %}
@@ -67,8 +67,9 @@
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='revenue') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
       <a href="{{ url_for('admin_revenue_export', **request.args) }}" class="admin-btn admin-btn-secondary is-end">Download CSV</a>
     </form>
+    {% if payments %}{{ bulk_bar("payments", "Delete the selected payment records permanently? Paid ones leave the revenue totals and exports; the licenses they granted stay. This cannot be undone.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Invoice</th>
@@ -81,7 +82,7 @@
         <tbody>
           {% for payment in payments %}
             <tr>
-              <td>
+              <td class="has-box">{{ bulk_box("payments", payment.id, payment.invoice_number or payment.id) }}
                 {{ payment.invoice_number or "-" }}<small class="admin-nowrap">{{ payment.created_at.strftime("%Y-%m-%d") if payment.created_at else "" }} · {{ payment.provider }}</small>
                 <small class="revenue-amount-sm">{{ payment.institution.name if payment.institution else (payment.user.email if payment.user else payment.user_id) }}</small>
                 <small class="revenue-amount-sm">{{ "%.2f"|format(payment.amount_kurus / 100) }} {{ payment.currency }} · {{ payment.status|title }}</small>
@@ -89,7 +90,6 @@
               <td class="revenue-hide-sm">
                 {% if payment.institution %}
                   <a href="{{ url_for('admin_institution_detail', institution_id=payment.institution.id) }}">{{ payment.institution.name }}</a>
-                  <small>Institution</small>
                 {% elif payment.user %}
                   <a href="{{ url_for('admin_user_detail', user_id=payment.user.id) }}">{{ payment.user.email }}</a>
                 {% else %}

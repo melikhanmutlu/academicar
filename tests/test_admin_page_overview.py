@@ -49,6 +49,6 @@ def test_overview_is_slimmed_and_labels_are_clear(client):
     assert "Operations overview" in html
     for gone in ("Platform signals", "Live snapshot", "Source formats", "Job queue", "PDF coverage"):
         assert gone not in html
-    assert "ready and in date" in html
+    assert "ready and in date" not in html
     assert "Jobs waiting" in html
     assert "Queued jobs" not in html

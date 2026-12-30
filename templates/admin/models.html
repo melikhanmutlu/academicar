@@ -1,8 +1,8 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
 {% from "admin/_model_thumb.html" import model_thumb with context %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button, status_chip with context %}
 {% block admin_title %}Models{% endblock %}
-{% block admin_subtitle %}Conversion health and every model's license and access.{% endblock %}
 
 {% block admin_body %}
   <section id="model-health" class="admin-section">
@@ -21,12 +21,10 @@
       <div class="admin-insight-card">
         <span>Failed</span>
         <strong>{{ processing_counts.get("failed", 0) }}</strong>
-        <small>{{ processing_counts.get("replacement_failed", 0) }} replacement failures</small>
       </div>
       <div class="admin-insight-card">
         <span>Avg conversion</span>
         <strong>{{ '-' if stats.average_conversion_seconds is none else stats.average_conversion_seconds ~ 's' }}</strong>
-        <small>last 200 conversions</small>
       </div>
     </div>
     <div class="admin-two-col">
@@ -79,13 +77,14 @@
       <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='models') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
+    {% if models %}{{ bulk_bar("models", "Permanently delete the selected models with their files, labels and QR codes? Printed QR codes stop working. This cannot be undone.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Model</th>
             <th class="admin-hide-sm admin-hide-md">User</th>
-            <th class="admin-hide-sm">License</th>
+            <th class="admin-hide-sm admin-hide-md models-license">License</th>
             <th>Status</th>
             <th>Uploaded</th>
             <th class="admin-hide-sm admin-hide-md">Size</th>
@@ -94,8 +93,9 @@
         </thead>
         <tbody>
           {% for model in models %}
+            {% set _name = model.display_name or model.original_filename or model.id %}
             <tr>
-              <td>
+              <td class="has-box">{{ bulk_box("models", model.id, _name) }}
                 <div class="admin-model-cell">{{ model_thumb(model) }}<div>
                   <strong><a href="{{ url_for('admin_model_detail', model_id=model.id) }}">{{ model.display_name or model.original_filename or model.id }}</a></strong>
                   <small>{{ model.public_id or "No public id" }}</small>
@@ -108,18 +108,19 @@
                   {{ model.user_id }}
                 {% endif %}
               </td>
-              <td class="admin-hide-sm">{{ get_license_plan(model.license_type).label }}</td>
+              <td class="admin-hide-sm admin-hide-md models-license">{{ get_license_plan(model.license_type).label }}</td>
               <td class="models-status-cell">
-                <span class="status-chip {{ admin_chip_class(model.processing_status or 'ready') }}">{{ (model.processing_status or "ready")|replace("_", " ")|capitalize }}</span>
+                {{ status_chip((model.processing_status or "ready")|replace("_", " ")|capitalize, admin_chip_class(model.processing_status or 'ready'), model.processing_error, _name) }}
+                {% if model.replacement_error %}{{ status_chip("Replacement failed", "is-failed", model.replacement_error, _name) }}{% endif %}
                 {% if model_access_status(model) == "expired" %}<span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}
-                {% if model.processing_error or model.replacement_error %}<small title="{{ model.processing_error or model.replacement_error }}">{{ (model.processing_error or model.replacement_error)|truncate(90) }}</small>{% endif %}
               </td>
-              <td class="admin-nowrap">{{ model.created_at.strftime("%Y-%m-%d %H:%M") if model.created_at else "-" }}</td>
+              <td title="{{ model.created_at.strftime("%Y-%m-%d %H:%M") if model.created_at else "" }}">{% if model.created_at %}<span class="admin-nowrap">{{ model.created_at.strftime("%Y-%m-%d") }}</span> <span class="admin-hide-md">{{ model.created_at.strftime("%H:%M") }}</span>{% else %}-{% endif %}</td>
               <td class="admin-hide-sm admin-hide-md admin-nowrap">{{ format_file_size(model.file_size) }}</td>
               <td>
                 <div class="admin-actions">
                   {% if paper_is_deleted(model.paper) %}<span class="status-chip models-offline" title="The project was deleted, so its viewer is offline.">Project deleted</span>{% else %}<a href="{{ url_for('view_model', model_id=model.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary">Viewer</a>{% endif %}
                   <a href="{{ url_for('admin_model_detail', model_id=model.id) }}" class="admin-btn admin-btn-secondary">Manage</a>
+                  {{ delete_button("models", model.id, "Permanently delete this model with its files, labels and QR code? Printed QR codes stop working. This cannot be undone.") }}
                 </div>
               </td>
             </tr>

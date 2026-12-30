@@ -308,7 +308,7 @@ def test_model_detail_license_tile_is_text_and_counter_is_grouped(client):
     _make_admin(client)
     model_id = _seed_model(client)
     html = client.get(f"/admin/models/{model_id}").get_data(as_text=True)
-    assert re.search(r'<span>License</span>\s*<strong class="is-text">', html)
+    assert re.search(r'<span>License</span>\s*<strong>', html)
     assert "<span>Latest 10</span>" not in html
     assert "admin-metric strong .status-chip" in ADMIN_CSS
     assert ".admin-blog-new[open] > summary" in ADMIN_CSS

@@ -27,8 +27,8 @@ def test_storage_page_shows_disk_numbers(client, app, tmp_path, monkeypatch):
     _disk(monkeypatch, 50 * GIB, 30 * GIB)
     _make_admin(client)
     html = client.get("/admin/storage").get_data(as_text=True)
-    assert "Volume" in html
-    assert "50.0 GB" in html and "30.0 GB" in html and "20.0 GB" in html  # total / free / used
+    assert "Free space" in html and "Used space" in html
+    assert "30.0 GB" in html and "20.0 GB" in html  # free / used
     assert "Backups" in html and app_module.format_file_size(5000) in html
     assert "Medical staging" in html and app_module.format_file_size(3000) in html
     assert "Storage is nearly full" not in html

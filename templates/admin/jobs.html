@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button, status_chip with context %}
 {% block admin_title %}Conversion jobs{% endblock %}
-{% block admin_subtitle %}Inspect, retry, and cancel queued background work.{% endblock %}
 
 {% set job_type_labels = {
   "model_upload": "Model upload",
@@ -35,15 +35,15 @@
       <button type="submit" class="admin-btn admin-btn-secondary">Filter</button>
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='jobs') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
     </form>
+    {% if jobs %}{{ bulk_bar("jobs", "Delete the selected job records? Queued and running jobs stay, and so do the models.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table has-actions">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Job</th>
             <th>Status</th>
             <th class="admin-hide-sm">Model</th>
             <th class="admin-hide-sm admin-hide-md">Attempts</th>
-            <th class="admin-hide-sm">Error</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -51,15 +51,14 @@
           {% for job in jobs %}
             {% set model_name = (job.model.display_name or job.model.original_filename or job.model_id) if job.model else job.model_id %}
             <tr>
-              <td>
+              <td class="has-box">{% if job.status not in ["pending", "processing"] %}{{ bulk_box("jobs", job.id, "#" ~ job.id) }}{% endif %}
                 <strong>{{ job_type_labels.get(job.job_type, job.job_type|replace("_", " ")|capitalize) }}</strong>
                 <small>{{ job.created_at.strftime("%Y-%m-%d %H:%M") if job.created_at else "-" }}</small>
                 <small class="jobs-model-inline"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}">{{ model_name }}</a></small>
               </td>
-              <td><span class="status-chip {{ admin_chip_class(job.status) }}">{{ job.status|replace("_", " ")|capitalize }}</span></td>
+              <td>{{ status_chip(job.status|replace("_", " ")|capitalize, admin_chip_class(job.status), job.error, model_name) }}</td>
               <td class="admin-hide-sm jobs-model"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}" title="{{ job.model_id }}">{{ model_name }}</a></td>
               <td class="admin-hide-sm admin-hide-md">{{ job.attempts }} / {{ job.max_attempts }}</td>
-              <td class="admin-hide-sm jobs-error" title="{{ job.error or '' }}">{{ (job.error or "-")|truncate(80, True) }}</td>
               <td>
                 <div class="admin-actions">
                   {% if job.status in ["failed", "cancelled"] %}
@@ -79,10 +78,6 @@
                   <details class="admin-editor jobs-details">
                     <summary>Payload</summary>
                     <div class="admin-editor-body">
-                      {% if job.error %}
-                        <p class="admin-editor-note">Error</p>
-                        <pre class="jobs-pre">{{ job.error }}</pre>
-                      {% endif %}
                       <form method="POST" action="{{ url_for('admin_job_max_attempts_update', job_id=job.id) }}" class="admin-editor-actions">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="next" value="{{ request.full_path }}">
@@ -96,11 +91,12 @@
                       <pre class="jobs-pre">{{ job.payload | tojson(indent=2) }}</pre>
                     </div>
                   </details>
+                  {% if job.status not in ["pending", "processing"] %}{{ delete_button("jobs", job.id, "Delete this job record? The model stays.") }}{% endif %}
                 </div>
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="6" class="admin-empty">{{ "No jobs match these filters." if filters.job_status != "all" or filters.job_type != "all" else "No jobs yet." }}</td></tr>
+            <tr><td colspan="5" class="admin-empty">{{ "No jobs match these filters." if filters.job_status != "all" or filters.job_type != "all" else "No jobs yet." }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

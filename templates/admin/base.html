@@ -19,7 +19,7 @@
       </button>
       <div class="admin-topbar-titles">
         <h1>{% block admin_title %}Admin{% endblock %}</h1>
-        <p>{% block admin_subtitle %}{% endblock %}</p>
+        {% if self.admin_subtitle %}<p>{{ self.admin_subtitle() }}</p>{% endif %}
       </div>
       <div class="admin-topbar-actions">
         {% block admin_actions %}{% endblock %}
@@ -29,6 +29,12 @@
     {% block admin_body %}{% endblock %}
   </div>
 </div>
+<dialog class="admin-dialog" id="adminErrorDialog" aria-labelledby="adminErrorTitle">
+  <h2 id="adminErrorTitle">Error details</h2>
+  <p id="adminErrorName"></p>
+  <pre id="adminErrorText"></pre>
+  <form method="dialog"><button class="admin-btn admin-btn-secondary">Close</button></form>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
@@ -78,6 +84,44 @@
     document.addEventListener('click', function (e) { closeEditors(e.target.closest('.admin-editor')); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeEditors(null); });
   })();
+  // A failed status opens its error text; a click on the backdrop closes it.
+  (function () {
+    var dialog = document.getElementById('adminErrorDialog');
+    document.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-error]');
+      if (chip) {
+        document.getElementById('adminErrorName').textContent = chip.dataset.errorName;
+        document.getElementById('adminErrorText').textContent = chip.dataset.error;
+        dialog.showModal();
+      } else if (e.target === dialog) dialog.close();
+    });
+  })();
+  // Deletes ask first; the ticked rows of a table count on its delete button.
+  document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+  document.querySelectorAll('[data-bulk-form]').forEach(function (form) {
+    var all = form.querySelector('[data-bulk-all]');
+    var button = form.querySelector('[data-bulk-submit]');
+    var items = Array.prototype.filter.call(form.elements, function (el) { return el.matches('[data-bulk-item]'); });
+    if (!items.length) all.disabled = true;
+    function sync() {
+      var n = items.filter(function (box) { return box.checked; }).length;
+      button.dataset.count = n;
+      button.textContent = "Delete selected (" + n + ")";
+      button.disabled = n === 0;
+      all.checked = n > 0 && n === items.length;
+      all.indeterminate = n > 0 && n < items.length;
+    }
+    items.forEach(function (box) { box.addEventListener('change', sync); });
+    all.addEventListener('change', function () {
+      items.forEach(function (box) { box.checked = all.checked; });
+      sync();
+    });
+    sync();
+  });
   // Phones show table rows stacked (admin.css): each cell after the first gets
   // its column heading as a label. Action cells and blank headings get none.
   document.querySelectorAll('.admin-table').forEach(function (table) {

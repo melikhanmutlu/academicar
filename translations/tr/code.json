@@ -16,6 +16,9 @@
  "admin/backups.html": {
   "Delete this archive permanently{% if backup_offsite %}, here and offsite{% endif %}?": "Bu arşiv{% if backup_offsite %} hem buradan hem uzak depodan{% endif %} kalıcı olarak silinsin mi?"
  },
+ "admin/base.html": {
+  "Delete selected (": "Seçilenleri sil ("
+ },
  "admin/blog.html": {
   "\" permanently? Built-in posts will not come back.": "\"? Hazır gelen yazılar geri gelmez.",
   "Choose a file first.": "Önce bir dosya seçin.",

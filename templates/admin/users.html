@@ -1,7 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
 {% block admin_title %}Users{% endblock %}
-{% block admin_subtitle %}Manage accounts and admin access. Licensing is per-model (see Models).{% endblock %}
 
 {% block admin_body %}
   <section id="users" class="admin-section">
@@ -21,8 +20,8 @@
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='users') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
       <a href="{{ url_for('admin_users_export', user_q=filters.user_q or None, user_role=filters.user_role if filters.user_role != 'all' else None) }}" class="admin-btn admin-btn-secondary is-end">Download CSV</a>
     </form>
-    <form id="users-bulk-form" method="POST" action="{{ url_for('admin_users_bulk_delete') }}" class="admin-actions admin-bulk-action" data-users-bulk
-          onsubmit="var n=this.querySelector('[data-bulk-submit]').dataset.count;return window.confirm('Permanently delete the ' + n + ' selected users and ALL of their projects, models and files? Admin accounts are skipped. This cannot be undone.');">
+    <form id="users-bulk-form" method="POST" action="{{ url_for('admin_users_bulk_delete') }}" class="admin-actions admin-bulk-action" data-bulk-form
+          data-confirm="Permanently delete the selected users and ALL of their projects, models and files? Admin accounts are skipped. This cannot be undone.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ request.full_path }}">
       <label class="admin-select-all"><input type="checkbox" class="admin-select-box" data-bulk-all> Select all on this page</label>
@@ -75,29 +74,4 @@
     </div>
     {{ render_pagination(users_pagination, 'admin_dashboard', {'admin_page': 'users'}) }}
   </section>
-  <script>
-    (function () {
-      var all = document.querySelector("[data-bulk-all]");
-      var items = Array.prototype.slice.call(document.querySelectorAll("[data-bulk-item]"));
-      var button = document.querySelector("[data-bulk-submit]");
-      if (!button) return;
-      if (all && !items.length) all.disabled = true;
-      function sync() {
-        var n = items.filter(function (box) { return box.checked; }).length;
-        button.dataset.count = n;
-        button.textContent = "Delete selected (" + n + ")";
-        button.disabled = n === 0;
-        if (all) {
-          all.checked = n > 0 && n === items.length;
-          all.indeterminate = n > 0 && n < items.length;
-        }
-      }
-      items.forEach(function (box) { box.addEventListener("change", sync); });
-      if (all) all.addEventListener("change", function () {
-        items.forEach(function (box) { box.checked = all.checked; });
-        sync();
-      });
-      sync();
-    })();
-  </script>
 {% endblock %}

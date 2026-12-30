@@ -281,7 +281,7 @@ _TOKEN = re.compile(
 )
 INLINE = {"a", "strong", "em", "b", "i", "span", "br", "code", "sup", "sub", "small", "abbr", "kbd", "mark", "u", "time", "wbr", "output"}
 VOID = {"br", "wbr"}
-TEXT_ATTRIBUTES = {"title", "alt", "placeholder", "aria-label", "aria-description", "aria-valuetext", "label", "data-label", "data-mobile-label"}
+TEXT_ATTRIBUTES = {"title", "alt", "placeholder", "aria-label", "aria-description", "aria-valuetext", "label", "data-label", "data-mobile-label", "data-confirm"}
 _ATTRIBUTE = re.compile(rf"(?P<pre>[\s\"'](?P<name>[a-zA-Z][\w:.-]*)=)(?P<q>[\"'])(?P<value>(?:{_JINJA}|(?!(?P=q)).)*)(?P=q)", re.S)
 _LETTER = re.compile(r"[A-Za-zÀ-ž]")
 _ENTITY = re.compile(r"&[a-zA-Z]+;|&#\d+;")

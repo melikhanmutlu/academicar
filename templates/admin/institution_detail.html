@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
 {% from "admin/_institution_form.html" import institution_fields %}
+{% from "admin/_rows.html" import delete_button with context %}
 {% block admin_title %}{{ institution.name }}{% endblock %}
 {% block admin_subtitle %}Created {{ institution.created_at.strftime("%Y-%m-%d") if institution.created_at else "-" }}{% endblock %}
 {% block admin_actions %}
@@ -15,22 +16,22 @@
     <div class="admin-metric">
       <span>Status</span>
       <strong class="is-text">{{ institution.status|title }}</strong>
-      <small>{% if institution.contract_is_current() %}Contract current{% else %}Contract not current{% endif %}</small>
     </div>
     <div class="admin-metric">
       <span>Contract ends</span>
       <strong class="is-text admin-nowrap">{{ institution.contract_ends_at.strftime("%Y-%m-%d") if institution.contract_ends_at else "Open-ended" }}</strong>
-      <small>{% if institution.contract_starts_at %}from {{ institution.contract_starts_at.strftime("%Y-%m-%d") }}{% else %}no start date{% endif %}</small>
     </div>
     <div class="admin-metric">
       <span>Members</span>
       <strong>{{ members|length }}</strong>
-      <small>{% set n_admins = members|selectattr("role", "equalto", "admin")|list|length %}{{ n_admins }} admin{{ "" if n_admins == 1 else "s" }}</small>
     </div>
     <div class="admin-metric">
-      <span>Usage</span>
+      <span>Models</span>
       <strong>{{ usage_models }}{% if institution.quota_model_count is not none %} / {{ institution.quota_model_count }}{% endif %}</strong>
-      <small>{{ format_file_size(usage_bytes) }}{% if institution.quota_storage_bytes is not none %} of {{ format_file_size(institution.quota_storage_bytes) }}{% endif %}</small>
+    </div>
+    <div class="admin-metric">
+      <span>Storage</span>
+      <strong class="is-text">{{ format_file_size(usage_bytes) }}{% if institution.quota_storage_bytes is not none %} / {{ format_file_size(institution.quota_storage_bytes) }}{% endif %}</strong>
     </div>
   </section>
 
@@ -222,7 +223,7 @@
               <td><span class="status-chip {{ admin_chip_class(payment.status) }}">{{ payment.status|replace("_", " ")|capitalize }}</span></td>
               <td class="admin-hide-sm">{{ payment.invoice_number or "-" }}</td>
               <td class="admin-hide-sm admin-hide-md">{{ payment.provider_reference or "-" }}</td>
-              <td>
+              <td><div class="admin-actions">
                 {% if payment.status == "pending" %}
                   <form method="POST" action="{{ url_for('admin_payment_status_update', payment_id=payment.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -231,6 +232,8 @@
                     <button type="submit" class="admin-btn admin-btn-secondary">Mark paid</button>
                   </form>
                 {% endif %}
+                {{ delete_button("payments", payment.id, "Delete this payment record permanently? This cannot be undone.") }}
+                </div>
               </td>
             </tr>
           {% else %}
@@ -254,6 +257,10 @@
       <form method="POST" action="{{ url_for('admin_institution_end_access', institution_id=institution.id) }}" onsubmit="return window.confirm('End access now? Every model funded by this institution goes offline immediately and the institution is suspended (no new funded uploads).')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="admin-btn admin-btn-danger">End access now</button>
+      </form>
+      <form method="POST" action="{{ url_for('admin_institution_delete', institution_id=institution.id) }}" data-confirm="Permanently delete this institution with its members and invites? Payment records stay. This cannot be undone.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="admin-btn admin-btn-danger"{% if funded_models_pagination.total %} disabled title="Its funded models have to go first"{% endif %}>Delete institution</button>
       </form>
     </div>
   </section>

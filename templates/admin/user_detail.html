@@ -12,17 +12,14 @@
     <div class="admin-metric">
       <span>Projects</span>
       <strong>{{ papers|length }}</strong>
-      <small>{{ papers|selectattr("is_public")|list|length }} public</small>
     </div>
     <div class="admin-metric">
       <span>Models</span>
       <strong>{{ models|length }}</strong>
-      <small>{{ models|selectattr("processing_status", "equalto", "ready")|list|length }} ready</small>
     </div>
     <div class="admin-metric">
-      <span>Spent</span>
+      <span>Total paid</span>
       <strong class="is-text">{{ total_spent }}</strong>
-      <small>paid in total</small>
     </div>
   </section>
 
@@ -56,9 +53,7 @@
           <button type="submit" class="admin-btn admin-btn-danger">Deactivate account</button>
         </form>
       {% endif %}
-    </div>
-
-    <details class="admin-editor">
+    <details class="admin-editor is-left">
       <summary>Change email address</summary>
       <div class="admin-editor-body">
         {% if user.google_id %}
@@ -76,6 +71,7 @@
         {% endif %}
       </div>
     </details>
+    </div>
   </section>
 
   <section class="admin-section">

@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}Product analytics{% endblock %}
-{% block admin_subtitle %}Viewer activity and signup-to-payment funnel, last {{ analytics.days }} days.{% endblock %}
+{% block admin_subtitle %}Last {{ analytics.days }} days{% endblock %}
 {% block admin_actions %}<a href="{{ url_for('admin_analytics_export') }}" class="admin-btn admin-btn-secondary">Export CSV</a>{% endblock %}
 {% block admin_body %}
   <section class="admin-metrics analytics-metrics">

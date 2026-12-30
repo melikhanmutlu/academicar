@@ -1,9 +1,10 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button with context %}
 {% block admin_title %}Projects{% endblock %}
-{% block admin_subtitle %}Visibility, status and metadata of all projects.{% endblock %}
 
 {% block admin_body %}
+  {% set only_deleted = filters.paper_status == 'deleted' %}
   {% set export_args = request.args.to_dict() %}
   {% set _ = export_args.pop('page', None) %}
   <section id="papers" class="admin-section">
@@ -28,14 +29,18 @@
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='content') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
       <a href="{{ url_for('admin_content_export', **export_args) }}" class="admin-btn admin-btn-secondary is-end">Download CSV</a>
     </form>
+    {% if papers %}
+      {% if only_deleted %}{{ bulk_bar("projects-permanent", "Permanently delete the selected projects with their models and files? They cannot be restored.") }}
+      {% else %}{{ bulk_bar("projects", "Delete the selected projects? Their pages, models and QR codes go offline for visitors. You can restore them later.") }}{% endif %}
+    {% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table content-table has-actions">
+      <table class="data-table admin-table content-table has-actions has-bulk">
         <thead>
           <tr>
             <th>Project</th>
             <th class="admin-hide-sm">Owner</th>
             <th class="admin-hide-sm">Visibility</th>
-            <th class="admin-hide-sm">Models</th>
+            <th class="admin-hide-sm admin-hide-md">Models</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -44,7 +49,7 @@
             {% set paper_state = "deleted" if paper.status == "deleted" else project_visibility(paper) %}
             {% set paper_state_label = ("Review link" if paper_state == "unlisted" else paper_state)|replace("_", " ")|capitalize %}
             <tr>
-              <td>
+              <td class="has-box">{% if (paper.status == "deleted") == only_deleted %}{{ bulk_box("projects-permanent" if only_deleted else "projects", paper.id, paper.title) }}{% endif %}
                 {% if paper.status == "deleted" %}
                   <strong>{{ paper.title }}</strong>
                   <small>Deleted{% if paper.deleted_at %} on {{ paper.deleted_at.strftime("%Y-%m-%d") }}{% endif %}</small>
@@ -63,7 +68,7 @@
                 {% endif %}
               </td>
               <td class="admin-hide-sm"><span class="status-chip {{ admin_chip_class(paper_state) }}">{{ paper_state_label }}</span></td>
-              <td class="admin-hide-sm">{{ paper.models|length }}</td>
+              <td class="admin-hide-sm admin-hide-md">{{ paper.models|length }}</td>
               <td>
                 <div class="admin-actions">
                   {% if paper.status == "deleted" %}
@@ -114,6 +119,11 @@
                       </form>
                     </div>
                   </details>
+                  {% if paper.status == "deleted" %}
+                    {{ delete_button("projects-permanent", paper.id, "Permanently delete this project with its models and files? It cannot be restored.", "Delete for good") }}
+                  {% else %}
+                    {{ delete_button("projects", paper.id, "Delete this project? Its pages, models and QR codes go offline for visitors. You can restore it later.") }}
+                  {% endif %}
                 </div>
               </td>
             </tr>

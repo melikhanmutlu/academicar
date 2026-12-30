@@ -1,6 +1,5 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}Storage{% endblock %}
-{% block admin_subtitle %}Disk usage, backups, and file cleanup.{% endblock %}
 
 {% block admin_body %}
   <section id="storage" class="admin-section">
@@ -16,32 +15,32 @@
     <div class="admin-insight-grid">
       {% if storage_disk %}
       <div class="admin-insight-card">
-        <span>Volume</span>
-        <strong>{{ format_file_size(storage_disk.free) }} free</strong>
-        <small>{{ format_file_size(storage_disk.used) }} used of {{ format_file_size(storage_disk.total) }} ({{ storage_disk.free_percent }}% free)</small>
+        <span>Free space</span>
+        <strong>{{ format_file_size(storage_disk.free) }}</strong>
+      </div>
+      <div class="admin-insight-card">
+        <span>Used space</span>
+        <strong>{{ format_file_size(storage_disk.used) }}</strong>
       </div>
       {% endif %}
       <div class="admin-insight-card">
         <span>Backups</span>
         <strong>{{ format_file_size(storage_extra.backups) }}</strong>
-        <small>backup archives</small>
       </div>
       <div class="admin-insight-card">
         <span>Model files</span>
         <strong>{{ format_file_size(stats.total_model_storage) }}</strong>
-        <small>uploaded model sizes</small>
       </div>
       {% if storage_extra.medical_staging %}
       <div class="admin-insight-card">
         <span>Medical staging</span>
         <strong>{{ format_file_size(storage_extra.medical_staging) }}</strong>
-        <small>raw scans pending</small>
       </div>
       {% endif %}
     </div>
     {% if mirror_failed_models %}
     <div class="admin-section-subtable">
-      <h3>R2 mirror failures <small>{{ mirror_failed_count }} model{{ "" if mirror_failed_count == 1 else "s" }}</small></h3>
+      <h3>R2 mirror failures</h3>
       <div class="table-wrap">
         <table class="data-table admin-table has-actions">
           <thead>

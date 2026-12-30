@@ -1,6 +1,5 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}System health{% endblock %}
-{% block admin_subtitle %}Converter tools, queue and disk.{% endblock %}
 {% block admin_actions %}
   <form method="POST" action="{{ url_for('admin_ar_doctor_run') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -10,12 +9,11 @@
 
 {% block admin_body %}
   {% macro dep_card(label, dep) %}
-    <div class="admin-insight-card">
+    <div class="admin-insight-card" title="{{ dep.detail }}">
       <span>{{ label }}</span>
       <strong class="is-text">
         {% if dep.mode == "local" %}Ready{% elif dep.mode == "npx" %}Via npx{% else %}<span class="status-chip is-failed">Missing</span>{% endif %}
       </strong>
-      <small>{{ dep.detail }}</small>
     </div>
   {% endmacro %}
   <section class="admin-section">
@@ -39,23 +37,19 @@
       <div class="admin-insight-card">
         <span>Pending jobs</span>
         <strong class="is-text">{{ system_health.pending_job_count }}</strong>
-        <small>queued</small>
       </div>
       <div class="admin-insight-card{% if system_health.worker_stalled %} is-alert{% endif %}">
         <span>Oldest pending job</span>
         <strong class="is-text">{{ format_duration(system_health.oldest_pending_age_seconds) }}</strong>
-        <small>{% if system_health.worker_stalled %}Worker stalled{% else %}waiting{% endif %}</small>
       </div>
       <div class="admin-insight-card">
         <span>Avg. conversion time</span>
         <strong class="is-text">{{ format_duration(system_health.avg_recent_job_seconds) }}</strong>
-        <small>last 20 jobs</small>
       </div>
       {% if system_health.disk %}
       <div class="admin-insight-card{% if system_health.disk.low %} is-alert{% endif %}">
         <span>Disk free</span>
         <strong class="is-text">{{ format_file_size(system_health.disk.free) }}{% if system_health.disk.low %} <span class="status-chip is-failed">Low</span>{% endif %}</strong>
-        <small>{{ system_health.disk.free_percent }}% of {{ format_file_size(system_health.disk.total) }}</small>
       </div>
       {% endif %}
     </div>

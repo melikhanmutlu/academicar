@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/_pagination.html" import render_pagination %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button with context %}
 {% block admin_title %}Inquiries{% endblock %}
-{% block admin_subtitle %}Requests from the institutional licensing form.{% endblock %}
 
 {% block admin_body %}
   <section class="admin-section">
@@ -9,23 +9,25 @@
       <span>{{ inquiries_pagination.total }} inquir{{ "y" if inquiries_pagination.total == 1 else "ies" }}</span>
       <a href="{{ url_for('admin_dashboard', admin_page='institutions') }}#create" class="admin-btn admin-btn-secondary">New institution</a>
     </div>
+    {% if inquiries_pagination.items %}{{ bulk_bar("inquiries", "Delete the selected inquiries permanently? This cannot be undone.") }}{% endif %}
     <div class="table-wrap">
-      <table class="data-table admin-table">
+      <table class="data-table admin-table has-actions has-bulk">
         <thead>
-          <tr><th>Institution</th><th>Contact</th><th class="admin-hide-sm">Members</th><th>Message</th><th class="admin-hide-sm">Received (UTC)</th></tr>
+          <tr><th>Institution</th><th>Contact</th><th class="admin-hide-sm">Members</th><th>Message</th><th class="admin-hide-sm">Received (UTC)</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for row in inquiries_pagination.items %}
             {% set d = row.details or {} %}
             <tr>
-              <td><strong>{{ d.get("institution_name") or "-" }}</strong></td>
+              <td class="has-box">{{ bulk_box("inquiries", row.id, d.get("institution_name") or row.id) }}<strong>{{ d.get("institution_name") or "-" }}</strong></td>
               <td>{{ d.get("contact_name") or "-" }}{% if d.get("email") %}<br><a href="mailto:{{ d.get('email') }}">{{ d.get("email") }}</a>{% endif %}</td>
               <td class="admin-hide-sm">{{ d.get("estimated_members") or "-" }}</td>
               <td><div class="inquiry-message">{{ d.get("message") or "-" }}</div></td>
               <td class="admin-hide-sm">{{ row.timestamp.strftime("%Y-%m-%d %H:%M") if row.timestamp else "-" }}</td>
+              <td>{{ delete_button("inquiries", row.id, "Delete this inquiry permanently? This cannot be undone.") }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="5" class="admin-empty">No inquiries yet.</td></tr>
+            <tr><td colspan="6" class="admin-empty">No inquiries yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>

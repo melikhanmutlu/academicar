@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/_model_thumb.html" import model_thumb with context %}
+{% from "admin/_rows.html" import status_chip with context %}
 {% block admin_title %}{{ model.display_name or model.original_filename or model.id }}{% endblock %}
 {% block admin_subtitle %}{{ model.id }}{% endblock %}
 {% block admin_actions %}
@@ -11,33 +12,20 @@
 {% endblock %}
 
 {% block admin_body %}
-  <section class="admin-metrics has-cover">
+  {% set _name = model.display_name or model.original_filename or model.id %}
+  <section class="admin-section admin-model-facts">
     {{ model_thumb(model) }}
-    <div class="admin-metric">
-      <span>Owner</span>
-      <strong class="is-text">
-        {% if model.paper and model.paper.author %}
-          <a href="{{ url_for('admin_user_detail', user_id=model.paper.author.id) }}">{{ model.paper.author.email }}</a>
-        {% else %}
-          {{ model.user_id }}
-        {% endif %}
-      </strong>
-      <small>{{ model.paper.title if model.paper else "No publication" }}</small>
+    <div class="admin-breakdown">
+      <div><span>Owner</span><strong>{% if model.paper and model.paper.author %}<a href="{{ url_for('admin_user_detail', user_id=model.paper.author.id) }}">{{ model.paper.author.email }}</a>{% else %}{{ model.user_id }}{% endif %}</strong></div>
+      <div><span>Project</span><strong>{{ model.paper.title if model.paper else "No publication" }}</strong></div>
+      <div><span>Status</span><strong class="admin-chips">{{ status_chip((model.processing_status or "ready")|replace("_", " ")|capitalize, admin_chip_class(model.processing_status or 'ready'), model.processing_error, _name) }}{% if model.replacement_error %}{{ status_chip("Replacement failed", "is-failed", model.replacement_error, _name) }}{% endif %}</strong></div>
+      <div><span>File size</span><strong>{{ format_file_size(model.file_size) }}</strong></div>
     </div>
-    <div class="admin-metric">
-      <span>License</span>
-      <strong class="is-text">{{ get_license_plan(model.license_type).label }}</strong>
-      <small>{% if model.access_expires_at %}Expires {{ model.access_expires_at.strftime("%Y-%m-%d %H:%M") }} UTC{% else %}No expiry{% endif %}</small>
-    </div>
-    <div class="admin-metric">
-      <span>Status</span>
-      <strong><span class="status-chip {{ admin_chip_class(model.processing_status or 'ready') }}">{{ (model.processing_status or "ready")|replace("_", " ")|capitalize }}</span>{% if model_access_status(model) == "expired" %} <span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}</strong>
-      <small>{{ format_file_size(model.file_size) }}{% if model.processing_error %} · <span title="{{ model.processing_error }}">{{ model.processing_error|truncate(120) }}</span>{% endif %}{% if model.replacement_error %} · Replacement: {{ model.replacement_error|truncate(120) }}{% endif %}</small>
-    </div>
-    <div class="admin-metric">
-      <span>Public ID</span>
-      <strong class="is-text">{{ model.public_id or "None" }}</strong>
-      <small class="admin-hide-sm">{{ model_resolver_url(model) if model.public_id else "No QR link yet" }}</small>
+    <div class="admin-breakdown">
+      <div><span>License</span><strong>{{ get_license_plan(model.license_type).label }}</strong></div>
+      <div><span>Access until</span><strong class="admin-chips">{% if model_access_status(model) == "expired" %}<span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}{% if model.access_expires_at %}{{ model.access_expires_at.strftime("%Y-%m-%d") }}{% else %}No expiry{% endif %}</strong></div>
+      <div><span>QR link</span><strong>{% if model.public_id %}<a href="{{ model_resolver_url(model) }}" target="_blank" rel="noopener noreferrer">{{ model.public_id }}</a>{% else %}None{% endif %}</strong></div>
+      <div><span>Uploaded</span><strong>{{ model.created_at.strftime("%Y-%m-%d") if model.created_at else "-" }}</strong></div>
     </div>
   </section>
 
@@ -54,6 +42,11 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="model_detail">
           <button type="submit" class="admin-btn admin-btn-secondary">Regenerate QR</button>
+        </form>
+        <form method="POST" action="{{ url_for('admin_delete_selected', kind='models') }}" data-confirm="Permanently delete this model with its files, labels and QR code? Printed QR codes stop working. This cannot be undone.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="ids" value="{{ model.id }}">
+          <button type="submit" class="admin-btn admin-btn-danger">Delete model</button>
         </form>
       </div>
     </div>
@@ -161,19 +154,18 @@
     <div class="table-wrap">
       <table class="data-table admin-table">
         <thead>
-          <tr><th>Job</th><th>Status</th><th class="admin-hide-sm">Attempts</th><th>Created</th><th>Error</th></tr>
+          <tr><th>Job</th><th>Status</th><th class="admin-hide-sm">Attempts</th><th>Created</th></tr>
         </thead>
         <tbody>
           {% for job in jobs %}
             <tr>
               <td>#{{ job.id }} {{ job.job_type|replace("_", " ")|title }}</td>
-              <td><span class="status-chip {{ admin_chip_class(job.status) }}">{{ job.status|replace("_", " ")|capitalize }}</span></td>
+              <td>{{ status_chip(job.status|replace("_", " ")|capitalize, admin_chip_class(job.status), job.error, _name) }}</td>
               <td class="admin-hide-sm">{{ job.attempts }} / {{ job.max_attempts }}</td>
               <td>{{ job.created_at.strftime("%Y-%m-%d %H:%M") if job.created_at else "-" }}</td>
-              <td>{{ job.error|truncate(160) if job.error else "-" }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="5">No conversion jobs recorded for this model.</td></tr>
+            <tr><td colspan="4">No conversion jobs recorded for this model.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -194,21 +186,19 @@
             <th class="admin-hide-sm">Format</th>
             <th class="admin-hide-sm">Size</th>
             <th>Created</th>
-            <th>Error</th>
           </tr>
         </thead>
         <tbody>
           {% for version in versions %}
             <tr>
               <td>v{{ version.version_number }}</td>
-              <td><span class="status-chip {{ admin_chip_class(version.status) }}">{{ version.status|replace("_", " ")|capitalize }}</span></td>
+              <td>{{ status_chip(version.status|replace("_", " ")|capitalize, admin_chip_class(version.status), version.error, _name) }}</td>
               <td class="admin-hide-sm">{{ (version.source_format or "-")|upper }}</td>
               <td class="admin-hide-sm admin-nowrap">{{ format_file_size(version.file_size) }}</td>
               <td>{{ version.created_at.strftime("%Y-%m-%d %H:%M") if version.created_at else "-" }}</td>
-              <td>{{ version.error or "-" }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="6">No version history recorded yet.</td></tr>
+            <tr><td colspan="5">No version history recorded yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
