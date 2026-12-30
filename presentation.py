@@ -47,6 +47,7 @@ from licensing import model_access_status, project_supports_feature
 from localization import translate, translate_shown
 from models import ConversionJob, Model3D, Paper, ProjectAttachment, TalkVersion, db
 from services.r2_mirror import ensure_local, mirror_delete, mirror_file
+from talk_import import ask_for_slides, is_powerpoint, make_slides, waiting
 from talk_versions import keep_before_editing
 from utils.security import require_model_editor
 
@@ -64,31 +65,42 @@ MAX_SLIDE_TITLE = 200
 MAX_SLIDE_TEXT = 2000
 MAX_CLICK_STEPS = 12
 MAX_NOTES = 4000
-LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "references", "qr")
-VIEWER_LAYOUTS = ("page", "text", "model")  # may carry the viewer; "compare" carries two
+LAYOUTS = ("page", "title", "text", "text_media", "media", "blank", "model", "compare", "references", "qr")
+VIEWER_LAYOUTS = ("page", "text", "blank", "model")  # may carry the viewer; "compare" carries two
 QR_TARGETS = ("project", "talk")
 # Elements placed on a slide by hand, and where the layout's own parts were moved to.
-ITEM_TYPES = ("text", "media", "rect", "ellipse", "line", "arrow", "table", "layer")
-ITEM_ENTRANCES = ("fade", "rise", "zoom")
+ITEM_TYPES = ("text", "media", "rect", "ellipse", "shape", "icon", "line", "arrow", "table", "chart", "layer")
+ITEM_ENTRANCES = ("fade", "rise", "zoom", "drop", "left", "right", "wipe", "pop", "blur")
+# What presenter-kit.js can draw; tests/test_presentation.py keeps the two in step.
+SHAPES = ("triangle", "diamond", "pentagon", "hexagon", "octagon", "star", "chevron", "block", "parallelogram", "cross", "bubble")
+ICON_NAME = re.compile(r"[a-z0-9-]{1,40}")
+CHARTS = ("bar", "line", "pie", "ring")
+FONTS = (
+    "sans", "serif", "arimo", "carlito", "tinos", "open-sans", "nunito", "montserrat", "oswald",
+    "source-serif-4", "lora", "playfair-display", "eb-garamond", "roboto-slab", "jetbrains-mono", "caveat",
+)
+HEX_COLOR = re.compile(r"#[0-9a-f]{6}")
 ITEM_COLORS = ("ink", "soft", "accent", "white", "black", "red", "yellow", "green", "blue")
-ITEM_ALIGNS = ("center", "right")
+ITEM_ALIGNS = ("center", "right", "justify")
 MOVABLE_PARTS = ("title", "text", "media", "qr")
-MAX_ITEMS = 40
-MAX_ITEM_TEXT = 1000
+MAX_ITEMS = 60
+MAX_ITEM_TEXT = 2000
+MAX_LINES = 60  # of a text whose lines differ
 MAX_ITEM_CLICK = 30
 MAX_TABLE = (12, 8)  # rows, columns
 MAX_CELL_TEXT = 200
 MAX_PINS = 12
 MAX_PIN_TEXT = 80
 MOTIONS = ("turn", "closer", "sweep", "explode")
-TRANSITIONS = ("none", "fade", "push")
+TRANSITIONS = ("none", "fade", "push", "cover", "wipe", "circle", "zoom", "flip", "morph")
 MOVE_SPEEDS = ("none", "fast", "normal", "slow")
 DECK_CHOICES = {
     "transition": TRANSITIONS,
     "speed": MOVE_SPEEDS,
     "theme": ("light", "paper", "dark", "navy"),
     "accent": ("orange", "blue", "green", "crimson", "violet", "gold"),
-    "font": ("sans", "serif"),
+    "font": FONTS,
+    "heading": FONTS,  # titles, when they have a font of their own
 }
 # Pictures and videos on slides: PDF_FOLDER/talk_<attachment>_<uuid>.<ext>, so
 # backups and the off-site mirror already cover them.
@@ -288,6 +300,10 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     beside it. ``pins``: labels on the model, ``[{"p", "n", "text"}]`` with the
     point and its normal in the viewer's space. ``tap``: a click on text line n
     goes to click n.
+    ``blank``: only elements; one made from a PowerPoint slide keeps that
+    slide's ``shape`` (width by height) and the page it was (``from``).
+    ``bg``: the slide's own ground, a ``color`` and / or a picture.
+    ``transition``: how this slide arrives, when not like the others.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -335,6 +351,19 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             slide["notes"] = item["notes"][:MAX_NOTES]
         if item.get("skip") is True:
             slide["skip"] = True
+        if item.get("transition") in TRANSITIONS:
+            slide["transition"] = item["transition"]
+        if layout not in ("page", "model", "compare") and isinstance(item.get("bg"), dict):
+            ground = {"color": _color(item["bg"].get("color"), ()), "media": media(item["bg"].get("media"))}
+            ground = {key: value for key, value in ground.items() if value}
+            if ground:
+                slide["bg"] = ground
+        if layout == "blank":
+            shape, page = _number(item.get("shape"), 0.4, 3), item.get("from")
+            if shape:
+                slide["shape"] = round(item["shape"], 4) if 0.4 <= item["shape"] <= 3 else shape
+            if isinstance(page, int) and not isinstance(page, bool) and page >= 1:
+                slide["from"] = page
         if layout in ("text_media", "media"):
             slide["media"] = media(item.get("media"))
             if item.get("loop") is True:
@@ -346,7 +375,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             slide.update(viewer(item))
         if layout == "compare":
             slide["b"] = viewer(item["b"] if isinstance(item.get("b"), dict) else {})
-        elif item.get("hold") is True and layout in ("page", "text") and not slide["model_id"]:
+        elif item.get("hold") is True and layout in ("page", "text", "blank") and not slide["model_id"]:
             slide["hold"] = True
         elif slide.get("model_id"):
             if motion(item):
@@ -358,7 +387,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             ]
             if steps:
                 slide["steps"] = steps
-        if layout in ("page", "text") and (slide["model_id"] or slide.get("hold")):
+        if layout in ("page", "text", "blank") and (slide["model_id"] or slide.get("hold")):
             box = _numbers(item.get("box"), "xywh")
             if box:  # never beyond the slide
                 box["w"], box["h"] = min(100, max(10, box["w"])), min(100, max(10, box["h"]))
@@ -375,7 +404,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             items = [i for i in (_clean_item(i, media) for i in given[:MAX_ITEMS]) if i]
             if items:
                 slide["items"] = items
-            if layout != "page" and isinstance(item.get("place"), dict):
+            if layout not in ("page", "blank") and isinstance(item.get("place"), dict):
                 place = {part: _numbers(item["place"].get(part), "xywh") for part in MOVABLE_PARTS}
                 place = {part: box for part, box in place.items() if box}
                 for part in ("title", "text"):  # its own text size, 1 = the layout's
@@ -394,6 +423,13 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
     return {"v": 2, "deck": deck, "slides": slides}
+
+
+def _color(value, names=ITEM_COLORS) -> str | None:
+    """A colour of the presentation by name, or one of its own (``#rrggbb``)."""
+    if not isinstance(value, str):
+        return None
+    return value if value in names or HEX_COLOR.fullmatch(value) else None
 
 
 def _number(value, low, high) -> float | None:
@@ -432,8 +468,10 @@ def _clean_pin(raw) -> dict | None:
 
 def _clean_item(raw, media) -> dict | None:
     """One element on a slide, with what every kind may have: ``r`` (turned, in
-    degrees), ``at`` and ``enter`` (it arrives on that click, and how) and ``go``
-    (a click on it goes to that click's view of the model)."""
+    degrees), ``at`` and ``enter`` (it arrives on that click, and how), ``out``
+    (it leaves on that click), ``pulse`` (it keeps drawing the eye), ``o`` (how
+    much it covers, in percent) and ``go`` (a click on it goes to that click's
+    view of the model)."""
     item = _clean_kind(raw, media)
     if item is None:
         return None
@@ -447,15 +485,27 @@ def _clean_item(raw, media) -> dict | None:
             item[key] = value
     if "at" in item and raw.get("enter") in ITEM_ENTRANCES:
         item["enter"] = raw["enter"]
+    out = raw.get("out")
+    if isinstance(out, int) and not isinstance(out, bool) and item.get("at", 0) < out <= MAX_ITEM_CLICK:
+        item["out"] = out
+    if raw.get("pulse") is True:
+        item["pulse"] = True
+    covers = _number(raw.get("o"), 5, 100)
+    if covers and covers < 100:
+        item["o"] = covers
     return item
 
 
 def _clean_kind(raw, media) -> dict | None:
     """The part of an element that depends on its kind. ``text``: ``x y w`` (as
     tall as its text) and its ``size`` in percent of the slide's height.
-    ``media``, ``rect``, ``ellipse``: ``x y w h``; a picture can be cropped
+    ``media``, ``rect``, ``ellipse``, ``shape`` (one of SHAPES), ``icon`` and
+    ``chart`` (a table's ``rows``, drawn as ``kind`` in ``colors`` of its own):
+    ``x y w h``; boxes and
+    shapes can hold ``text`` in the colour ``ink``; a picture can be cropped
     (``crop``, percent of the picture) and, without a file, waits for one.
-    ``line`` and ``arrow``: from ``x y`` to ``x2 y2``. ``table``: ``x y w`` and
+    ``line`` and ``arrow``: from ``x y`` to ``x2 y2``, ``dash``, ``bend`` (to
+    which side) and ``both`` (a head at each end). ``table``: ``x y w`` and
     ``rows`` of words, ``head`` for a heading row. ``layer``: ``x y`` of a button
     that shows or hides the model's ``layer`` of that name."""
     kind = raw.get("type") if isinstance(raw, dict) else None
@@ -476,32 +526,107 @@ def _clean_kind(raw, media) -> dict | None:
         if crop and min(crop["x"], crop["y"]) >= 0 and min(crop["w"], crop["h"]) >= 5 and crop["x"] + crop["w"] <= 100.1 and crop["y"] + crop["h"] <= 100.1:
             item["crop"] = crop
         return item
-    item["color"] = raw["color"] if raw.get("color") in ITEM_COLORS else "ink"
-    if not line and raw.get("fill") in ITEM_COLORS:
+    item["color"] = _color(raw.get("color")) or "ink"
+    if not line and _color(raw.get("fill")):
         item["fill"] = raw["fill"]
+    if not line and raw.get("font") in FONTS:
+        item["font"] = raw["font"]
+    if kind == "icon":
+        if not isinstance(raw.get("icon"), str) or not ICON_NAME.fullmatch(raw["icon"]):
+            return None
+        item["icon"] = raw["icon"]
+        return item
+    if kind == "shape":
+        if raw.get("shape") not in SHAPES:
+            return None
+        item["shape"] = raw["shape"]
     if kind == "layer":
         if not isinstance(raw.get("layer"), str) or not raw["layer"]:
             return None
         item["layer"] = raw["layer"][:255]
-    if kind == "table":
+    if kind in ("table", "chart"):
         rows = [row[:MAX_TABLE[1]] for row in raw["rows"][:MAX_TABLE[0]] if isinstance(row, list)] if isinstance(raw.get("rows"), list) else []
         wide = max((len(row) for row in rows), default=0)
         if not wide:
             return None
         item["rows"] = [[c[:MAX_CELL_TEXT] if isinstance(c, str) else "" for c in row] + [""] * (wide - len(row)) for row in rows]
         item["size"] = _number(raw.get("size"), 1, 40) or 3.4
-        if raw.get("head") is True:
+        if kind == "chart":
+            item["kind"] = raw["kind"] if raw.get("kind") in CHARTS else "bar"
+            colors = [c for c in raw["colors"][:MAX_TABLE[0]] if _color(c, ())] if isinstance(raw.get("colors"), list) else []
+            if colors:
+                item["colors"] = colors
+        elif raw.get("head") is True:
             item["head"] = True
     elif kind in ("text", "layer"):
         item["text"] = raw["text"][:MAX_ITEM_TEXT] if isinstance(raw.get("text"), str) else ""
         item["size"] = _number(raw.get("size"), 1, 40) or 5
-        if raw.get("bold") is True:
-            item["bold"] = True
-        if raw.get("align") in ITEM_ALIGNS:
-            item["align"] = raw["align"]
+        _clean_words(raw, item, ITEM_ALIGNS)
+        if raw.get("list") in ("bullet", "number"):
+            item["list"] = raw["list"]
+            if _color(raw.get("mark")):
+                item["mark"] = raw["mark"]
+        for key, low, high in (("lh", 0.7, 3), ("ps", 0, 4)):  # line height, and room between lines, in letters
+            value = _number(raw.get(key), low, high)
+            if value:
+                item[key] = value
+        if kind == "text" and isinstance(raw.get("lines"), list):
+            lines = [_clean_line(line) for line in raw["lines"][:MAX_LINES]]
+            if any(lines):
+                item["lines"] = lines
     else:
         item["weight"] = raw["weight"] if raw.get("weight") in (0, 1, 2, 3) and not isinstance(raw["weight"], bool) else 2
+        if raw.get("dash") is True:
+            item["dash"] = True
+        if line:
+            if raw.get("bend") in (-1, 1) and not isinstance(raw["bend"], bool):
+                item["bend"] = raw["bend"]
+            if kind == "arrow" and raw.get("both") is True:
+                item["both"] = True
+            return item
+        if kind == "rect" and raw.get("round") is True:
+            item["round"] = True
+        if isinstance(raw.get("text"), str) and raw["text"]:
+            item["text"] = raw["text"][:MAX_ITEM_TEXT]
+            item["size"] = _number(raw.get("size"), 1, 40) or 4
+            if _color(raw.get("ink")):
+                item["ink"] = raw["ink"]
+            _clean_words(raw, item, ("left", "right"))
     return item
+
+
+def _clean_line(raw) -> dict:
+    """What one line of a text has of its own: ``s`` (its size in percent of the
+    others), ``bold``, ``italic``, ``color``, ``align``, ``list`` and ``runs``:
+    stretches of ``n`` letters that look unlike the rest of the line."""
+    raw = raw if isinstance(raw, dict) else {}
+    line = {key: raw[key] for key in ("bold", "italic") if isinstance(raw.get(key), bool)}
+    size = _number(raw.get("s"), 10, 900)
+    if size:
+        line["s"] = size
+    if _color(raw.get("color")):
+        line["color"] = raw["color"]
+    if raw.get("align") in ("left", *ITEM_ALIGNS):
+        line["align"] = raw["align"]
+    if raw.get("list") in ("bullet", "number", "none"):
+        line["list"] = raw["list"]
+    runs = []
+    for run in raw["runs"][:MAX_LINES] if isinstance(raw.get("runs"), list) else []:
+        if not isinstance(run, dict) or not isinstance(run.get("n"), int) or isinstance(run["n"], bool) or not 0 < run["n"] <= MAX_ITEM_TEXT:
+            return line
+        runs.append({"n": run["n"], **{key: run[key] for key in ("bold", "italic") if isinstance(run.get(key), bool)},
+                     **({"color": run["color"]} if _color(run.get("color")) else {})})
+    if runs:
+        line["runs"] = runs
+    return line
+
+
+def _clean_words(raw: dict, item: dict, aligns: tuple) -> None:
+    for key in ("bold", "italic", "underline"):
+        if raw.get(key) is True:
+            item[key] = True
+    if raw.get("align") in aligns:
+        item["align"] = raw["align"]
 
 
 def talk_files(talk: dict | None) -> set[str]:
@@ -509,7 +634,7 @@ def talk_files(talk: dict | None) -> set[str]:
     talk = talk or {}
     slides = talk.get("slides", [])
     return {name for name in (
-        talk.get("deck", {}).get("logo"), *(s.get("media") for s in slides),
+        talk.get("deck", {}).get("logo"), *(s.get("media") for s in slides), *(s.get("bg", {}).get("media") for s in slides),
         *(i.get("media") for s in slides for i in s.get("items", [])),
     ) if name}
 
@@ -790,6 +915,10 @@ def create_talk(slug):
             talk = ProjectAttachment.query.filter_by(project_id=project.id).order_by(ProjectAttachment.id.desc()).first()
             talk.file_type = TALK_TYPE
             talk.title = title[:300] or talk.title
+            if request.form.get("editable") and is_powerpoint(talk) and talk.preview_status in ("pending", "ready"):
+                ask_for_slides(talk)
+                if talk.preview_status == "ready":  # converted in this request (tests, DEV_INLINE_JOBS)
+                    make_slides(talk)
         else:
             models = _presentable_models(project)
             slides = (
@@ -912,14 +1041,17 @@ def present_material(slug, attachment_id):
     project, attachment = _presenter_material_or_abort(slug, attachment_id)
     models, named = _talk_models(project, attachment)
     _drop_unused_media(attachment)
+    being_made = waiting(attachment) and attachment.preview_status in {"pending", "processing"}
     base = {"slug": slug, "attachment_id": attachment.id}
     return render_template(
         "presenter.html",
         paper=project,
         attachment=attachment,
-        ready=bool(attachment.preview_pdf_path) or not attachment.source_path,
+        ready=not being_made and (bool(attachment.preview_pdf_path) or not attachment.source_path),
         pdf_url=url_for("project_attachment_preview", **base) if attachment.preview_pdf_path else None,
-        preview_pending=(not attachment.preview_pdf_path and attachment.preview_status in {"pending", "processing"}),
+        preview_pending=being_made or (not attachment.preview_pdf_path and attachment.preview_status in {"pending", "processing"}),
+        editable_url=url_for("talk_import.make_editable", **base) if is_powerpoint(attachment) else None,
+        not_editable=isinstance(attachment.model_slides, dict) and attachment.model_slides.get("editable") == "failed",
         models=[_model_payload(m, "presentation.present_viewer", **base) for m in models],
         talk=stored_talk(attachment, named),
         other_models_url=url_for("presentation.other_models", **base),

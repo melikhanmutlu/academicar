@@ -49,7 +49,7 @@
        model, the pointer reaches the viewer. */
     #backs { position:absolute; inset:0; pointer-events:none; }
     #backs:empty { display:none; }
-    .p-ground { position:absolute; overflow:hidden; background:var(--s-bg, #fff); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); }
+    .p-ground { position:absolute; overflow:hidden; container-type:size; background:var(--s-bg, #fff); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); }
     .p-ground canvas { display:block; width:100%; height:100%; object-fit:contain; }
     .p-ground:has(canvas) { background:#fff; }
     .is-presenting .p-ground { box-shadow:none; } .is-presenting .p-ground:has(canvas) { background:#000; }
@@ -97,7 +97,10 @@
     .is-made[data-accent="crimson"], #deck-accent [data-accent="crimson"] { --s-accent:#d32f4f; }
     .is-made[data-accent="violet"], #deck-accent [data-accent="violet"] { --s-accent:#7c4ddb; }
     .is-made[data-accent="gold"], #deck-accent [data-accent="gold"] { --s-accent:#b98a1c; }
-    .is-made[data-font="serif"] { font-family:Georgia, "Times New Roman", serif; }
+    .is-made h2 { font-family:var(--s-heading, inherit); }
+    .p-bg:not(.p-canvas) { position:absolute; inset:0; }
+    .p-bg img { display:block; width:100%; height:100%; object-fit:cover; }
+    .p-slide.is-morphing .p-text { overflow:visible; }
     .p-text { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:safe center; gap:calc(var(--fit, 1) * max(2.6cqw, 3.4cqmin)); padding:6cqmin 7cqw; overflow:hidden; }
     .p-text h2 { margin:0; font-size:calc(var(--fit, 1) * max(5cqw, 7cqmin)); line-height:1.12; letter-spacing:-.02em; font-weight:600; overflow-wrap:anywhere; text-wrap:balance; }
     .p-text p, .p-text ul, .p-text ol { margin:0; font-size:calc(var(--fit, 1) * max(2.5cqw, 3.9cqmin)); line-height:1.45; color:var(--s-soft); overflow-wrap:anywhere; }
@@ -149,7 +152,7 @@
     .p-media.is-3d { inset:0; background:#111; color:#fff; font-size:12cqmin; font-weight:600; }
     .p-media.is-3d img { object-fit:cover; }
     .is-made .p-media.is-boxed { inset:auto; color:var(--s-soft); font-size:6cqmin; font-weight:600; }
-    .is-text .p-media.is-3d { left:50%; }
+    :is(.is-text, .is-blank) .p-media.is-3d { left:50%; }
     .is-text.has-3d .p-text { right:50%; padding-right:2cqw; }
     .is-compare .p-media.is-3d { right:50%; border-right:1cqw solid #fff; }
     .is-compare .p-media.is-3d + .p-media.is-3d { left:50%; right:0; border:0; }
@@ -166,7 +169,7 @@
     .p-qr.is-placed { transform:none; right:auto; aspect-ratio:auto; }
     .is-made .p-media.is-placed { inset:auto; }
     .is-made .p-item { position:absolute; inset:auto; box-sizing:border-box; z-index:1; pointer-events:auto; }
-    [data-color] { --i-color:var(--s-ink, #202020); } [data-fill] { --i-fill:var(--s-ink); }
+    [data-color="ink"] { --i-color:var(--s-ink, #202020); } [data-fill="ink"] { --i-fill:var(--s-ink); }
     [data-color="soft"] { --i-color:var(--s-soft, #4a4a4a); } [data-fill="soft"] { --i-fill:var(--s-soft); }
     [data-color="accent"] { --i-color:var(--s-accent, #ff682c); } [data-fill="accent"] { --i-fill:var(--s-accent); }
     [data-color="white"] { --i-color:#fff; } [data-fill="white"] { --i-fill:#fff; }
@@ -178,7 +181,32 @@
     [data-weight="0"] { --i-line:0cqh; } [data-weight="1"] { --i-line:.3cqh; } [data-weight="2"] { --i-line:.7cqh; } [data-weight="3"] { --i-line:1.4cqh; }
     .is-text-item { font-size:calc(var(--size) * 1cqh); line-height:1.25; color:var(--i-color); background:var(--i-fill, none); white-space:pre-wrap; overflow-wrap:anywhere; outline:0; }
     .is-text-item[data-fill] { padding:.3em .5em; }
-    .is-text-item.is-bold { font-weight:700; }
+    .p-item.is-bold { font-weight:700; } .p-item.is-italic { font-style:italic; } .p-item.is-underline { text-decoration:underline; text-underline-offset:.15em; }
+    .p-item[data-align="center"] { text-align:center; } .p-item[data-align="right"] { text-align:right; } .p-item[data-align="justify"] { text-align:justify; }
+    .p-line { position:relative; }
+    .p-line.is-listed { padding-left:1.15em; }
+    .p-line.is-listed::before { content:attr(data-mark); position:absolute; left:0; width:1em; text-align:left; color:var(--mark, var(--s-accent, #ff682c)); white-space:nowrap; }
+    [data-align="center"] .p-line.is-listed::before, [data-align="right"] .p-line.is-listed::before { position:static; margin-right:.4em; }
+    .p-words { box-sizing:border-box; width:100%; height:100%; padding:.4em .6em; display:flex; flex-direction:column; justify-content:safe center; font-size:calc(var(--size) * 1cqh); line-height:1.25; text-align:center; color:var(--i-ink, var(--s-ink)); white-space:pre-wrap; overflow-wrap:anywhere; outline:0; position:relative; }
+    .p-item[data-align="left"] > .p-words { text-align:left; } .p-item[data-align="right"] > .p-words { text-align:right; }
+    .is-ellipse-item > .p-words, .is-shape-item > .p-words { padding:.4em 14%; }
+    [data-shape="triangle"] > .p-words { padding-top:38%; } [data-shape="bubble"] > .p-words { padding:.4em .7em calc(22% * .5 + .4em); } [data-shape="diamond"] > .p-words, [data-shape="star"] > .p-words { padding:.4em 24%; }
+    .is-shape-item > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+    .p-outline { fill:var(--i-fill, transparent); stroke:var(--i-color); stroke-width:var(--i-line); stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+    [data-weight="0"] > svg > .p-outline { stroke:none; }
+    .is-dash .p-outline, .is-dash .p-stroke { stroke-dasharray:calc(var(--i-line) * 3.2) calc(var(--i-line) * 2.2); }
+    .is-dash:is(.is-rect-item, .is-ellipse-item) { border-style:dashed; }
+    .is-rect-item.is-round { border-radius:2.6cqh; }
+    .is-icon-item { display:grid; place-items:center; color:var(--i-color); }
+    .is-icon-item[data-fill] { border-radius:50%; background:var(--i-fill); }
+    .is-icon-item[data-fill] .p-glyph { width:62%; height:62%; }
+    .p-glyph { display:block; width:100%; height:100%; min-height:0; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .is-chart-item { color:var(--i-color); } .is-chart-item[data-fill] { background:var(--i-fill); padding:1.5cqh; }
+    .p-chart { display:block; width:100%; height:100%; overflow:visible; }
+    .p-chart text { fill:currentColor; } .p-chart .is-soft { fill:var(--s-soft, #4a4a4a); }
+    .p-rule { stroke:var(--s-line, #e8e8e8); stroke-width:.3; } .p-axis { stroke:var(--s-soft, #4a4a4a); stroke-width:.4; }
+    .p-trend { fill:none; stroke-linejoin:round; stroke-linecap:round; }
+    .p-slice { stroke:var(--s-bg, #fff); stroke-width:.6; } .p-hole { fill:var(--s-bg, #fff); }
     .is-text-item.is-empty { color:var(--s-soft); opacity:.6; }
     .p-media.is-cropped :is(img, video) { position:absolute; max-width:none; object-fit:fill; }
     .is-table-item { font-size:calc(var(--size) * 1cqh); line-height:1.3; color:var(--i-color); }
@@ -191,11 +219,17 @@
     .is-layer-item i { flex:none; width:.72em; height:.72em; border-radius:50%; box-sizing:border-box; border:.12em solid currentColor; background:currentColor; transition:background .3s; }
     .is-layer-item.is-off { opacity:.55; } .is-layer-item.is-off i { background:none; }
     .is-link { cursor:pointer; }
-    .p-item { transition:opacity .5s, translate .6s cubic-bezier(.2,.7,.2,1), scale .6s cubic-bezier(.2,.7,.2,1); }
-    .p-item.is-waiting { opacity:0; pointer-events:none !important; }
-    .p-item.is-waiting * { pointer-events:none !important; }
+    .p-item { opacity:var(--o, 1); transition:opacity .5s, translate .6s cubic-bezier(.2,.7,.2,1), scale .6s cubic-bezier(.2,.7,.2,1), filter .6s, clip-path .8s cubic-bezier(.4,0,.2,1); }
+    .p-item:is(.is-waiting, .is-gone) { opacity:0; pointer-events:none !important; }
+    .p-item:is(.is-waiting, .is-gone) * { pointer-events:none !important; }
     .p-item.is-waiting[data-enter="rise"] { translate:0 5cqh; } .p-item.is-waiting[data-enter="zoom"] { scale:.8; }
-    .p-slide.is-editing .p-item.is-waiting { opacity:.35; translate:none; scale:none; pointer-events:auto !important; }
+    .p-item.is-waiting[data-enter="drop"] { translate:0 -6cqh; } .p-item.is-waiting[data-enter="left"] { translate:-8cqw 0; } .p-item.is-waiting[data-enter="right"] { translate:8cqw 0; }
+    .p-item.is-waiting[data-enter="blur"] { filter:blur(1.6cqh); }
+    .p-item[data-enter="pop"] { transition:opacity .2s, scale .55s cubic-bezier(.3,1.7,.5,1); } .p-item.is-waiting[data-enter="pop"] { scale:.3; }
+    .p-item[data-enter="wipe"] { clip-path:inset(-15%); transition:opacity .1s, clip-path .8s cubic-bezier(.4,0,.2,1); } .p-item.is-waiting[data-enter="wipe"] { clip-path:inset(-15% 115% -15% -15%); }
+    @keyframes p-pulse { 50% { scale:1.07; } }
+    .p-slide:not(.is-editing) > .p-canvas > .is-pulse:not(.is-waiting) { animation:p-pulse 1.6s ease-in-out infinite; transform-origin:center; }
+    .p-slide.is-editing .p-item:is(.is-waiting, .is-gone) { opacity:.35; translate:none; scale:none; filter:none; clip-path:none; pointer-events:auto !important; }
     .is-tap:not(.is-editing) .p-text :is(li, p) { cursor:pointer; opacity:.45; }
     .is-tap:not(.is-editing) .p-text :is(li, p):not(.is-waiting):is(.is-now, :hover) { opacity:1; }
     .is-tap:not(.is-editing) .p-text .is-now { color:var(--s-ink); }
@@ -206,7 +240,9 @@
     .p-stroke { stroke:var(--i-color); stroke-width:var(--i-line); }
     .p-item marker { overflow:visible; }
     .p-item marker path { fill:var(--i-color); }
-    .p-grab { stroke:transparent; stroke-width:max(3cqh, 18px); }
+    .p-grab { fill:none; stroke:transparent; stroke-width:max(3cqh, 18px); }
+    .is-bent .p-stroke { fill:none; } .is-bent .p-grab { stroke-width:4px; }
+    .is-bent[data-weight="1"] { --i-line:.3px; } .is-bent[data-weight="2"] { --i-line:.7px; } .is-bent[data-weight="3"] { --i-line:1.4px; }
     /* Editing: everything on the slide can be taken and moved. */
     .p-slide.is-editing .p-canvas { touch-action:none; user-select:none; -webkit-user-select:none; }
     .p-slide.is-editing :is(.p-item, .p-media, .p-qr, .p-text > *, .p-text.is-placed) { cursor:move; }
@@ -274,6 +310,7 @@
     .p-menu p { grid-column:1/-1; margin:4px 0 -2px; font-size:12px; color:var(--muted); }
     .p-menu button { appearance:none; border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px; cursor:pointer; display:grid; gap:6px; font-size:12px; text-align:center; }
     .p-menu button:hover, .p-menu button:focus-visible { border-color:var(--ink); }
+    .p-menu .p-menu-wide { grid-column:1/-1; padding:10px; font-size:13px; font-weight:600; }
     .p-menu button:disabled { opacity:.4; cursor:default; border-color:var(--line); }
     .p-menu svg { width:100%; aspect-ratio:16/9; background:var(--soft); border-radius:4px; }
     .p-edit-head { padding:12px 16px; border-bottom:1px solid var(--line); display:grid; gap:10px; }
@@ -305,14 +342,39 @@
     .p-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .p-note { margin:0; font-size:12px; color:var(--muted); }
     .p-note:empty { display:none; }
+    .p-dialog.p-wide { width:min(760px, calc(100vw - 32px)); max-width:none; }
+    #library-search { width:100%; box-sizing:border-box; margin-bottom:12px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; }
+    .p-library { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:18px 14px; max-height:min(480px, 52dvh); margin:0; padding:2px; overflow:auto; list-style:none; }
+    .p-library:empty { display:none; }
+    .p-library li { display:grid; gap:6px; align-content:start; min-width:0; }
+    .p-library-pick { padding:0; border:0; border-radius:6px; background:none; cursor:pointer; }
+    .p-library-pick:hover .p-thumb, .p-library-pick:focus-visible .p-thumb { border-color:var(--ink); }
+    .p-library strong { overflow:hidden; font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+    .p-library li input { width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--ink); border-radius:8px; font:inherit; font-size:14px; }
+    .p-library span { display:flex; flex-wrap:wrap; gap:6px; }
+    .p-library .p-btn { padding:4px 10px; font-size:13px; }
+    .p-library .is-danger { border-color:#c62828; color:#c62828; }
+    .p-form-file { display:grid; gap:8px; justify-items:start; }
     .p-note.is-error { color:#b91c1c; }
     .p-swatches { display:flex; flex-wrap:wrap; gap:8px; }
     .p-swatches button { appearance:none; cursor:pointer; border:1px solid #cfcfcf; padding:0; }
     .p-swatches button[aria-pressed="true"] { outline:2px solid var(--ink); outline-offset:2px; }
     #deck-theme button { width:52px; height:32px; border-radius:6px; font-size:13px; font-weight:600; }
     #deck-accent button { width:26px; height:26px; border-radius:50%; background:var(--s-accent, #ff682c); border-color:transparent; }
-    #item-color, #item-fill { gap:6px; }
-    #item-color button, #item-fill button { width:22px; height:22px; border-radius:50%; background:var(--i-color); }
+    #item-color, #item-fill, #item-ink { gap:5px; }
+    :is(#item-color, #item-fill, #item-ink) button { width:21px; height:21px; border-radius:50%; background:var(--i-color); }
+    .p-own { position:relative; width:21px; height:21px; box-sizing:border-box; padding:0; border:1px solid #cfcfcf; border-radius:50%; overflow:hidden; cursor:pointer; background:conic-gradient(#e33, #ec3, #3b5, #3bd, #46e, #c4c, #e33); }
+    .p-own input { position:absolute; inset:-6px; width:40px; height:40px; opacity:0; cursor:pointer; }
+    .p-own.is-on { outline:2px solid var(--ink); outline-offset:2px; background:var(--own); } .p-own:focus-within { outline:2px solid var(--ink); outline-offset:2px; }
+    .p-styles .p-icon[data-style="bold"] { font-weight:700; } .p-styles .p-icon[data-style="italic"] { font-style:italic; font-family:Georgia, serif; } .p-styles .p-icon[data-style="underline"] { text-decoration:underline; }
+    .p-picks { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:6px; max-height:236px; overflow:auto; padding:2px; }
+    .p-picks button { appearance:none; aspect-ratio:1; padding:9px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); cursor:pointer; min-width:0; }
+    .p-picks button:hover, .p-picks button:focus-visible, .p-picks button[aria-pressed="true"] { border-color:var(--ink); }
+    .p-picks svg { display:block; width:100%; height:100%; overflow:visible; }
+    .p-picks .p-outline { --i-color:currentColor; stroke-width:1.5px; }
+    .p-data { display:grid; gap:4px; overflow-x:auto; padding-bottom:2px; }
+    .p-data input { min-width:52px; padding:5px 6px !important; min-height:30px !important; font-size:13px !important; }
+    .p-more { display:grid; gap:10px; } .p-more summary { cursor:pointer; font-size:13px; } .p-more[open] summary { margin-bottom:10px; } .p-more > div { display:grid; gap:10px; }
     #item-fill .is-none { background:linear-gradient(to top right, #fff 46%, #d92d20 46% 54%, #fff 54%); }
     .p-adds { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
     .p-adds button { appearance:none; display:grid; justify-items:center; gap:5px; padding:9px 4px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
@@ -513,10 +575,12 @@
         <button type="button" class="p-icon" id="redo-btn" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10M13 6.5l-3-3M13 6.5l-3 3"/></svg></button>
       </div>
       <div class="p-menu" id="layout-menu" hidden aria-label="Layout of the new slide">
+        <button type="button" class="p-menu-wide" id="from-library">From my library</button>
         <button type="button" data-layout="title"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="11" width="7" height="1.4" rx="1" fill="#ff682c"/><rect x="8" y="15" width="36" height="4" rx="1" fill="#202020"/><rect x="8" y="22" width="24" height="2.6" rx="1" fill="#9a9a9a"/></svg><span>Title</span></button>
         <button type="button" data-layout="text"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="8" width="26" height="4" rx="1" fill="#202020"/><rect x="8" y="17" width="44" height="2.6" rx="1" fill="#9a9a9a"/><rect x="8" y="22" width="38" height="2.6" rx="1" fill="#9a9a9a"/><rect x="8" y="27" width="42" height="2.6" rx="1" fill="#9a9a9a"/></svg><span>Text</span></button>
         <button type="button" data-layout="text_media"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="9" width="18" height="3.4" rx="1" fill="#202020"/><rect x="6" y="17" width="20" height="2.6" rx="1" fill="#9a9a9a"/><rect x="6" y="22" width="16" height="2.6" rx="1" fill="#9a9a9a"/><rect x="33" y="6" width="26" height="24" rx="1.5" fill="#cfcfcf"/></svg><span>Text + picture</span></button>
         <button type="button" data-layout="media"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#cfcfcf"/><path d="M28 12l11 6-11 6z" fill="#fff"/></svg><span>Picture or video</span></button>
+        <button type="button" data-layout="blank"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="6" width="17" height="11" rx="1.5" fill="none" stroke="#9a9a9a"/><circle cx="46" cy="13" r="6" fill="#cfcfcf"/><path d="M12 29l14-7M40 28h16" stroke="#202020" stroke-width="1.6"/></svg><span>Empty slide</span></button>
         <button type="button" data-layout="model" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="64" height="36" rx="1.5" fill="#202020"/><path d="M32 9l7.8 4.5v9l-7.8 4.5l-7.8-4.5v-9z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M32 18v9M32 18l7.8-4.5M32 18l-7.8-4.5" stroke="#fff" stroke-width="1.2"/></svg><span>3D model</span></button>
         <button type="button" data-layout="compare" {% if not models %}disabled{% endif %}><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="0" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><rect x="32.6" y="0" width="31.4" height="36" rx="1.5" fill="#202020"/><path d="M16 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M16 18v7M16 18l6.1-3.5M16 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/><path d="M48 11l6.1 3.5v7l-6.1 3.5l-6.1-3.5v-7z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M48 18v7M48 18l6.1-3.5M48 18l-6.1-3.5" stroke="#fff" stroke-width="1.2"/></svg><span>Two models</span></button>
         <button type="button" data-layout="qr"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="12" width="20" height="3.6" rx="1" fill="#202020"/><rect x="6" y="20" width="16" height="2.6" rx="1" fill="#9a9a9a"/><g fill="none" stroke="#202020" stroke-width="2"><rect x="36" y="8" width="7" height="7"/><rect x="49" y="8" width="7" height="7"/><rect x="36" y="21" width="7" height="7"/></g><path d="M49 21h3v3h-3zM53 25h3v3h-3zM45.5 17h3v3h-3z" fill="#202020"/></svg><span>QR code</span></button>
@@ -533,7 +597,7 @@
     <main class="p-stage" id="stage" aria-live="polite">
       {% if not ready %}
         <div class="p-msg">
-          {% if preview_pending %}<strong>The slides are being prepared.</strong>This usually takes under a minute. This page opens them by itself.
+          {% if preview_pending %}<strong>The slides are being prepared.</strong>This usually takes a minute or two. This page opens them by itself.
           {% else %}<strong>No slide preview for this file.</strong>The file could not be turned into PDF pages. Save it as a PDF and add that instead.{% endif %}
         </div>
       {% else %}
@@ -557,6 +621,7 @@
     </main>
 
     {% if ready and not public %}
+    {% macro transitions() %}<option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option><option value="cover">Slides over</option><option value="wipe">Wipe</option><option value="circle">Opens from the middle</option><option value="zoom">Zoom</option><option value="flip">Turns over</option><option value="morph">Morph: the same elements glide to their new places</option>{% endmacro %}
     <aside class="p-edit" id="edit-panel" hidden aria-label="Edit the slide">
       <div class="p-edit-head">
         <h2 id="slide-heading">Slide</h2>
@@ -564,6 +629,7 @@
           <button type="button" class="p-icon" id="move-up" aria-label="Move earlier" title="Move earlier"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
           <button type="button" class="p-icon" id="move-down" aria-label="Move later" title="Move later"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button>
           <button type="button" class="p-icon" id="copy-slide" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button>
+          <button type="button" class="p-icon" id="keep-slide" aria-label="Keep in my library" title="Keep in my library, to use this slide in other presentations"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h8v11L8 10.8 4 13.5z"/></svg></button>
           <button type="button" class="p-icon is-danger" id="remove-slide" aria-label="Delete" title="Delete"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/></svg></button>
         </div>
       </div>
@@ -577,9 +643,14 @@
             <button type="button" data-add="line"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l11-11"/></svg>Line</button>
             <button type="button" data-add="rect"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8"/></svg>Box</button>
             <button type="button" data-add="ellipse"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>Circle</button>
+            <button type="button" data-add="shape" aria-expanded="false" aria-controls="shape-picks"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z"/></svg>Shape</button>
+            <button type="button" data-add="icon" aria-expanded="false" aria-controls="icon-picks"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5S2.5 10.3 2.5 6.3A2.9 2.9 0 0 1 8 5a2.9 2.9 0 0 1 5.5 1.3c0 4-5.5 7.2-5.5 7.2z"/></svg>Icon</button>
+            <button type="button" data-add="chart"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5v11h11M5.5 11V8M8.5 11V5M11.5 11V7"/></svg>Chart</button>
             <button type="button" data-add="table"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12v9H2zM2 6.5h12M2 9.5h12M7 3.5v9"/></svg>Table</button>
             <button type="button" data-add="layer" id="add-layer" title="A button on the slide that shows or hides one layer of the model" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l6 3-6 3-6-3zM2.5 8.5L8 11.2l5.5-2.7M2.5 11L8 13.7l5.5-2.7"/></svg>Layer button</button>
           </div>
+          <div class="p-picks" id="shape-picks" role="group" aria-label="Shapes" hidden></div>
+          <div class="p-picks" id="icon-picks" role="group" aria-label="Icons" hidden></div>
           <input type="file" id="item-file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" multiple hidden>
           <p class="p-note" id="item-status" role="status"></p>
           <p class="p-note">Drag anything on the slide to move it, and pull its corners to resize it. Hold Shift to choose several.</p>
@@ -587,15 +658,23 @@
         </div>
         <div class="p-form" id="form-item" hidden>
           <h3 id="item-heading"></h3>
-          <label id="item-text-row">Text <textarea id="item-text" maxlength="1000"></textarea></label>
+          <label id="item-text-row">Text <textarea id="item-text" maxlength="2000"></textarea></label>
           <div class="p-pair" id="item-type-row">
             <label><span id="item-size-label">Text size</span> <input id="item-size" type="number" min="1" max="300" step="any" inputmode="decimal"></label>
-            <label id="item-align-row">Alignment <select id="item-align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
+            <label id="item-align-row">Alignment <select id="item-align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
           </div>
+          <div class="p-pair" id="item-font-row">
+            <label>Font <select id="item-font"></select></label>
+            <label id="item-list-row">List <select id="item-list"><option value="">None</option><option value="bullet">Bullets</option><option value="number">Numbers</option></select></label>
+          </div>
+          <div class="p-row p-styles" id="item-styles" role="group" aria-label="Text style"><button type="button" class="p-icon" data-style="bold" aria-label="Bold" title="Bold">B</button><button type="button" class="p-icon" data-style="italic" aria-label="Italic" title="Italic">I</button><button type="button" class="p-icon" data-style="underline" aria-label="Underline" title="Underline">U</button></div>
+          <label id="item-kind-row">Chart <select id="item-kind"><option value="bar">Bars</option><option value="line">Lines</option><option value="pie">Pie</option><option value="ring">Ring</option></select></label>
+          <div class="p-picks" id="item-icons" role="group" aria-label="Icon"></div>
+          <label id="item-shape-row">Shape <select id="item-shape"></select></label>
           <div class="p-row" id="item-align-tools" role="group" aria-label="Alignment on the slide"><button type="button" class="p-icon" data-where="left" aria-label="Align left" title="Align left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2v12M5 5h8M5 11h5"/></svg></button><button type="button" class="p-icon" data-where="centre" aria-label="Centre" title="Centre"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M4 5h8M5.5 11h5"/></svg></button><button type="button" class="p-icon" data-where="right" aria-label="Align right" title="Align right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2v12M3 5h8M6 11h5"/></svg></button><button type="button" class="p-icon" data-where="top" aria-label="Align top" title="Align top"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12M5 5v8M11 5v5"/></svg></button><button type="button" class="p-icon" data-where="middle" aria-label="Middle" title="Middle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M5 4v8M11 5.5v5"/></svg></button><button type="button" class="p-icon" data-where="bottom" aria-label="Align bottom" title="Align bottom"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M5 3v8M11 6v5"/></svg></button><button type="button" class="p-icon" data-where="across" aria-label="Equal gaps across" title="Equal gaps across"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M8 5v6"/></svg></button><button type="button" class="p-icon" data-where="down" aria-label="Equal gaps down" title="Equal gaps down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10M3 14h10M5 8h6"/></svg></button></div>
           <div class="p-pair" id="item-click-row">
             <label>Appears <select id="item-at"></select></label>
-            <label id="item-enter-row">How <select id="item-enter"><option value="fade">Fades in</option><option value="rise">Rises</option><option value="zoom">Grows</option></select></label>
+            <label id="item-enter-row">How <select id="item-enter"><option value="fade">Fades in</option><option value="rise">Rises</option><option value="drop">Drops in</option><option value="left">From the left</option><option value="right">From the right</option><option value="wipe">Is drawn from the left</option><option value="zoom">Grows</option><option value="pop">Pops up</option><option value="blur">Comes into focus</option></select></label>
           </div>
           <div class="p-row"><button type="button" class="p-btn" id="item-in-turn" title="One click for each, from the top down">Show one after another</button></div>
           <label id="item-go-row">A click on it shows <select id="item-go"></select></label>
@@ -607,22 +686,37 @@
             <input type="file" id="item-swap" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden>
           </div>
           <div class="p-moves" id="item-table-row">
+            <div class="p-data" id="item-data"></div>
             <div class="p-row" id="item-table-tools">
               <button type="button" class="p-btn" data-table="row">+ Row</button><button type="button" class="p-btn" data-table="-row">− Row</button>
               <button type="button" class="p-btn" data-table="column">+ Column</button><button type="button" class="p-btn" data-table="-column">− Column</button>
             </div>
-            <label class="p-check"><input id="item-head" type="checkbox"> Heading row</label>
-            <p class="p-note">Click a cell to write. Cells copied from Excel can be pasted here.</p>
+            <label class="p-check" id="item-head-row"><input id="item-head" type="checkbox"> Heading row</label>
+            <p class="p-note" id="chart-note">The first line names the series, the first column the groups. Cells copied from Excel can be pasted here.</p>
+            <p class="p-note" id="table-note">Click a cell to write. Cells copied from Excel can be pasted here.</p>
           </div>
-          <label id="item-turn-row">Turned (degrees) <input id="item-turn" type="number" min="-180" max="180" step="1" inputmode="numeric"></label>
-          <label class="p-check" id="item-bold-row"><input id="item-bold" type="checkbox"> Bold</label>
           <div class="p-field" id="item-color-row">Colour
-            <div class="p-swatches is-made" id="item-color" role="group" aria-label="Colour">{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}</div>
+            <div class="p-swatches is-made" id="item-color" role="group" aria-label="Colour">{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}<label class="p-own" title="Another colour"><input type="color" aria-label="Another colour"></label></div>
+          </div>
+          <div class="p-field" id="item-ink-row">Text colour
+            <div class="p-swatches is-made" id="item-ink" role="group" aria-label="Text colour">{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}<label class="p-own" title="Another colour"><input type="color" aria-label="Another colour"></label></div>
           </div>
           <div class="p-field" id="item-fill-row">Fill
-            <div class="p-swatches is-made" id="item-fill" role="group" aria-label="Fill"><button type="button" data-value="" class="is-none" title="No fill" aria-label="No fill"></button>{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}</div>
+            <div class="p-swatches is-made" id="item-fill" role="group" aria-label="Fill"><button type="button" data-value="" class="is-none" title="No fill" aria-label="No fill"></button>{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}<label class="p-own" title="Another colour"><input type="color" aria-label="Another colour"></label></div>
           </div>
           <label id="item-weight-row">Line <select id="item-weight"><option value="0">No outline</option><option value="1">Thin</option><option value="2">Medium</option><option value="3">Thick</option></select></label>
+          <label id="item-bend-row">Form <select id="item-bend"><option value="0">Straight</option><option value="1">Curved to one side</option><option value="-1">Curved to the other side</option></select></label>
+          <label class="p-check" id="item-dash-row"><input id="item-dash" type="checkbox"> Dashed</label>
+          <label class="p-check" id="item-both-row"><input id="item-both" type="checkbox"> Heads at both ends</label>
+          <label class="p-check" id="item-round-row"><input id="item-round" type="checkbox"> Rounded corners</label>
+          <details class="p-more" id="item-more"><summary>More</summary><div>
+            <label id="item-out-row">Leaves <select id="item-out"></select></label>
+            <div class="p-pair">
+              <label id="item-turn-row">Turned (degrees) <input id="item-turn" type="number" min="-180" max="180" step="1" inputmode="numeric"></label>
+              <label>Opacity (%) <input id="item-opacity" type="number" min="5" max="100" step="5" inputmode="numeric"></label>
+            </div>
+            <label class="p-check"><input id="item-pulse" type="checkbox"> Beats gently to draw the eye</label>
+          </div></details>
           <label class="p-check" id="item-loop-row"><input id="item-loop" type="checkbox"> Repeat the video</label>
           <div class="p-row" id="item-tools">
             <button type="button" class="p-icon" id="item-front" aria-label="Bring forward" title="Bring forward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
@@ -632,7 +726,22 @@
           </div>
         </div>
         <div class="p-form">
+          <div class="p-form-file" id="editable-row" hidden>
+            <button type="button" class="p-btn" id="make-editable">Make the slides editable</button>
+            <p class="p-note" id="editable-note">Turns the texts, pictures, tables and speaker notes of the PowerPoint file into elements you can change. Your slides as they are now are kept as a version.</p>
+          </div>
+          <div class="p-row" id="from-row" hidden><button type="button" class="p-btn" id="use-page" title="Shows the page exactly as it is in the file. Its texts and pictures cannot be changed then.">Use the original page</button></div>
           <label id="form-layout">Layout <select id="slide-layout"></select></label>
+          <label>Slide change <select id="slide-transition"><option value="">As the presentation</option>{{ transitions() }}</select></label>
+          <div class="p-field" id="form-ground">Background of this slide
+            <div class="p-row">
+              <label class="p-own" id="ground-own" title="Another colour"><input type="color" id="ground-color" value="#ffffff" aria-label="Background colour of this slide"></label>
+              <button type="button" class="p-btn" id="ground-choose">Picture</button>
+              <button type="button" class="p-btn" id="ground-reset">As the presentation</button>
+              <input type="file" id="ground-file" accept="image/png,image/jpeg,image/webp" hidden>
+            </div>
+            <p class="p-note" id="ground-status" role="status"></p>
+          </div>
           <label class="p-check"><input id="skip-slide" type="checkbox"> Hide this slide when presenting</label>
         </div>
         <div class="p-form" id="form-text">
@@ -709,7 +818,10 @@
             </div>
           </div>
           <label>Length in minutes <input id="deck-minutes" type="number" min="1" max="600" inputmode="numeric" placeholder="For the clock in the speaker view"></label>
-          <label>Font <select id="deck-font"><option value="sans">Sans serif</option><option value="serif">Serif</option></select></label>
+          <div class="p-pair">
+            <label>Font <select id="deck-font"></select></label>
+            <label>Font of titles <select id="deck-heading"></select></label>
+          </div>
           <div class="p-row">
             <button type="button" class="p-btn" id="logo-choose">Add a logo</button>
             <button type="button" class="p-btn" id="logo-remove" hidden>Remove logo</button>
@@ -718,7 +830,7 @@
           <p class="p-note" id="logo-status" role="status"></p>
           <div class="p-pair">
             <label>Slide change
-              <select id="deck-transition"><option value="none">None</option><option value="fade">Fade</option><option value="push">Push</option></select>
+              <select id="deck-transition">{{ transitions() }}</select>
             </label>
             <label>3D movement
               <select id="deck-speed"><option value="none">None</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Slow</option></select>
@@ -765,6 +877,15 @@
     <div class="p-versions" id="versions-list"></div>
     <p class="p-note" id="versions-empty" hidden>No drafts yet.</p>
     <div class="p-dialog-actions"><button type="button" class="p-btn" id="versions-close">Close</button></div>
+  </dialog>
+  <dialog class="p-dialog p-wide" id="library-dialog" aria-labelledby="library-title">
+    <h2 id="library-title">My slide library</h2>
+    <p>Slides you kept from any of your presentations. Choose one to add a copy after the slide on the screen. Only you see them.</p>
+    <input id="library-search" type="search" placeholder="Search your slides" aria-label="Search your slides" autocomplete="off" hidden>
+    <p class="p-note" id="library-note" role="status"></p>
+    <ul class="p-library" id="library-list"></ul>
+    <p class="p-note" id="library-empty" hidden>Nothing here yet. Open a slide you use often and choose “Keep in my library” above its settings.</p>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="library-close">Close</button></div>
   </dialog>
   <dialog class="p-dialog" id="models-dialog" aria-labelledby="models-title">
     <h2 id="models-title">Models from your other projects</h2>
@@ -820,12 +941,19 @@
   "draco": ["https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_wasm_wrapper.js",
             "https://www.gstatic.com/draco/versioned/decoders/1.5.6/draco_decoder.wasm"],
   "presenter_js": url_for('static', filename='js/presenter.js', v=asset_version),
+  "kit_js": url_for('static', filename='js/presenter-kit.js', v=asset_version),
+  "font_files": url_for('static', filename='fonts/'),
   "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
   "check_js": url_for('static', filename='js/presenter-check.js', v=asset_version),
   "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
   "live_url": '' if public else url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id),
   "live_js": url_for('static', filename='js/presenter-live.js', v=asset_version),
   "versions_url": '' if public else url_for('talk_versions.versions', slug=paper.slug, attachment_id=attachment.id),
+  "editable_url": editable_url | default(None),
+  "not_editable": not_editable | default(False),
+  "library_url": '' if public else url_for('talk_library.library', slug=paper.slug, attachment_id=attachment.id),
+  "library_media": '' if public else url_for('talk_library.library_media', name='x')[:-2],
+  "library_js": url_for('static', filename='js/presenter-library.js', v=asset_version),
   "versions_js": url_for('static', filename='js/presenter-versions.js', v=asset_version),
   "links": links,
   "private": private,

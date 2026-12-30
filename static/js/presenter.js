@@ -33,6 +33,7 @@ let shownKey = null;
 let editor = null; // presenter-edit.js, once opened
 let renderToken = 0;
 let stageTools = null; // presenter-stage.js: laser, drawing, speaker window
+let kit = null; // presenter-kit.js: fonts, shapes, icons, charts, slide changes
 let live = null; // presenter-live.js: phone remote and the audience's code (internet only)
 
 let lastKey = 0;
@@ -67,10 +68,10 @@ const qrName = (slide) => (slide.layout === 'qr' && (slide.target !== 'talk' || 
 const qrLink = (slide) => data.links[slide.target] || modelsById[slide.target]?.link || '';
 const itemsOf = (slide) => slide?.items || [];
 // The model stands on the slide itself, in slide.box, instead of beside it.
-const onSlide = (slide) => Boolean(slide?.box) && ['page', 'text'].includes(slide.layout) && has3D(slide);
+const onSlide = (slide) => Boolean(slide?.box) && ['page', 'text', 'blank'].includes(slide.layout) && has3D(slide);
 // A picture still to be chosen is only there for the editor.
 const seenItems = (slide) => itemsOf(slide).filter((item) => item.type !== 'media' || item.media);
-const hasNothing = (slide) => !seenItems(slide).some((item) => item.type !== 'text' || item.text.trim()) && (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
+const hasNothing = (slide) => !seenItems(slide).some((item) => item.type !== 'text' || item.text.trim()) && !slide.bg?.media && (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'blank' ? !has3D(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
   : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
     : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
 
@@ -87,9 +88,9 @@ const linesOf = (slide) => (slide.text || '').split('\n').map((line) => line.tri
 const viewsOf = (slide) => (modelsById[slide?.model_id] && slide.layout !== 'compare' ? [slide, ...(slide.steps || [])] : []);
 
 // Line n of a slide and scene n of its viewer arrive on the same click.
-// An element with `at` arrives on that click; with `tap` every line is a click of its own.
+// An element with `at` arrives on that click, and leaves on the one in `out`; with `tap` every line is a click of its own.
 const stepCount = (slide) => Math.max(1, slide?.reveal || slide?.tap ? linesOf(slide).length : 1, viewsOf(slide).length,
-  ...itemsOf(slide).map((item) => (item.at || 0) + 1));
+  ...itemsOf(slide).map((item) => Math.max(item.at || 0, item.out || 0) + 1));
 
 function showCount() {
   const total = stepCount(sequence[index]);
@@ -155,7 +156,7 @@ function placeModel(box = null) {
 }
 
 // The ground of the slide now shown; the one before fades out above it.
-function layGround(slide, el, again) {
+function layGround(slide, el, again, passes) {
   const before = [...backs.children];
   if (!onSlide(slide) || split.dataset.mode !== 'over') { backs.replaceChildren(); return; }
   el.classList.add('is-over');
@@ -164,9 +165,11 @@ function layGround(slide, el, again) {
   Object.assign(back.dataset, { theme: deck.theme });
   const page = el.querySelector(':scope > canvas');
   if (page) back.append(page);
+  paintGround(slide, back);
+  back.append(...el.querySelectorAll('.p-bg'));
   backs.append(back);
   before.forEach((old) => {
-    if (again || deck.transition === 'none') { old.remove(); return; }
+    if (again || passes === 'none') { old.remove(); return; }
     backs.append(old); // above the new one while it fades
     const fade = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease', fill: 'both' });
     fade.onfinish = () => old.remove();
@@ -212,7 +215,8 @@ async function renderPage(pageNumber, target, cssWidth, cssHeight) {
 // Pictures and videos come through fetch into memory: a video element's own
 // range requests would miss the offline copy and the downloaded file.
 const mediaUrls = new Map(); // file name -> promise of a blob: URL
-const mediaAddress = (name) => new URL(`${data.media_url}/${name}`, document.baseURI).href;
+// "slide_…": a file of the person's slide library, seen in its window only.
+const mediaAddress = (name) => new URL(`${name.startsWith('slide_') ? data.library_media : data.media_url}/${name}`, document.baseURI).href;
 const isVideo = (name) => /\.(mp4|webm)$/.test(name || '');
 function mediaUrl(name) {
   if (!mediaUrls.has(name)) {
@@ -251,7 +255,7 @@ function mediaElement(slide, thumb) {
 // Everything on such a slide keeps its place inside one fixed shape: 16:9, or
 // half of it where the viewer stands beside the slide.
 const placed = (slide) => Boolean(itemsOf(slide).length || slide.place || onSlide(slide));
-const canvasShape = (slide) => (has3D(slide) && !onSlide(slide) ? 8 / 9 : 16 / 9);
+const canvasShape = (slide) => slide.shape || (has3D(slide) && !onSlide(slide) ? 8 / 9 : 16 / 9);
 // Only a part of the picture, filling its frame.
 function cropped(box, crop) {
   const el = box.querySelector('img, video');
@@ -259,13 +263,93 @@ function cropped(box, crop) {
   if (!el) return;
   Object.assign(el.style, crop ? { width: `${10000 / crop.w}%`, height: `${10000 / crop.h}%`, left: `${(-100 * crop.x) / crop.w}%`, top: `${(-100 * crop.y) / crop.h}%` } : { width: '', height: '', left: '', top: '' });
 }
+// Colours: names of the presentation's own (the CSS knows them), or #rrggbb.
+const COLORS = { ink: 'var(--s-ink)', soft: 'var(--s-soft)', accent: 'var(--s-accent)', white: '#fff', black: '#111', red: '#d92d20', yellow: '#f5c518', green: '#1f9254', blue: '#2f6fed' };
+const colorOf = (value) => COLORS[value] || value;
+function paint(el, name, value) {
+  if (!value) return;
+  el.dataset[name] = COLORS[value] ? value : 'own';
+  if (!COLORS[value]) el.style.setProperty(`--i-${name}`, value);
+}
+// The slide's own colour; its words turn light on a dark one.
+function paintGround(slide, el) {
+  const { color, media } = slide.bg || {};
+  if (!color) return;
+  el.style.setProperty('--s-bg', color);
+  if (media) return;
+  const [r, g, b] = [1, 3, 5].map((n) => parseInt(color.slice(n, n + 2), 16) / 255);
+  const dark = 0.299 * r + 0.587 * g + 0.114 * b < 0.55;
+  for (const [name, value] of dark ? [['ink', '#fff'], ['soft', '#d8d8d8'], ['line', 'rgba(255,255,255,.28)']] : [['ink', '#202020'], ['soft', '#4a4a4a'], ['line', '#dcdcdc']]) el.style.setProperty(`--s-${name}`, value);
+}
+// Its picture. A slide that came with a shape of its own keeps the picture inside it.
+function groundPicture(slide) {
+  const box = document.createElement('div');
+  box.className = `p-bg${slide.shape ? ' p-canvas is-fixed' : ''}`;
+  box.dataset.sign = slide.bg.media;
+  if (slide.shape) box.style.setProperty('--shape', slide.shape);
+  const picture = new Image();
+  picture.alt = '';
+  mediaUrl(slide.bg.media).then((url) => { picture.src = url; }).catch(() => picture.remove());
+  box.append(picture);
+  return box;
+}
+
+// The fonts a slide needs; the page, or the speaker's window, gets them once.
+const fontsOf = (slide) => [...new Set([deck.font, deck.heading, ...itemsOf(slide).map((item) => item.font)].filter(Boolean))];
+const readyFonts = (slide, el) => kit.loadFonts(fontsOf(slide), data.font_files, el.ownerDocument.defaultView || window);
+function dressTalk(el) {
+  Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent });
+  el.style.fontFamily = kit.familyOf(deck.font);
+  el.style.setProperty('--s-heading', kit.familyOf(deck.heading || deck.font));
+}
+
+// Lines of a text: bullets or numbers, deeper with each tab they start with.
+// `item.lines` keeps what single lines have of their own.
+function writeLines(el, item) {
+  if (!item.list && !item.ps && !item.lines) { el.textContent = item.text; return; }
+  const counts = [];
+  el.append(...item.text.split('\n').map((line, n) => {
+    const row = document.createElement('div');
+    const [tabs] = line.match(/^\t*/);
+    const own = item.lines?.[n] || {};
+    row.className = 'p-line';
+    const words = line.slice(tabs.length);
+    if (own.runs && own.runs.reduce((sum, run) => sum + run.n, 0) === words.length) { // not once the line was rewritten
+      let at = 0;
+      row.append(...own.runs.map((run) => {
+        const part = document.createElement('span');
+        part.textContent = words.slice(at, at += run.n);
+        if (run.bold !== undefined) part.style.fontWeight = run.bold ? 700 : 400;
+        if (run.italic !== undefined) part.style.fontStyle = run.italic ? 'italic' : 'normal';
+        if (run.color) part.style.color = colorOf(run.color);
+        return part;
+      }));
+    } else row.textContent = words || '\u200b';
+    if (n && item.ps) row.style.marginTop = `${item.ps}em`;
+    if (own.s) row.style.fontSize = `${own.s}%`;
+    if (own.bold !== undefined) row.style.fontWeight = own.bold ? 700 : 400;
+    if (own.italic !== undefined) row.style.fontStyle = own.italic ? 'italic' : 'normal';
+    if (own.color) row.style.color = colorOf(own.color);
+    if (own.align) row.style.textAlign = own.align;
+    const kind = own.list || item.list;
+    if (kind && kind !== 'none' && line.trim()) {
+      counts.length = tabs.length + 1;
+      counts[tabs.length] = (counts[tabs.length] || 0) + 1;
+      row.classList.add('is-listed');
+      row.dataset.mark = kind === 'number' ? `${counts[tabs.length]}.` : tabs.length % 2 ? '–' : '•';
+    } else if (!kind || kind === 'none') counts.length = 0;
+    if (tabs) row.style.marginLeft = `${tabs.length * 1.4}em`;
+    return row;
+  }));
+}
+
 let heads = 0; // every arrow head needs a name of its own
 const SVG = 'http://www.w3.org/2000/svg';
 const percent = (el, box) => {
   for (const [key, side] of [['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height']]) if (box[key] !== undefined) el.style[side] = `${box[key]}%`;
 };
 
-function itemElement(item, n, thumb) {
+function itemElement(item, n, thumb, shape) {
   let el = document.createElement('div');
   if (item.type === 'media') {
     el = mediaElement(item, thumb);
@@ -288,22 +372,30 @@ function itemElement(item, n, thumb) {
     // Drawn over the whole slide: only the stroke itself takes the pointer.
     el = document.createElementNS(SVG, 'svg');
     const line = (name) => {
+      if (item.bend) { // in the slide's own percent, which is also what the line's width counts in
+        const curve = document.createElementNS(SVG, 'path');
+        curve.setAttribute('class', name);
+        curve.setAttribute('d', kit.curveOf(item, shape));
+        return curve;
+      }
       const stroke = document.createElementNS(SVG, 'line');
       stroke.setAttribute('class', name);
       for (const [key, value] of [['x1', item.x], ['y1', item.y], ['x2', item.x2], ['y2', item.y2]]) stroke.setAttribute(key, `${value}%`);
       return stroke;
     };
+    if (item.bend) { el.setAttribute('viewBox', `0 0 ${100 * shape} 100`); el.classList.add('is-bent'); }
     const stroke = line('p-stroke');
     if (item.type === 'arrow') {
       const head = document.createElementNS(SVG, 'marker');
       const tip = document.createElementNS(SVG, 'path');
       heads += 1;
       head.id = `p-head-${heads}`;
-      for (const [key, value] of [['orient', 'auto'], ['markerWidth', 5], ['markerHeight', 5], ['refX', 1], ['refY', 2.5], ['viewBox', '0 0 5 5']]) head.setAttribute(key, value);
+      for (const [key, value] of [['orient', 'auto-start-reverse'], ['markerWidth', 5], ['markerHeight', 5], ['refX', 1], ['refY', 2.5], ['viewBox', '0 0 5 5']]) head.setAttribute(key, value);
       tip.setAttribute('d', 'M0 0L5 2.5L0 5Z');
       head.append(tip);
       el.append(head);
       stroke.setAttribute('marker-end', `url(#${head.id})`);
+      if (item.both) stroke.setAttribute('marker-start', `url(#${head.id})`);
     }
     el.append(stroke, line('p-grab'));
   } else if (item.type === 'layer') {
@@ -312,28 +404,46 @@ function itemElement(item, n, thumb) {
     el.append(document.createElement('i'), words);
     el.dataset.layer = item.layer;
     el.style.setProperty('--size', item.size);
-  } else if (item.type === 'text') {
-    el.textContent = item.text || (isEditing() && !thumb ? 'Text' : '');
+  } else if (item.type === 'icon') el.append(kit.drawIcon(item.icon));
+  else if (item.type === 'chart') el.append(kit.drawChart(item, shape));
+  else if (item.type === 'text') {
+    if (item.text) writeLines(el, item); else el.textContent = isEditing() && !thumb ? 'Text' : '';
     el.classList.toggle('is-empty', !item.text);
     el.style.setProperty('--size', item.size);
   }
+  if (item.type === 'shape') el.append(kit.drawShape(item.shape));
+  if (['rect', 'ellipse', 'shape'].includes(item.type) && item.text) {
+    const words = document.createElement('div');
+    words.className = 'p-words';
+    words.textContent = item.text;
+    el.append(words);
+    el.style.setProperty('--size', item.size);
+    if (item.ink) el.style.setProperty('--i-ink', colorOf(item.ink));
+  }
   el.classList.add('p-item', `is-${item.type}-item`);
+  el.dataset.kind = item.type;
+  el.dataset.sign = [item.media, item.icon, item.shape, item.kind, item.text, item.rows].filter(Boolean).join('|');
   el.dataset.item = n;
-  if (item.color) el.dataset.color = item.color;
-  if (item.fill) el.dataset.fill = item.fill;
+  paint(el, 'color', item.color);
+  paint(el, 'fill', item.fill);
+  if (item.shape) el.dataset.shape = item.shape;
   if (item.weight !== undefined) el.dataset.weight = item.weight;
   if (item.r) el.style.rotate = `${item.r}deg`;
   if (item.go && item.type !== 'layer') el.classList.add('is-link');
   if (item.enter) el.dataset.enter = item.enter;
-  if (item.bold) el.classList.add('is-bold');
-  if (item.align) el.style.textAlign = item.align;
+  for (const style of ['bold', 'italic', 'underline', 'dash', 'round', 'pulse']) if (item[style]) el.classList.add(`is-${style}`);
+  if (item.align) el.dataset.align = item.align;
+  if (item.font) el.style.fontFamily = kit.familyOf(item.font);
+  if (item.mark) el.style.setProperty('--mark', colorOf(item.mark));
+  if (item.lh) el.style.lineHeight = item.lh;
+  if (item.o) el.style.setProperty('--o', item.o / 100);
   if (!item.type.match(/line|arrow/)) percent(el, item);
   return el;
 }
 
 // Numbered by their place in slide.items, whatever is left out.
-const drawnItems = (slide, thumb, final = false) => itemsOf(slide)
-  .map((item, n) => ((isEditing() && !final) || thumb || item.type !== 'media' || item.media ? itemElement(item, n, thumb) : null)).filter(Boolean);
+const drawnItems = (slide, thumb, final = false, shape = canvasShape(slide)) => itemsOf(slide)
+  .map((item, n) => ((isEditing() && !final) || thumb || item.type !== 'media' || item.media ? itemElement(item, n, thumb, shape) : null)).filter(Boolean);
 
 // In a thumbnail the model on the slide is a picture: how it looked there last, or its poster.
 const looks = new Map(); // what is shown -> data URL
@@ -354,12 +464,13 @@ function modelPicture(slide) {
 function pageOver(slide, canvas, thumb = false) {
   const over = document.createElement('div');
   over.className = 'p-over is-made';
-  Object.assign(over.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
+  dressTalk(over);
+  readyFonts(slide, canvas);
   const box = document.createElement('div');
   box.className = 'p-canvas is-fixed';
   box.style.setProperty('--shape', canvas.width / canvas.height);
   if (thumb && onSlide(slide)) box.append(modelPicture(slide));
-  box.append(...drawnItems(slide, thumb));
+  box.append(...drawnItems(slide, thumb, false, canvas.width / canvas.height));
   over.append(box);
   return over;
 }
@@ -371,7 +482,10 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
   // The audience never sees an empty picture frame: the text takes its place.
   if (!placeholders && !slide.media && ['text_media', 'media'].includes(slide.layout)) slide = { ...slide, layout: 'text' };
   el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
-  Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
+  el.removeAttribute('data-font');
+  for (const name of ['bg', 'ink', 'soft', 'line']) el.style.removeProperty(`--s-${name}`);
+  dressTalk(el);
+  paintGround(slide, el);
   const parts = [];
   const sheet = document.createElement('div'); // what the slide's own parts and elements stand on
   sheet.className = 'p-canvas';
@@ -391,7 +505,7 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     text.append(node);
     return node;
   };
-  const wantsText = !['media'].includes(slide.layout) || slide.title || slide.text;
+  const wantsText = slide.layout !== 'blank' && (slide.layout !== 'media' || slide.title || slide.text);
   if (wantsText) {
     addText('h2', slide.title.trim(), 'title', lines.length ? '' : 'Title');
     if (slide.layout === 'title' || slide.layout === 'media') lines.forEach((line) => addText('p', line, 'text'));
@@ -443,8 +557,9 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     parts.push(logo);
   }
   sheet.append(...parts.filter((part) => !part.classList.contains('is-3d')));
-  el.replaceChildren(sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
+  el.replaceChildren(...(slide.bg?.media ? [groundPicture(slide)] : []), sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
   fitText(el);
+  readyFonts(slide, el).then((news) => { if (news) fitText(el); });
 }
 
 // The text of a slide with the model on it takes the wider side of the model.
@@ -500,7 +615,9 @@ function revealLines(slide) {
     line.classList.toggle('is-now', n === step);
   });
   slideEl?.querySelectorAll('[data-item]').forEach((el) => {
-    el.classList.toggle('is-waiting', (itemsOf(slide)[el.dataset.item]?.at || 0) > step);
+    const { at = 0, out } = itemsOf(slide)[el.dataset.item] || {};
+    el.classList.toggle('is-waiting', at > step);
+    el.classList.toggle('is-gone', Boolean(out) && step >= out);
   });
   slideEl?.classList.toggle('is-tap', Boolean(slide.tap) && linesOf(slide).length > 1);
   showLayers();
@@ -508,7 +625,7 @@ function revealLines(slide) {
 }
 
 // The slide on screen steps aside for the next one: it stays where it is until
-// the new one is drawn, then they fade or push past each other.
+// the new one is drawn, then one gives way to the other (presenter-kit.js).
 function leaveSlide() {
   slidePane.querySelectorAll('.is-leaving').forEach((el) => el.remove());
   if (!slideEl || !slideEl.childElementCount || !slideEl.offsetWidth) return null;
@@ -519,20 +636,13 @@ function leaveSlide() {
   return old;
 }
 
-function enterSlide(el, old, direction) {
+function enterSlide(el, old, direction, passes) {
   el.style.visibility = '';
   if (!old) return;
-  const push = deck.transition === 'push' && split.dataset.mode !== 'over'; // the model does not travel with its slide
-  const timing = { duration: push ? 520 : 420, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' };
-  const width = slidePane.clientWidth;
-  const enter = el.animate(push
-    ? [{ transform: `translateX(${width * direction}px)` }, { transform: 'none' }]
-    : [{ opacity: 0 }, { opacity: 1 }], timing);
+  // A model on the slide does not travel with it.
+  const kind = split.dataset.mode === 'over' && passes !== 'morph' ? 'fade' : passes;
+  const enter = kit.passSlide(kind, el, old, direction, slidePane.clientWidth);
   enter.onfinish = () => enter.cancel();
-  const leave = old.animate(push
-    ? [{ transform: 'none' }, { transform: `translateX(${-width * direction}px)` }]
-    : [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], timing);
-  leave.onfinish = () => old.remove();
 }
 
 async function show(i, atStep) {
@@ -549,19 +659,21 @@ async function show(i, atStep) {
   const direction = target < index ? -1 : 1;
   const again = slide._k === shownKey; // drawn anew: resized, edited, full screen
   const stood = !again && split.dataset.mode === 'over' && active.length ? { id: active[0].id, box: viewerPane.getBoundingClientRect() } : null;
+  const passes = sequence[Math.max(target, Math.min(index, sequence.length - 1))].transition || deck.transition; // going back, the way it came
   index = target;
   step = Math.min(atStep ?? (again ? step : 0), stepCount(slide) - 1);
   renderToken += 1;
   const token = renderToken;
-  const old = shownKey && !again && deck.transition !== 'none' ? leaveSlide() : null;
+  const old = shownKey && !again && passes !== 'none' ? leaveSlide() : null;
   shownKey = slide._k;
   const el = ensureSlideEl();
   if (old) el.style.visibility = 'hidden';
+  el.removeAttribute('data-sign');
   showCount();
 
   const page = slide.layout === 'page';
-  slideFills = !page && (presenting || (!onSlide(slide) && (modeOf(slide) !== 'slide' || has3D(slide))));
-  slideAspect = null;
+  slideFills = !page && !(slide.shape && slide.bg?.media) && (presenting || (!onSlide(slide) && (modeOf(slide) !== 'slide' || has3D(slide))));
+  slideAspect = slide.shape || null;
   setLayout(slide);
   if (page) {
     el.className = 'p-slide';
@@ -570,6 +682,7 @@ async function show(i, atStep) {
     slideAspect = pageBox.width / pageBox.height;
     fitSlide();
     const canvas = document.createElement('canvas');
+    canvas.dataset.sign = `page ${slide.page}`;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `Page ${slide.page}`);
     await renderPage(slide.page, canvas, el.clientWidth || 1280, el.clientHeight);
@@ -577,23 +690,23 @@ async function show(i, atStep) {
     el.replaceChildren(canvas, pageOver(slide, canvas));
     el.classList.toggle('is-editing', isEditing());
   } else drawMade(slide, el);
-  layGround(slide, el, again);
+  layGround(slide, el, again, passes);
   placeModel();
-  if (stood && split.dataset.mode === 'over' && active[0]?.id === stood.id && deck.transition !== 'none') glideModel(stood.box);
+  if (stood && split.dataset.mode === 'over' && active[0]?.id === stood.id && passes !== 'none') glideModel(stood.box);
   revealLines(slide);
-  enterSlide(el, old, direction);
+  enterSlide(el, old, direction, passes);
   preloadAround(index);
   editor?.shown(slide);
   stageTools?.changed();
   live?.changed();
 }
 
-const filesOf = (slide) => [slide.media || qrName(slide), ...itemsOf(slide).map((item) => item.media)].filter(Boolean);
+const filesOf = (slide) => [slide.media || qrName(slide), slide.bg?.media, ...itemsOf(slide).map((item) => item.media)].filter(Boolean);
 let preloadTimer = null;
 function preloadAround(i) {
   // The next pictures at once; the next model's viewer once this slide has
   // settled, but not on phones, where another 3D view costs too much memory.
-  for (const slide of sequence.slice(i + 1, i + 3)) filesOf(slide).forEach((name) => mediaUrl(name).catch(() => {}));
+  for (const slide of sequence.slice(i + 1, i + 3)) { filesOf(slide).forEach((name) => mediaUrl(name).catch(() => {})); readyFonts(slide, slidePane); }
   clearTimeout(preloadTimer);
   if (layoutMode === 'slide' || matchMedia('(pointer: coarse)').matches) return;
   preloadTimer = setTimeout(() => {
@@ -1024,7 +1137,7 @@ window.addEventListener('keydown', (event) => {
   if (event.target.closest?.('dialog, .p-share')) return;
   if (event.target.closest?.('.p-edit, .p-rail') && [' ', 'Enter'].includes(event.key)) return;
   if (event.target === divider && event.key.startsWith('Arrow')) return;
-  if (isEditing() && editor.key(event)) return; // moves the chosen element
+  if (isEditing() && editor.key(event)) { event.preventDefault(); return; } // moves the chosen element
   if (handleKey(event.key)) {
     event.preventDefault();
     event.stopPropagation();
@@ -1105,6 +1218,13 @@ async function sendSlides() {
   }
 }
 
+async function saveNow() {
+  if (!data.ready) return;
+  await save();
+  if (saveFailed) throw new Error('');
+}
+function reload() { location.href = location.pathname + (editor?.open ? '?edit=1' : ''); }
+
 // Drafts and versions: presenter-versions.js, loaded when first opened.
 let versions = null;
 async function openVersions() {
@@ -1114,8 +1234,7 @@ async function openVersions() {
       versions = createVersions({
         url: data.versions_url,
         csrf: data.csrf,
-        async saveNow() { if (!data.ready) return; await save(); if (saveFailed) throw new Error(''); },
-        reload() { location.href = location.pathname + (editor?.open ? '?edit=1' : ''); },
+        saveNow, reload,
       });
     }
   } catch {
@@ -1137,10 +1256,12 @@ async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
-      createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, onSlide, placeModel, looks, lookKey,
+      kit, colorOf, canvasShape, createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, onSlide, placeModel, looks, lookKey,
       get editing() { return isEditing(); },
       redraw() { show(index); },
-      data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
+      // The change to this slide, once, to see how it looks.
+      play() { if (index < 1) return; const at = index; shownKey = sequence[at - 1]._k; index = at - 1; show(at, 0); },
+      data, modelsById, withKey, saveSoon, saveNow, reload, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
       qrLink, notify,
       // What the viewer on screen shows now: side 0, or 1 for the second of two.
       // The next click on the model: where it was. null: stop waiting for it.
@@ -1193,6 +1314,7 @@ function setOffline(state, text) {
   offlineStatus.querySelector('span').textContent = text;
 }
 
+const fontUrls = () => kit.fontAddresses([...new Set(slides.flatMap(fontsOf))], data.font_files);
 const mediaNames = () => [...new Set([deck.logo, ...slides.flatMap(filesOf)].filter(Boolean))];
 
 function viewerModels() {
@@ -1202,7 +1324,7 @@ function viewerModels() {
 }
 
 function offlineUrls() {
-  const urls = [location.href, data.presenter_js, data.stage_js, data.check_js, data.fonts, ...mediaNames().map(mediaAddress)];
+  const urls = [location.href, data.presenter_js, data.kit_js, data.stage_js, data.check_js, data.fonts, ...fontUrls(), ...mediaNames().map(mediaAddress)];
   if (data.pdf_url) urls.push(data.pdf_url, data.pdfjs, data.pdfjs_worker);
   for (const m of viewerModels()) {
     // The viewer's page, its model and the studio lighting preset; its scripts,
@@ -1320,7 +1442,7 @@ async function downloadTalk() {
     const file = await buildTalk({
       data,
       models: viewerModels(),
-      media: mediaNames().map(mediaAddress),
+      media: [...fontUrls(), ...mediaNames().map(mediaAddress)],
       talk: JSON.parse(talkJson()),
       fetchFile,
       fontFiles,
@@ -1505,6 +1627,7 @@ async function start() {
   // The address without ?edit=1 is the one saved offline.
   if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {
+    kit = await import(data.kit_js);
     const { createStage } = await import(data.stage_js);
     stageTools = createStage(stageKit = {
       stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify, resetView,
@@ -1524,6 +1647,8 @@ async function start() {
     if (data.pdf_url) await openPdf();
     slides = openingSlides().map(withKey);
     buildSequence();
+    // The first slide opens in its own font; a slow connection does not hold it back.
+    await Promise.race([kit.loadFonts([...new Set([deck.font, deck.heading, ...fontsOf(slides[0])])].filter(Boolean), data.font_files), new Promise((resolve) => setTimeout(resolve, 2000))]);
     if (!sequence.length && !data.package) await toggleEditor(true);
     else await show(0);
     if (wantsEditor && !editor?.open) await toggleEditor(true);

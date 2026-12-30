@@ -36,7 +36,7 @@ def content(raw) -> dict | None:
     """The slides alone, without what belongs to the presentation itself."""
     if not isinstance(raw, dict) or not raw.get("slides"):
         return None
-    return {key: value for key, value in raw.items() if key not in ("share", "draft")}
+    return {key: value for key, value in raw.items() if key not in ("share", "draft", "editable")}
 
 
 def _versions(attachment: ProjectAttachment) -> list[TalkVersion]:

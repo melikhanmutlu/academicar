@@ -44,6 +44,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && blender --background --version
 
+# Fonts as wide as Calibri, Cambria, Arial and Times New Roman: PowerPoint files
+# keep their line breaks when LibreOffice draws them.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt package.json ./
 RUN pip install --upgrade pip \
     && pip install -r requirements.txt \

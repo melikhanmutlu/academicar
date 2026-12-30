@@ -623,7 +623,7 @@ def test_elements_placed_on_a_slide_are_kept_and_cleaned(app, client):
         {"layout": "text", "title": "A", "text": "", "items": items, "place": place},
         {"layout": "page", "page": 1, "items": items[:1], "place": place},
         {"layout": "model", "model_id": "m", "items": items, "place": place},
-        {"layout": "text", "title": "B", "text": "", "items": [items[0]] * 50},
+        {"layout": "text", "title": "B", "text": "", "items": [items[0]] * 70},
     ]
     made, page, model, many = clean_talk({"slides": slides}, 1, {"m"}, attachment_id=1)["slides"]
     assert [i["type"] for i in made["items"]] == ["text", "media", "ellipse", "arrow"]
@@ -635,7 +635,7 @@ def test_elements_placed_on_a_slide_are_kept_and_cleaned(app, client):
     assert made["place"] == {"title": {"x": 10.12, "y": 20, "w": 30, "h": 40, "s": 3}}
     assert len(page["items"]) == 1 and "place" not in page
     assert "items" not in model and "place" not in model
-    assert len(many["items"]) == 40
+    assert len(many["items"]) == 60
 
 
 def test_viewer_link_serves_pictures_placed_on_a_slide(app, client):

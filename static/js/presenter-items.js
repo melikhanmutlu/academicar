@@ -5,13 +5,47 @@
 
 const $ = (id) => document.getElementById(id);
 const SNAP = 1.2; // percent: how near an edge has to come before it sticks
-const MAX_ITEMS = 40;
+const MAX_ITEMS = 60;
 const PARTS = { title: 'Title', text: 'Text', media: 'Picture or video', qr: 'QR code' };
 const FREE = { ...PARTS, model: '3D model' }; // the model has its place in slide.box
-const NAMES = { text: 'Text', media: 'Picture or video', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow', table: 'Table', layer: 'Layer button' };
+const NAMES = { text: 'Text', media: 'Picture or video', rect: 'Box', ellipse: 'Circle', shape: 'Shape', icon: 'Icon', chart: 'Chart', line: 'Line', arrow: 'Arrow', table: 'Table', layer: 'Layer button' };
 const round = (value) => Math.round(value * 100) / 100;
 const isLine = (item) => item?.type === 'line' || item?.type === 'arrow';
+const isBox = (item) => ['rect', 'ellipse', 'shape'].includes(item?.type); // it can hold words
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+// New words for a text whose lines look different: every line keeps its own
+// look, a new line looks like the one before it, and words marked inside a
+// line stay marked while that line is being written.
+function rewrite(item, text) {
+  const before = (item.text || '').split('\n');
+  const after = text.split('\n');
+  item.text = text;
+  if (!item.lines) return;
+  const own = before.map((_, n) => item.lines[n] || {});
+  const most = Math.min(before.length, after.length);
+  let top = 0;
+  while (top < most && before[top] === after[top]) top += 1;
+  let end = 0;
+  while (end < most - top && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  const middle = after.slice(top, after.length - end).map((line, k) => {
+    const n = top + k;
+    if (n >= before.length - end) { const { runs, ...look } = own[Math.max(0, before.length - end - 1)] || {}; return look; } // eslint-disable-line no-unused-vars
+    const look = { ...own[n] };
+    if (look.runs) {
+      const [was, is] = [before[n].replace(/^\t*/, ''), line.replace(/^\t*/, '')];
+      let at = 0;
+      while (at < was.length && was[at] === is[at]) at += 1;
+      let left = at;
+      const runs = look.runs.map((run) => ({ ...run }));
+      const hit = runs.find((run) => { if (left <= run.n) return true; left -= run.n; return false; });
+      if (hit) hit.n += is.length - was.length;
+      if (hit && runs.every((run) => run.n > 0)) look.runs = runs; else delete look.runs;
+    }
+    return look;
+  });
+  item.lines = [...own.slice(0, top), ...middle, ...own.slice(before.length - end)];
+}
 
 export function createItems(p, change, upload) {
   const pane = $('slide-pane');
@@ -181,7 +215,7 @@ export function createItems(p, change, upload) {
       box.classList.toggle('is-crop', cropping);
       if (typing) box.classList.add('is-typing');
       else {
-        const picture = ['qr', 'media'].includes(chosen.part || item?.type);
+        const picture = ['qr', 'media', 'icon'].includes(chosen.part || item?.type);
         // A low frame shows fewer handles, so that there is room left to take hold of it.
         const low = nodes[0].getBoundingClientRect().height < 44;
         box.classList.toggle('is-low', low);
@@ -240,10 +274,12 @@ export function createItems(p, change, upload) {
     }
   }
 
+  const shapeNow = () => { const all = sheet().getBoundingClientRect(); return all.width / all.height; };
   // An element moved as a whole, on the slide only.
   function place(node, now) {
     if (now.x2 !== undefined) {
       node.querySelectorAll('.p-stroke, .p-grab').forEach((line) => {
+        if (now.bend) { line.setAttribute('d', p.kit.curveOf(now, shapeNow())); return; }
         for (const [name, value] of [['x1', now.x], ['y1', now.y], ['x2', now.x2], ['y2', now.y2]]) line.setAttribute(name, `${value}%`);
       });
     } else p.percent(node, { x: now.x, y: now.y });
@@ -320,14 +356,14 @@ export function createItems(p, change, upload) {
     const west = handle.includes('w');
     const north = handle.includes('n');
     const corner = handle.length === 2;
-    const shape = chosen.part === 'model' || (item && ['rect', 'ellipse'].includes(item.type));
+    const shape = chosen.part === 'model' || isBox(item) || item?.type === 'chart';
     if (corner && (!shape || event.shiftKey)) {
       // One scale for both sides; text grows with its frame.
       const by = Math.max(0.1, 2 / from.w, 1 + (Math.abs(dx / from.w) > Math.abs(dy / from.h) ? (west ? -dx : dx) / from.w : (north ? -dy : dy) / from.h));
       const box = { ...from, w: from.w * by, h: from.h * by };
       box.x = west ? from.x + from.w - box.w : from.x;
       box.y = north ? from.y + from.h - box.h : from.y;
-      if (from.size) box.size = clamp(from.size * by, 1, 40);
+      if (from.size && !isBox(item)) box.size = clamp(from.size * by, 1, 40);
       if (chosen.part === 'title' || chosen.part === 'text') box.s = clamp((from.s || 1) * by, 0.3, 3);
       return { box };
     }
@@ -368,11 +404,11 @@ export function createItems(p, change, upload) {
   function current() {
     if (chosen.part === 'model') return { ...slide().box };
     const item = chosenItem();
-    if (isLine(item)) return { x: item.x, y: item.y, x2: item.x2, y2: item.y2 };
+    if (isLine(item)) return { x: item.x, y: item.y, x2: item.x2, y2: item.y2, ...(item.bend ? { bend: item.bend } : {}) };
     if (chosen.part) return { ...slide().place[chosen.part] };
     const [node] = nodesOf(chosen);
     const box = plain(item, node);
-    return { x: item.x, y: item.y, w: item.w ?? box.w, h: item.h ?? box.h, ...(item.size ? { size: item.size } : {}), r: item.r || 0 };
+    return { x: item.x, y: item.y, w: item.w ?? box.w, h: item.h ?? box.h, ...(item.size && !isBox(item) ? { size: item.size } : {}), r: item.r || 0 };
   }
 
   let drag = null;
@@ -508,7 +544,7 @@ export function createItems(p, change, upload) {
       change((s) => keep(s, box));
     } else if (group) choose(group); // a click on one of several chooses it alone
     else if (was && !handle && event.type === 'pointerup') {
-      if (['text', 'table'].includes(chosenItem()?.type)) type(event);
+      if (['text', 'table'].includes(chosenItem()?.type) || isBox(chosenItem())) type(event);
       else if (chosenItem()?.type === 'media' && !chosenItem().media) $('item-media').click();
     }
   }
@@ -529,6 +565,14 @@ export function createItems(p, change, upload) {
   });
 
   // ---- typing on the slide ----
+  // Cells copied in a spreadsheet, from the cell at `top`, `left` on.
+  function pasteRows(item, text, top, left) {
+    const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((row) => row.split('\t'));
+    const width = Math.min(8, Math.max(item.rows[0].length, left + Math.max(...rows.map((row) => row.length))));
+    while (item.rows.length < Math.min(12, top + rows.length)) item.rows.push([]);
+    item.rows.forEach((row) => { while (row.length < width) row.push(''); });
+    rows.forEach((row, r) => row.forEach((words, c) => { if (item.rows[top + r]?.[left + c] !== undefined) item.rows[top + r][left + c] = words.trim().slice(0, 200); }));
+  }
   function typeCells(node, item, event) {
     const cells = [...node.querySelectorAll('td, th')];
     const wide = item.rows[0].length;
@@ -553,15 +597,9 @@ export function createItems(p, change, upload) {
         const text = paste.clipboardData.getData('text/plain');
         if (!/[\t\n]/.test(text.trim())) return;
         paste.preventDefault();
-        const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((row) => row.split('\t'));
         const [top, left] = [Math.floor(n / wide), n % wide];
         typing = false;
-        change(() => {
-          const width = Math.min(8, Math.max(wide, left + Math.max(...rows.map((row) => row.length))));
-          while (item.rows.length < Math.min(12, top + rows.length)) item.rows.push([]);
-          item.rows.forEach((row) => { while (row.length < width) row.push(''); });
-          rows.forEach((row, r) => row.forEach((words, c) => { if (item.rows[top + r]?.[left + c] !== undefined) item.rows[top + r][left + c] = words.trim().slice(0, 200); }));
-        });
+        change(() => pasteRows(item, text, top, left));
         again(top * item.rows[0].length + left);
       });
     });
@@ -582,19 +620,30 @@ export function createItems(p, change, upload) {
     getSelection().addRange(range);
   }
   function type(event = null) {
-    const [node] = nodesOf(chosen);
+    const [frameNode] = nodesOf(chosen);
     const item = chosenItem();
-    if (!node || !['text', 'table'].includes(item?.type)) return;
+    if (!frameNode || !(['text', 'table'].includes(item?.type) || isBox(item))) return;
     typing = true;
+    let node = frameNode;
     if (item.type === 'table') { typeCells(node, item, event); return; }
-    if (!item.text) node.textContent = '';
-    node.classList.remove('is-empty');
+    if (isBox(item)) {
+      node = frameNode.querySelector('.p-words') || document.createElement('div');
+      if (!node.isConnected) {
+        node.className = 'p-words';
+        frameNode.style.setProperty('--size', item.size || 4);
+        frameNode.append(node);
+      }
+      if (!item.size) Object.assign(item, { size: 4, text: '' });
+    } else {
+      node.classList.remove('is-empty');
+      node.textContent = item.text; // without its bullets while it is written
+    }
     try { node.contentEditable = 'plaintext-only'; } catch { node.contentEditable = 'true'; }
     node.addEventListener('input', () => {
-      item.text = node.innerText.replace(/\n$/, '').slice(0, 1000);
+      rewrite(item, node.innerText.replace(/\n$/, '').slice(0, 2000));
       $('item-text').value = item.text;
       p.saveSoon();
-      frameAt(item);
+      if (!isBox(item)) frameAt(item);
     });
     node.addEventListener('blur', () => { if (typing && node.isConnected) stopTyping(); });
     node.addEventListener('keydown', (event) => {
@@ -613,7 +662,7 @@ export function createItems(p, change, upload) {
     if (item.type === 'text' && !item.text.trim()) { // a text without words is not kept
       chosen = null;
       change(() => { drop(owner, at.item); });
-    } else change(() => {});
+    } else change(() => { if (isBox(item) && !item.text?.trim()) ['text', 'size', 'ink', 'align', 'font', 'bold', 'italic', 'underline'].forEach((name) => delete item[name]); });
   }
 
   // ---- adding and removing ----
@@ -623,7 +672,7 @@ export function createItems(p, change, upload) {
   }
   function insert(item) {
     if (!holds(slide())) return false;
-    if ((slide().items || []).length >= MAX_ITEMS) { p.notify('A slide holds up to 40 elements.'); return false; }
+    if ((slide().items || []).length >= MAX_ITEMS) { p.notify('A slide holds up to 60 elements.'); return false; }
     if (typing) stopTyping();
     change((s) => {
       s.items = [...(s.items || []), item];
@@ -640,6 +689,13 @@ export function createItems(p, change, upload) {
       return { type: 'ellipse', x: round(50 - w / 2), y: 32, w: round(w), h: 36, color: 'accent', weight: 2 };
     },
     line: () => ({ type: 'line', x: 30, y: 50, x2: 70, y2: 50, color: 'accent', weight: 2 }),
+    shape: (shape) => {
+      const h = shape === 'block' ? 20 : 30;
+      const w = round((h / shapeNow()) * (['block', 'parallelogram', 'bubble', 'chevron'].includes(shape) ? 1.8 : 1.05));
+      return { type: 'shape', shape, x: round(50 - w / 2), y: 35, w, h, color: 'accent', fill: 'accent', ink: 'white', weight: 0 };
+    },
+    icon: (icon) => ({ type: 'icon', icon, x: round(50 - 9 / shapeNow()), y: 41, w: round(18 / shapeNow()), h: 18, color: 'accent' }),
+    chart: () => ({ type: 'chart', kind: 'bar', x: 15, y: 24, w: 70, h: 62, rows: [['', 'Before', 'After'], ...[[42, 18], [35, 21], [28, 12]].map((pair, n) => [`Group ${n + 1}`, ...pair.map(String)])], size: 3.8, color: 'ink' }),
     arrow: () => ({ type: 'arrow', x: 30, y: 60, x2: 60, y2: 42, color: 'accent', weight: 2 }),
     table: () => ({ type: 'table', x: 10, y: 34, w: 80, rows: Array.from({ length: 4 }, () => ['', '', '']), head: true, size: 3.6, color: 'ink' }),
     layer: () => {
@@ -653,7 +709,33 @@ export function createItems(p, change, upload) {
     const kind = event.target.closest('button[data-add]')?.dataset.add;
     if (!kind || !sheet()) return;
     if (kind === 'media') { file.click(); return; }
-    const item = fresh[kind]();
+    if (kind === 'shape' || kind === 'icon') { openPicks($(`${kind}-picks`).hidden ? kind : null); return; }
+    addNew(kind);
+  });
+  // The shapes and icons to choose from, opened under the buttons.
+  function openPicks(kind) {
+    for (const name of ['shape', 'icon']) {
+      const box = $(`${name}-picks`);
+      if (name === kind && !box.childElementCount) box.append(...picks(name, (value) => { addNew(name, value); openPicks(null); }));
+      box.hidden = name !== kind;
+      $('form-add').querySelector(`[data-add="${name}"]`).setAttribute('aria-expanded', String(name === kind));
+    }
+    if (kind) $(`${kind}-picks`).scrollIntoView({ block: 'nearest' });
+  }
+  function picks(kind, done) {
+    const all = kind === 'shape' ? p.kit.shapeNames : p.kit.iconNames;
+    return all.map(([value, label]) => {
+      const button = document.createElement('button');
+      Object.assign(button, { type: 'button', title: label });
+      button.dataset.value = value;
+      button.setAttribute('aria-label', label);
+      button.append(kind === 'shape' ? p.kit.drawShape(value) : p.kit.drawIcon(value));
+      button.addEventListener('click', () => done(value));
+      return button;
+    });
+  }
+  function addNew(kind, value) {
+    const item = fresh[kind](value);
     // A second one of its kind does not hide the first.
     const twins = (slide().items || []).filter((other) => other.type === kind).length % 6;
     if (kind === 'layer') {
@@ -661,7 +743,7 @@ export function createItems(p, change, upload) {
       if (last) Object.assign(item, last.x + last.w < 80 ? { x: round(last.x + last.w + 1.5), y: round(last.y) } : { x: 6, y: round(last.y - last.h - 2) });
     } else for (const side of ['x', 'y', 'x2', 'y2']) if (item[side] !== undefined) item[side] = round(item[side] + twins * 3);
     if (insert(item) && ['text', 'table'].includes(kind)) { typing = true; type(); } // a PDF page is drawn a moment later: shown() goes on
-  });
+  }
 
   // Width by height of a picture or a video.
   const ratioOf = (media) => new Promise((resolve) => {
@@ -704,7 +786,7 @@ export function createItems(p, change, upload) {
   const chosenItems = () => numbers().map((n) => slide().items[n]).filter(Boolean);
   const duplicate = (sources = chosenItems(), by = 3) => {
     if (!sources.length) return;
-    if ((slide().items || []).length + sources.length > MAX_ITEMS) { p.notify('A slide holds up to 40 elements.'); return; }
+    if ((slide().items || []).length + sources.length > MAX_ITEMS) { p.notify('A slide holds up to 60 elements.'); return; }
     const copies = clone(sources);
     copies.forEach((copy) => shift(copy, by, by));
     if (copies.length === 1) { insert(copies[0]); return; }
@@ -852,7 +934,7 @@ export function createItems(p, change, upload) {
       }, { field: `nudge${chosen.part || chosen.item}` });
     } else if (event.key === 'Delete' || event.key === 'Backspace') remove();
     else if (event.key === 'Escape') choose(null);
-    else if (event.key === 'Enter' && ['text', 'table'].includes(chosenItem()?.type)) type();
+    else if (event.key === 'Enter' && (['text', 'table'].includes(chosenItem()?.type) || isBox(chosenItem()))) type();
     else return false;
     return true;
   }
@@ -897,21 +979,53 @@ export function createItems(p, change, upload) {
     }, field ? { field: `${field}${chosen.part || chosen.item}` } : {});
   });
   const choice = (name, none) => (target, el) => { if (el.value === none) delete target[name]; else target[name] = el.value; };
-  edit('item-text', 'input', (item, el) => { item.text = el.value; }, 'words');
+  edit('item-text', 'input', (item, el) => {
+    rewrite(item, el.value);
+    if (isBox(item) && !item.size) item.size = 4;
+    if (isBox(item) && !item.text) { delete item.text; delete item.size; }
+  }, 'words');
   edit('item-size', 'input', (item, el, part) => {
     const size = Number(el.value);
     if (!(size > 0)) return;
     if (part) item.s = clamp(size / 100, 0.3, 3); else item.size = clamp(size, 1, 40);
   }, 'size');
-  edit('item-align', 'change', choice('align', 'left'));
+  edit('item-align', 'change', (item, el) => {
+    if (el.value === (isBox(item) ? 'center' : 'left')) delete item.align; else item.align = el.value;
+    ownLines(item, 'align');
+  });
+  // What is chosen for the whole text replaces what single lines had of it.
+  const ownLines = (item, name) => {
+    item.lines?.forEach((line) => {
+      delete line[name];
+      line.runs?.forEach((run) => delete run[name]);
+      if (line.runs?.every((run) => Object.keys(run).length === 1)) delete line.runs;
+    });
+    if (item.lines?.every((line) => !Object.keys(line).length)) delete item.lines;
+  };
+  edit('item-font', 'change', choice('font', ''));
+  edit('item-list', 'change', (item, el) => { choice('list', '')(item, el); ownLines(item, 'list'); });
+  edit('item-kind', 'change', (item, el) => { item.kind = el.value; });
+  edit('item-shape', 'change', (item, el) => { item.shape = el.value; });
+  edit('item-bend', 'change', (item, el) => { if (Number(el.value)) item.bend = Number(el.value); else delete item.bend; });
+  edit('item-out', 'change', (item, el) => { if (Number(el.value)) item.out = Number(el.value); else delete item.out; });
+  edit('item-opacity', 'change', (item, el) => { const o = clamp(Math.round(Number(el.value) || 100), 5, 100); if (o < 100) item.o = o; else delete item.o; });
+  for (const name of ['dash', 'both', 'round', 'pulse']) edit(`item-${name}`, 'change', (item, el) => { if (el.checked) item[name] = true; else delete item[name]; });
+  $('item-styles').addEventListener('click', (event) => {
+    const name = event.target.closest('button')?.dataset.style;
+    if (!name || !chosenItem()) return;
+    change((s) => { const item = s.items[chosen.item]; if (item[name]) delete item[name]; else item[name] = true; ownLines(item, name); });
+  });
+  $('item-font').append(new Option('As the presentation', ''), ...p.kit.fontNames.map(([value, label]) => new Option(label, value)));
+  $('item-shape').append(...p.kit.shapeNames.map(([value, label]) => new Option(label, value)));
   edit('item-weight', 'change', (item, el) => { item.weight = Number(el.value); });
-  edit('item-bold', 'change', (item, el) => { if (el.checked) item.bold = true; else delete item.bold; });
   edit('item-loop', 'change', (item, el) => { if (el.checked) item.loop = true; else delete item.loop; });
-  for (const name of ['color', 'fill']) {
+  for (const name of ['color', 'fill', 'ink']) {
+    const own = $(`item-${name}`).querySelector('input');
+    own.addEventListener('input', () => { if (chosenItem()) change((s) => { s.items[chosen.item][name] = own.value; if (name === 'color') ownLines(s.items[chosen.item], 'color'); }, { field: `own-${name}` }); });
     $(`item-${name}`).addEventListener('click', (event) => {
       const value = event.target.closest('button')?.dataset.value;
       if (value === undefined || !chosenItem()) return;
-      change((s) => { if (value) s.items[chosen.item][name] = value; else delete s.items[chosen.item][name]; });
+      change((s) => { if (value) s.items[chosen.item][name] = value; else delete s.items[chosen.item][name]; if (name === 'color') ownLines(s.items[chosen.item], 'color'); });
     });
   }
   edit('item-turn', 'change', (item, el) => { const r = clamp(Math.round(Number(el.value) || 0), -180, 180); if (r) item.r = r; else delete item.r; });
@@ -923,6 +1037,31 @@ export function createItems(p, change, upload) {
     const at = Number($('item-at').value);
     change((s) => numbers().forEach((n) => { if (at) s.items[n].at = at; else { delete s.items[n].at; delete s.items[n].enter; } }));
   });
+  // A chart's numbers are written in the form.
+  const dataBox = $('item-data');
+  function drawData(item) {
+    const wide = item.rows[0].length;
+    const cells = item.rows.flat();
+    if (dataBox.childElementCount !== cells.length || dataBox.dataset.wide !== String(wide)) {
+      dataBox.dataset.wide = wide;
+      dataBox.style.gridTemplateColumns = `repeat(${wide}, minmax(52px, 1fr))`;
+      dataBox.replaceChildren(...cells.map((_, n) => {
+        const cell = document.createElement('input');
+        const [row, column] = [Math.floor(n / wide), n % wide];
+        Object.assign(cell, { type: 'text', maxLength: 200, autocomplete: 'off', disabled: !n });
+        cell.setAttribute('aria-label', `Row ${row + 1}, column ${column + 1}`);
+        cell.addEventListener('input', () => change((s) => { s.items[chosen.item].rows[row][column] = cell.value; }, { field: `cell${n}` }));
+        cell.addEventListener('paste', (event) => {
+          const text = event.clipboardData.getData('text/plain');
+          if (!/[\t\n]/.test(text.trim())) return;
+          event.preventDefault();
+          change((s) => pasteRows(s.items[chosen.item], text, row, column));
+        });
+        return cell;
+      }));
+    }
+    [...dataBox.children].forEach((cell, n) => { if (cell.value !== cells[n]) cell.value = cells[n]; });
+  }
   $('item-table-tools').addEventListener('click', (event) => {
     const what = event.target.closest('button')?.dataset.table;
     if (!what) return;
@@ -958,8 +1097,27 @@ export function createItems(p, change, upload) {
     const on = (id, yes) => { $(id).hidden = !yes; };
     const layer = item?.type === 'layer';
     const table = item?.type === 'table';
-    on('item-text-row', text || layer);
-    on('item-type-row', words || layer || table);
+    const box = isBox(item);
+    const chart = item?.type === 'chart';
+    const icon = item?.type === 'icon';
+    on('item-text-row', text || layer || box);
+    on('item-type-row', words || layer || table || chart || (box && item.text));
+    on('item-font-row', text || table || chart || layer || (box && item.text));
+    on('item-list-row', text);
+    on('item-styles', text || (box && item.text));
+    on('item-kind-row', chart);
+    on('item-icons', icon);
+    on('item-shape-row', item?.type === 'shape');
+    on('item-ink-row', box && item.text);
+    on('item-bend-row', line);
+    on('item-both-row', item?.type === 'arrow');
+    on('item-dash-row', (line || box) && item.weight !== 0);
+    on('item-round-row', item?.type === 'rect');
+    on('item-more', item);
+    on('item-data', chart);
+    on('item-head-row', table);
+    on('chart-note', chart);
+    on('table-note', table);
     on('item-align-tools', item || many);
     for (const where of ['across', 'down']) $('item-align-tools').querySelector(`[data-where="${where}"]`).disabled = !(many?.length > 2);
     on('item-in-turn', many);
@@ -967,12 +1125,11 @@ export function createItems(p, change, upload) {
     on('item-turn-row', item && !line);
     on('item-media-row', item?.type === 'media');
     on('item-layer-row', layer);
-    on('item-table-row', table);
-    on('item-align-row', text);
-    on('item-bold-row', text);
+    on('item-table-row', table || chart);
+    on('item-align-row', text || (box && item.text));
     on('item-color-row', item && item.type !== 'media');
     on('item-fill-row', item && item.type !== 'media' && !line);
-    on('item-weight-row', item && ['rect', 'ellipse', 'line', 'arrow'].includes(item.type));
+    on('item-weight-row', item && (box || line));
     on('item-loop-row', item?.type === 'media' && p.isVideo(item.media));
     on('item-tools', item || many);
     on('item-front', item);
@@ -998,6 +1155,11 @@ export function createItems(p, change, upload) {
       on('item-crop', item.media);
       on('item-uncrop', item.crop);
     }
+    if (chart) { drawData(item); $('item-kind').value = item.kind; }
+    if (icon) {
+      if (!$('item-icons').childElementCount) $('item-icons').append(...picks('icon', (value) => change((s) => { s.items[chosen.item].icon = value; })));
+      $('item-icons').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === item.icon)));
+    }
     if (table) $('item-head').checked = Boolean(item.head);
     if (layer) {
       const names = p.layerNames();
@@ -1005,19 +1167,34 @@ export function createItems(p, change, upload) {
       $('item-layer').value = item.layer;
       $('item-text').placeholder = item.layer;
     } else $('item-text').placeholder = '';
-    if ((text || layer) && $('item-text').value !== item.text) $('item-text').value = item.text;
-    if (words || layer || table) {
+    if ((text || layer || box) && $('item-text').value !== (item.text || '')) $('item-text').value = item.text || '';
+    if (words || layer || table || chart || (box && item.text)) {
       $('item-size-label').textContent = part ? 'Text size (%)' : 'Text size';
       const size = String(part ? Math.round((s.place?.[part]?.s || 1) * 100) : round(item.size));
       if (document.activeElement !== $('item-size')) $('item-size').value = size;
     }
     if (!item) return;
-    $('item-align').value = item.align || 'left';
-    $('item-bold').checked = Boolean(item.bold);
+    $('item-align').value = item.align || (box ? 'center' : 'left');
+    $('item-align').options[3].hidden = box;
+    $('item-font').value = item.font || '';
+    $('item-list').value = item.list || '';
+    $('item-shape').value = item.shape || '';
+    $('item-bend').value = String(item.bend || 0);
+    const leaves = Math.min(30, Math.max(p.stepCount(s) + 1, (item.at || 0) + 2));
+    $('item-out').replaceChildren(new Option('Stays', '0'), ...Array.from({ length: leaves }, (_, n) => n + 1).filter((n) => n > (item.at || 0)).map((n) => new Option(`On click ${n}`, String(n))));
+    $('item-out').value = String(item.out || 0);
+    if (document.activeElement !== $('item-opacity')) $('item-opacity').value = String(item.o || 100);
+    for (const name of ['dash', 'both', 'round', 'pulse']) $(`item-${name}`).checked = Boolean(item[name]);
+    $('item-styles').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(Boolean(item[button.dataset.style]))));
     $('item-loop').checked = Boolean(item.loop);
     $('item-weight').value = String(item.weight ?? 2);
     $('item-weight').options[0].hidden = line;
-    for (const name of ['color', 'fill']) {
+    for (const name of ['color', 'fill', 'ink']) {
+      const own = String(item[name] || '').startsWith('#') ? item[name] : '';
+      const mixer = $(`item-${name}`).querySelector('.p-own');
+      mixer.classList.toggle('is-on', Boolean(own));
+      mixer.style.setProperty('--own', own);
+      if (own) mixer.firstElementChild.value = own;
       Object.assign($(`item-${name}`).dataset, { theme: p.deck.theme, accent: p.deck.accent });
       $(`item-${name}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === (item[name] || ''))));
     }

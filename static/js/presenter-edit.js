@@ -5,10 +5,10 @@
 
 const MAX_STEPS = 12;
 const HISTORY = 100;
-const PLAIN = ['title', 'text', 'text_media', 'media', 'model', 'compare', 'qr', 'references'];
+const PLAIN = ['title', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
 const NAMES = {
   page: 'PDF page', title: 'Title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
-  model: '3D model', compare: 'Two models', qr: 'QR code', references: 'References',
+  blank: 'Empty slide', model: '3D model', compare: 'Two models', qr: 'QR code', references: 'References',
 };
 const TEXT_LABEL = { title: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
 const $ = (id) => document.getElementById(id);
@@ -101,7 +101,7 @@ export function createEditor(p) {
     const { scrollTop, scrollLeft } = list;
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.heading, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -165,6 +165,30 @@ export function createEditor(p) {
     if (from !== to) change(() => { const [slide] = p.slides.splice(from, 1); p.slides.splice(to, 0, slide); return slide._k; });
   });
   list.addEventListener('dragend', () => { dragged = null; landing = null; clearLanding(); });
+
+  // ---- a PowerPoint file: its pages, or slides to edit ----
+  if (data.not_editable) {
+    $('editable-note').textContent = 'This file could not be turned into editable slides, so its pages are shown.';
+    $('make-editable').textContent = 'Try again';
+  }
+  $('make-editable').addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true;
+    try {
+      await p.saveNow();
+      const response = await fetch(data.editable_url, { method: 'POST', headers: { 'X-CSRFToken': data.csrf } });
+      if (!response.ok) throw new Error('');
+      p.reload();
+    } catch {
+      $('make-editable').disabled = false;
+      $('editable-note').textContent = 'This needs internet. Check the connection and try again.';
+    }
+  });
+  $('use-page').addEventListener('click', () => change((slide) => {
+    const { from, model_id, scene_id, view, motion, steps, hold, box, pins, notes, skip, transition } = slide; // eslint-disable-line camelcase
+    const page = { layout: 'page', page: from, model_id: model_id || null, scene_id: scene_id || null, view, motion, steps, hold, box, pins, notes, skip, transition };
+    for (const key of Object.keys(slide)) if (key !== '_k') delete slide[key];
+    Object.entries(page).forEach(([key, value]) => { if (value !== undefined) slide[key] = value; });
+  }));
 
   // ---- adding, copying, removing ----
   const fresh = (layout) => ({
@@ -242,6 +266,63 @@ export function createEditor(p) {
     $('add-slide').focus();
   });
 
+  // ---- the person's slide library ----
+  let library = null;
+  async function openLibrary() {
+    if (!library) {
+      const { createLibrary } = await import(data.library_js);
+      library = createLibrary({
+        data, thumbnail,
+        insert(slide, needed) {
+          needed.forEach((model) => { modelsById[model.id] ||= model; });
+          models = Object.values(modelsById);
+          change(() => {
+            const copy = p.withKey(slide);
+            if (copy.box) p.ensureSplit();
+            p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, copy);
+            return copy._k;
+          });
+        },
+      });
+    }
+    return library;
+  }
+  const offline = () => p.notify('This needs internet. Check the connection and try again.');
+  $('from-library').addEventListener('click', () => {
+    menu.hidden = true;
+    $('add-slide').setAttribute('aria-expanded', 'false');
+    openLibrary().then((tools) => tools.open(), offline);
+  });
+  // What the slide looks like in a presentation with other choices. A page of
+  // the file goes along as a picture.
+  async function forLibrary(slide) {
+    const { _k, page, ...kept } = JSON.parse(JSON.stringify(slide)); // eslint-disable-line no-unused-vars
+    if (slide.layout === 'blank') kept.items?.forEach((item) => { if (item.text && !item.font && p.deck.font) item.font = p.deck.font; });
+    if (slide.layout !== 'page') return kept;
+    const canvas = document.createElement('canvas');
+    await p.renderPage(slide.page, canvas, 1920 / Math.min(window.devicePixelRatio || 1, 2.5));
+    const picture = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/png'); });
+    let refused = '';
+    const name = await upload(new File([picture], 'page.png', { type: 'image/png' }), (text) => { refused = text; });
+    if (!name) throw new Error(refused);
+    return { ...kept, layout: 'blank', title: '', text: '', shape: canvas.width / canvas.height, bg: { color: '#ffffff', media: name } };
+  }
+  $('keep-slide').addEventListener('click', async (event) => {
+    const el = event.currentTarget;
+    const slide = p.current;
+    el.disabled = true;
+    let tools = null;
+    try {
+      tools = await openLibrary();
+      const words = [slide.title, ...(slide.items || []).map((item) => item.text)].find((text) => text?.trim());
+      await tools.keep(await forLibrary(slide), (words || (slide.layout === 'page' ? `${$('talk-title').value} · ${slide.page}` : nameOf(slide))).trim().split('\n')[0]);
+      p.notify('Kept in your library. Add it to any presentation from + Slide.');
+    } catch (error) {
+      if (tools) p.notify(tools.reason(error)); else offline();
+    }
+    el.disabled = false;
+  });
+
   const move = (by) => {
     const from = p.index;
     if (!p.slides[from + by]) return;
@@ -271,15 +352,17 @@ export function createEditor(p) {
   layoutSelect.addEventListener('change', () => change((slide) => {
     // Text, pictures and models stay with the slide where the new layout has them.
     const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
-    if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'view', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
-    if (kept.layout !== 'text') ['hold', 'box', 'tap'].forEach((key) => delete kept[key]);
-    if (kept.layout !== 'text' && kept.layout !== 'model') delete kept.pins;
+    if (!['text', 'blank', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'view', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
+    if (!['text', 'blank'].includes(kept.layout)) ['hold', 'box'].forEach((key) => delete kept[key]);
+    if (kept.layout !== 'text') delete kept.tap;
+    if (kept.layout !== 'blank') { delete kept.shape; delete kept.from; }
+    if (!['text', 'blank', 'model'].includes(kept.layout)) delete kept.pins;
     if (kept.layout !== 'compare') delete kept.b;
     else { delete kept.steps; delete kept.motion; }
     if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
     if (kept.layout !== 'qr') delete kept.target;
     if (kept.layout !== slide.layout) delete kept.place; // the new layout brings its own places
-    if (['model', 'compare'].includes(kept.layout)) delete kept.items;
+    if (['model', 'compare'].includes(kept.layout)) { delete kept.items; delete kept.bg; }
     if (!['text_media', 'media'].includes(kept.layout)) { delete kept.media; delete kept.loop; }
     Object.keys(slide).forEach((key) => delete slide[key]);
     Object.assign(slide, kept);
@@ -503,7 +586,7 @@ export function createEditor(p) {
   const followers = () => {
     const rest = p.slides.slice(p.index + 1);
     const end = rest.findIndex(p.ownModel);
-    return (end < 0 ? rest : rest.slice(0, end)).filter((slide) => ['page', 'text'].includes(slide.layout));
+    return (end < 0 ? rest : rest.slice(0, end)).filter((slide) => ['page', 'text', 'blank'].includes(slide.layout));
   };
   $('hold-model').addEventListener('click', () => change(() => {
     const all = followers();
@@ -611,7 +694,36 @@ export function createEditor(p) {
   }
 
   // ---- the whole talk ----
-  for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).addEventListener('change', (event) => change(() => { p.deck[key] = event.target.value; }));
+  const fonts = () => p.kit.fontNames.map(([value, label]) => new Option(label, value));
+  $('deck-font').append(...fonts());
+  $('deck-heading').append(new Option('The same', ''), ...fonts());
+  for (const key of ['transition', 'speed', 'font', 'heading']) {
+    $(`deck-${key}`).addEventListener('change', (event) => {
+      change(() => { if (event.target.value) p.deck[key] = event.target.value; else delete p.deck[key]; });
+      if (key === 'transition') p.play();
+    });
+  }
+  $('slide-transition').addEventListener('change', (event) => {
+    change((slide) => { if (event.target.value) slide.transition = event.target.value; else delete slide.transition; });
+    p.play();
+  });
+  // This slide's own background: a colour, a picture or both.
+  const setGround = (slide, part) => {
+    const ground = { ...slide.bg, ...part };
+    Object.keys(ground).forEach((key) => { if (!ground[key]) delete ground[key]; });
+    if (Object.keys(ground).length) slide.bg = ground; else delete slide.bg;
+  };
+  $('ground-color').addEventListener('input', (event) => change((slide) => setGround(slide, { color: event.target.value }), { field: 'ground' }));
+  $('ground-choose').addEventListener('click', () => $('ground-file').click());
+  $('ground-reset').addEventListener('click', () => change((slide) => { delete slide.bg; }));
+  $('ground-file').addEventListener('change', async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    const slide = p.current;
+    if (!file) return;
+    const name = await upload(file, (text, error = false) => { $('ground-status').textContent = text; $('ground-status').classList.toggle('is-error', error); });
+    if (name && p.slides.includes(slide)) change(() => { setGround(slide, { media: name }); });
+  });
   for (const key of ['theme', 'accent']) {
     $(`deck-${key}`).addEventListener('click', (event) => {
       const button = event.target.closest('button[data-value]');
@@ -655,8 +767,17 @@ export function createEditor(p) {
     $('remove-slide').title = removable(slide) ? 'Delete this slide' : 'A page of the file cannot be deleted. Hide it instead.';
     $('skip-slide').checked = Boolean(slide.skip);
     show('form-layout', !page);
+    show('editable-row', page && Boolean(data.editable_url));
+    show('from-row', layout === 'blank' && slide.from >= 1 && slide.from <= p.pageCount);
     if (!page) layoutSelect.value = layout;
-    show('form-text', !page && !['model', 'compare'].includes(layout));
+    show('form-text', !page && !['blank', 'model', 'compare'].includes(layout));
+    $('slide-transition').value = slide.transition || '';
+    show('form-ground', !page && !['model', 'compare'].includes(layout));
+    $('ground-own').classList.toggle('is-on', Boolean(slide.bg?.color));
+    $('ground-own').style.setProperty('--own', slide.bg?.color || '');
+    if (slide.bg?.color) $('ground-color').value = slide.bg.color;
+    $('ground-choose').textContent = slide.bg?.media ? 'Other picture' : 'Picture';
+    $('ground-reset').disabled = !slide.bg;
     if (!page) {
       setValue($('slide-title'), slide.title);
       setValue($('slide-text'), slide.text);
@@ -686,7 +807,7 @@ export function createEditor(p) {
       show('loop-row', p.isVideo(slide.media));
       $('media-loop').checked = Boolean(slide.loop);
     }
-    const viewer = ['page', 'text', 'model'].includes(layout);
+    const viewer = ['page', 'text', 'blank', 'model'].includes(layout);
     show('form-viewer', viewer);
     if (viewer) {
       const model = modelsById[slide.model_id];
@@ -724,7 +845,7 @@ export function createEditor(p) {
         fillScene($(`${side}-scene`), model, view);
       }
     }
-    for (const key of ['transition', 'speed', 'font']) $(`deck-${key}`).value = p.deck[key];
+    for (const key of ['transition', 'speed', 'font', 'heading']) $(`deck-${key}`).value = p.deck[key] || '';
     setValue($('deck-minutes'), p.deck.minutes ? String(p.deck.minutes) : '');
     for (const key of ['theme', 'accent']) {
       $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === p.deck[key])));

@@ -162,7 +162,7 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
   policy.content = POLICY;
   doc.head.querySelector('meta[charset]').after(policy);
   await assetsIn(doc);
-  doc.querySelectorAll('.p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #versions-dialog, #remote-dialog, #audience, #edit-btn, #edit-panel, #rail, #talk-title').forEach((el) => el.remove());
+  doc.querySelectorAll('.p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #versions-dialog, #library-dialog, #remote-dialog, #audience, #edit-btn, #edit-panel, #rail, #talk-title').forEach((el) => el.remove());
   if (models.length) for (const url of data.draco) await download(url);
   for (const model of models) if (model.environment?.startsWith('/')) await download(model.environment);
   for (const [n, url] of media.entries()) {
@@ -192,10 +192,15 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
     pdf_js: '',
     versions_url: '',
     versions_js: '',
+    editable_url: '',
+    library_url: '',
+    library_media: '',
+    library_js: '',
     live_url: '',
     live_js: '',
     share_url: null,
     other_models_url: null,
+    kit_js: await download(data.kit_js),
     stage_js: await download(data.stage_js),
     pdfjs: data.pdf_url ? await download(data.pdfjs) : '',
     pdfjs_worker: data.pdf_url ? await download(data.pdfjs_worker) : '',

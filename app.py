@@ -94,6 +94,8 @@ from comparisons import comparisons_bp
 from promo_contents import SECTIONS as PROMO_SECTIONS
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from talk_live import opening_view, talk_live_bp
+from talk_import import make_slides, talk_import_bp, waiting
+from talk_library import library_media_paths, talk_library_bp
 from talk_versions import talk_versions_bp
 from scenes import (
     remove_scene_ar_files,
@@ -127,7 +129,7 @@ from institutions import (
     reapply_model_license,
     renew_institution_contract,
 )
-from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
+from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LibrarySlide, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
 from services.r2_mirror import _is_enabled as r2_mirror_enabled
 from services.r2_mirror import mirror_file, mirror_file_sync, mirror_directory, mirror_directory_sync, mirror_delete, ensure_local
 from services.r2_mirror import delete_all_versions, list_offsite_objects, purge_hidden_versions
@@ -294,6 +296,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(presentation_bp)
     app.register_blueprint(talk_live_bp)
     app.register_blueprint(talk_versions_bp)
+    app.register_blueprint(talk_import_bp)
+    app.register_blueprint(talk_library_bp)
 
     @app.context_processor
     def inject_globals():
@@ -2713,7 +2717,8 @@ def process_next_attachment_preview(app: Flask) -> bool:
         source = os.path.join(app.config["PDF_FOLDER"], os.path.basename(attachment.source_path))
         try:
             ensure_local(source, f"pdfs/{os.path.basename(source)}")
-            preview_name = convert_presentation_to_pdf(source, f"preview_{uuid.uuid4().hex}.pdf")
+            # A file already taken in as pages comes back to be made editable.
+            preview_name = attachment.preview_pdf_path or convert_presentation_to_pdf(source, f"preview_{uuid.uuid4().hex}.pdf")
         except Exception:
             logger.exception("Presentation preview failed for attachment %s", attachment_id)
             preview_name = None
@@ -2722,6 +2727,14 @@ def process_next_attachment_preview(app: Flask) -> bool:
             if preview_name:
                 cleanup_file(os.path.join(app.config["PDF_FOLDER"], preview_name))
             return True
+        if preview_name and waiting(attachment):
+            try:
+                make_slides(attachment)
+            except Exception:  # its pages are there
+                logger.exception("Slides could not be made from attachment %s", attachment_id)
+                db.session.rollback()
+                attachment = db.session.get(ProjectAttachment, attachment_id)
+                attachment.model_slides = {**attachment.model_slides, "editable": "failed"}
         if preview_name:
             attachment.preview_pdf_path = preview_name
             attachment.preview_status = "ready"
@@ -10882,7 +10895,11 @@ def register_routes(app: Flask) -> None:
 
         uid = user.id
         user_email = user.email
+        library = [path for row in LibrarySlide.query.filter_by(user_id=uid) for path in library_media_paths(row.id)]
+        files_to_remove += library
+        r2_keys += [f"pdfs/{os.path.basename(path)}" for path in library]
         try:
+            LibrarySlide.query.filter_by(user_id=uid).delete()
             # Preserve the financial + audit trail: detach these rows (nullable
             # user_id) instead of deleting them, so revenue/audit history survives.
             ConversionJob.query.filter_by(user_id=uid).update({"user_id": None})

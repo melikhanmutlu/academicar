@@ -30,7 +30,8 @@ export function createLive(p) {
   let timer = null;
   let misses = 0;
 
-  const nameOf = (slide) => (!slide ? '' : slide.title?.trim() || slide.text?.trim().split('\n')[0] || (slide.layout === 'page' ? `Page ${slide.page}` : p.modelsById[slide.model_id]?.name) || 'Slide without a title');
+  const nameOf = (slide) => (!slide ? '' : slide.title?.trim() || slide.text?.trim().split('\n')[0]
+    || slide.items?.find((item) => item.text?.trim())?.text.trim().split('\n')[0] || (slide.layout === 'page' ? `Page ${slide.page}` : p.modelsById[slide.model_id]?.name) || 'Slide without a title');
   function screen() {
     const slide = p.current;
     return {

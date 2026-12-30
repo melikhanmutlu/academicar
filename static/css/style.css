@@ -8588,6 +8588,11 @@ body.nav-menu-open {
 .talk-field { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
 .talk-field[hidden] { display: none; }
 .talk-field input { width: 100%; min-width: 0; font-size: 14px; font-weight: 400; }
+.talk-check { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.talk-check[hidden] { display: none; }
+.talk-check input { margin-top: 3px; accent-color: var(--color-midnight-graphite); }
+.talk-check strong { display: block; font-size: 14px; font-weight: 600; }
+.talk-check small { display: block; margin-top: 2px; font-size: 13px; color: var(--color-silver-ash); }
 .talk-field input[type="text"] { padding: 9px 11px; border: 1px solid var(--color-light-pearl); border-radius: 8px; }
 .topic-material-list > a { grid-template-columns: 44px minmax(0, 1fr) auto; color: var(--color-midnight-graphite); text-decoration: none; }
 .topic-material-type { display: grid; place-items: center; min-height: 30px; border-radius: 6px; background: var(--color-midnight-graphite); color: #fff; font-size: 9px; font-weight: 750; letter-spacing: .05em; }

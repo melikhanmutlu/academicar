@@ -236,6 +236,18 @@ class TalkVersion(db.Model):
     saved_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
 
+class LibrarySlide(db.Model):
+    """A slide a person kept to use in other presentations (talk_library.py)."""
+
+    __tablename__ = "library_slides"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False, default="")
+    slide = db.Column(db.JSON, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+
 class TalkLive(db.Model):
     """One talk while it is given with internet (talk_live.py): the phone
     remote's key, screen and taps, and the 3D views behind the audience's QR code."""

@@ -543,9 +543,10 @@
           ('lecture', 'A lecture', 'Learning goals, a slide for each 3D view, a question for the class, summary.'),
         ] %}<label><input type="radio" name="start" value="{{ value }}"><span><strong>{{ label }}</strong><small>{{ about }}</small></span></label>
         {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty presentation</strong><small>One title slide.</small></span></label>
-        <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
+        <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. PowerPoint's own animations are not kept.</small></span></label>
       </fieldset>
       <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>
+      <label class="talk-check" data-talk-editable hidden><input type="checkbox" name="editable" value="1" checked><span><strong>Make the slides editable</strong><small>Titles, texts, pictures, tables and speaker notes can be changed here; complex drawings stay as pictures. Without this, the slides are pages that look as in the file.</small></span></label>
       <label class="talk-field"><span>Name (optional)</span><input type="text" name="title" maxlength="300" autocomplete="off"></label>
       <div class="confirm-dialog-actions">
         <button type="button" class="detail-action" data-talk-cancel>Cancel</button>
@@ -564,6 +565,7 @@
         const upload = dialog.querySelector('[name="start"]:checked').value === 'upload';
         dialog.querySelector('[data-talk-file]').hidden = !upload;
         file.disabled = !upload;
+        dialog.querySelector('[data-talk-editable]').hidden = !upload || !/\.pptx?$/i.test(file.value);
       });
       dialog.querySelector('form').addEventListener('submit', () => {
         create.disabled = true;

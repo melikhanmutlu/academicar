@@ -45,13 +45,14 @@ export async function printTalk(p) {
     else pages.push({ slide, shots: [] });
   }
   // A model on the slide itself: its picture has the shape of its box there.
-  const sheetOf = (slide) => (slide.layout === 'page' ? Math.min(WIDTH, HEIGHT * p.aspect) : WIDTH);
+  const shapeOf = (slide) => (slide.layout === 'page' ? p.aspect : slide.shape || WIDTH / HEIGHT);
+  const sheetOf = (slide) => Math.min(WIDTH, HEIGHT * shapeOf(slide));
   pages.forEach(({ slide, shots: views }) => {
     const width = WIDTH / (views.length + (p.isOnly3D(slide) ? 0 : 1));
     const sheet = p.onSlide(slide) ? sheetOf(slide) : 0;
     views.forEach((shot, n) => {
       shot.width = sheet ? (sheet * slide.box.w) / 100 : width;
-      shot.height = sheet ? ((sheet / (slide.layout === 'page' ? p.aspect : WIDTH / HEIGHT)) * slide.box.h) / 100 : HEIGHT;
+      shot.height = sheet ? ((sheet / shapeOf(slide)) * slide.box.h) / 100 : HEIGHT;
       shot.pins = n ? [] : p.pinsOf(slide, shot.model);
     });
   });
@@ -132,7 +133,7 @@ export async function printTalk(p) {
     for (const shot of placed ? [] : views) {
       const picture = pictureOf(shot);
       // The model stands on the slide's own background, which also prints well.
-      if (slide.layout !== 'page') picture.style.backgroundColor = BACKGROUNDS[p.theme];
+      if (slide.layout !== 'page') picture.style.backgroundColor = slide.bg?.color || BACKGROUNDS[p.theme];
       page.append(picture);
     }
   }
