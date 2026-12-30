@@ -30,8 +30,10 @@ export function createStage(p) {
   window.addEventListener('pointermove', (event) => moveDot(event.clientX, event.clientY));
 
   // ---- drawing ----
-  // Strokes are kept per slide and view (a slide redrawn beside the model has
-  // another shape), in thousandths of the stage, until cleared or the page closes.
+  // Strokes are kept per slide until cleared or the page closes: one that starts
+  // on the model is drawn on its surface and turns with it; the others belong to
+  // the view they were made in (a slide redrawn beside the model has another
+  // shape), in thousandths of the stage.
   const paper = document.createElementNS(SVG, 'svg');
   paper.setAttribute('class', 'p-ink');
   paper.setAttribute('viewBox', '0 0 1000 1000');
@@ -41,8 +43,21 @@ export function createStage(p) {
   let drawing = false;
   let ink = '#ff3b30';
   let stroke = null;
-  const here = () => `${p.current?._k}:${p.mode}`;
+  const here = () => p.current?._k;
   const strokes = () => { if (!drawn.has(here())) drawn.set(here(), []); return drawn.get(here()); };
+  const seen = () => (drawn.get(here()) || []).filter((entry) => entry.model || entry.mode === p.mode);
+  const onModels = () => p.viewers.forEach(({ model, motion }) => motion.ink((drawn.get(here()) || []).filter((entry) => entry.model === model)));
+  // The spot of the model under the pointer: { p, n } or null.
+  function spotOf(event, only = null) {
+    for (const viewer of p.viewers) {
+      if (only && viewer.model !== only) continue;
+      const box = viewer.el.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) continue;
+      const spot = viewer.motion.surface(event.clientX - box.left, event.clientY - box.top);
+      if (spot) return { spot, model: viewer.model };
+    }
+    return null;
+  }
 
   function line(entry) {
     const el = document.createElementNS(SVG, 'polyline');
@@ -52,8 +67,9 @@ export function createStage(p) {
     return el;
   }
   function drawInk() {
-    paper.replaceChildren(...(drawn.get(here()) || []).map(line));
-    $('ink-undo').disabled = $('ink-clear').disabled = !drawn.get(here())?.length;
+    paper.replaceChildren(...seen().filter((entry) => !entry.model).map(line));
+    onModels();
+    $('ink-undo').disabled = $('ink-clear').disabled = !seen().length;
   }
   const pointOf = (event) => {
     const box = paper.getBoundingClientRect();
@@ -63,7 +79,14 @@ export function createStage(p) {
     if (!drawing || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault();
     paper.setPointerCapture(event.pointerId);
-    stroke = { ink, points: [pointOf(event)], id: event.pointerId };
+    const on = spotOf(event);
+    if (on) {
+      stroke = { ink, model: on.model, points: [on.spot], id: event.pointerId };
+      strokes().push(stroke);
+      onModels();
+      return;
+    }
+    stroke = { ink, mode: p.mode, points: [pointOf(event)], id: event.pointerId };
     stroke.points.push(stroke.points[0]); // a tap leaves a dot
     strokes().push(stroke);
     stroke.el = line(stroke);
@@ -71,6 +94,11 @@ export function createStage(p) {
   });
   paper.addEventListener('pointermove', (event) => {
     if (stroke?.id !== event.pointerId) return;
+    if (stroke.model) { // finding the surface takes a moment on a large model: once per event
+      stroke.points.push(spotOf(event, stroke.model)?.spot || null);
+      onModels();
+      return;
+    }
     for (const part of event.getCoalescedEvents?.() || [event]) stroke.points.push(pointOf(part));
     stroke.el.setAttribute('points', stroke.points.join(' '));
   });
@@ -78,8 +106,9 @@ export function createStage(p) {
   paper.addEventListener('pointerup', endStroke);
   paper.addEventListener('pointercancel', endStroke);
 
-  function clearInk() { drawn.delete(here()); drawInk(); }
-  $('ink-undo').addEventListener('click', () => { drawn.get(here())?.pop(); drawInk(); });
+  const drop = (gone) => { drawn.set(here(), strokes().filter((entry) => !gone.includes(entry))); drawInk(); };
+  const clearInk = () => drop(seen());
+  $('ink-undo').addEventListener('click', () => drop(seen().slice(-1)));
   $('ink-clear').addEventListener('click', clearInk);
   inks.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-ink]');

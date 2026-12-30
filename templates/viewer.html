@@ -1699,7 +1699,8 @@
       .talk-pin span { position:absolute; left:.85em; top:0; transform:translateY(-50%); width:max-content; max-width:min(16em, 42vw); padding:.28em .6em; border-radius:.45em; background:rgba(20,20,20,.86); color:#fff; box-shadow:0 0 0 1px rgba(255,255,255,.22); overflow-wrap:anywhere; }
       .talk-pin.is-left span { left:auto; right:.85em; }
       .talk-pin span:empty { display:none; }
-      .talk-pin:not([data-visible]) { opacity:.16; }
+      .talk-pin:not([data-visible]) { opacity:.3; }
+      .talk-pin:not([data-visible]) span { visibility:hidden; }
       .is-exploded .talk-pin { display:none; }
     </style>
     {% endif %}
@@ -7182,6 +7183,11 @@
         };
       };
 
+      // The keys that change slides must not draw a frame around the model.
+      const plain = document.createElement('style');
+      plain.textContent = '.userInput { outline:none !important; }';
+      viewer.shadowRoot?.append(plain);
+
       const paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       paper.setAttribute('class', 'talk-ink');
       paper.setAttribute('viewBox', '0 0 100 100');
@@ -7244,10 +7250,11 @@
         surface: pointUnder,
         stage({ onSlide = false, quiet = false } = {}) {
           root.classList.toggle('is-on-slide', onSlide);
+          viewer.disableTap = onSlide; // a tap must not shift the model out of its place
           root.classList.toggle('is-quiet', quiet);
         },
         // The next click on the model answers with its spot; null: no more.
-        pick(done) { pick = done; root.classList.toggle('is-picking', Boolean(done)); },
+        pick(done) { pick = done; viewer.disableTap = Boolean(done) || root.classList.contains('is-on-slide'); root.classList.toggle('is-picking', Boolean(done)); },
         ink(list) { strokes = list; drawStrokes(); },
         pins(list) {
           pins.forEach((pin) => pin.remove());

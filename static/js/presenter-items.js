@@ -8,7 +8,7 @@ const SNAP = 1.2; // percent: how near an edge has to come before it sticks
 const MAX_ITEMS = 40;
 const PARTS = { title: 'Title', text: 'Text', media: 'Picture or video', qr: 'QR code' };
 const FREE = { ...PARTS, model: '3D model' }; // the model has its place in slide.box
-const NAMES = { text: 'Text', media: 'Picture or video', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow' };
+const NAMES = { text: 'Text', media: 'Picture or video', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow', table: 'Table', layer: 'Layer button' };
 const round = (value) => Math.round(value * 100) / 100;
 const isLine = (item) => item?.type === 'line' || item?.type === 'arrow';
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -16,7 +16,9 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 export function createItems(p, change, upload) {
   const pane = $('slide-pane');
   const file = $('item-file');
-  let chosen = null; // { key: the slide, item: its number } or { key, part: a name in PARTS }
+  // { key: the slide, item: its number }, { key, many: [numbers] } or { key, part: a name in FREE }
+  let chosen = null;
+  let cropping = false; // the chosen picture's frame now chooses what is seen of it
   let typing = false; // the chosen text is being typed on the slide
   let copied = null;
   const items = { shown, key, drop: (files, event) => addFiles(files, pointAt(event)) };
@@ -24,6 +26,7 @@ export function createItems(p, change, upload) {
   const slide = () => p.current;
   const sheet = () => pane.querySelector('.p-slide:not(.is-leaving) .p-canvas');
   const holds = (s) => Boolean(s) && !['model', 'compare'].includes(s.layout);
+  const numbers = () => chosen?.many || (chosen?.item !== undefined ? [chosen.item] : []);
   const chosenItem = () => (chosen?.item !== undefined ? slide()?.items?.[chosen.item] : null);
 
   // ---- measuring ----
@@ -39,11 +42,25 @@ export function createItems(p, change, upload) {
   };
   const nodesOf = (what) => (what?.part ? partNodes(what.part)
     : [sheet()?.querySelector(`[data-item="${what?.item}"]`)].filter(Boolean));
+  // The room one element takes up, a turned one with its corners.
+  function areaOf(n) {
+    const item = slide().items[n];
+    if (isLine(item)) return { x: Math.min(item.x, item.x2), y: Math.min(item.y, item.y2), w: Math.abs(item.x2 - item.x), h: Math.abs(item.y2 - item.y) };
+    const nodes = nodesOf({ item: n });
+    return nodes.length ? boxOf(nodes) : null;
+  }
+  // Its own box, as if it were not turned.
+  function plain(item, node) {
+    if (!item.r) return boxOf([node]);
+    const all = sheet();
+    return { x: item.x, y: item.y, w: item.w ?? (node.offsetWidth / all.offsetWidth) * 100, h: item.h ?? (node.offsetHeight / all.offsetHeight) * 100 };
+  }
+  const shift = (item, dx, dy) => { for (const [side, by] of [['x', dx], ['y', dy], ['x2', dx], ['y2', dy]]) if (item[side] !== undefined) item[side] = round(item[side] + by); };
 
   // A picture is as large as what is seen of it, without the room beside it.
   function seen(node) {
     const box = node.getBoundingClientRect();
-    const media = node.classList.contains('p-media') && node.querySelector('img, video');
+    const media = node.classList.contains('p-media') && !node.classList.contains('is-cropped') && node.querySelector('img, video');
     const [w, h] = media ? [media.naturalWidth || media.videoWidth, media.naturalHeight || media.videoHeight] : [];
     if (!w || !h) return box;
     const by = Math.min(box.width / w, box.height / h);
@@ -116,13 +133,32 @@ export function createItems(p, change, upload) {
   const same = (a, b) => a && b && a.key === b.key && a.item === b.item && a.part === b.part;
   function choose(what) {
     if (typing) stopTyping();
+    if (cropping) crop(false);
     chosen = what;
     draw();
+  }
+  // Shift and a click: one more, or one less.
+  function add(n) {
+    const now = numbers();
+    const many = now.includes(n) ? now.filter((other) => other !== n) : [...now, n].sort((a, b) => a - b);
+    const { _k: key } = slide();
+    choose(many.length > 1 ? { key, many } : many.length ? { key, item: many[0] } : null);
   }
 
   // The frame around the chosen element, with its handles.
   function frame() {
     pane.querySelectorAll('.p-select').forEach((el) => el.remove());
+    if (p.editing && chosen?.many) {
+      chosen.many.forEach((n) => {
+        const area = areaOf(n);
+        if (!area) return;
+        const box = document.createElement('div');
+        box.className = 'p-select is-many';
+        p.percent(box, area);
+        sheet().append(box);
+      });
+      return;
+    }
     const nodes = p.editing ? nodesOf(chosen) : [];
     if (!nodes.length) return;
     const item = chosenItem();
@@ -140,7 +176,9 @@ export function createItems(p, change, upload) {
       handle('start', item.x, item.y);
       handle('end', item.x2, item.y2);
     } else {
-      p.percent(box, boxOf(nodes));
+      p.percent(box, item ? plain(item, nodes[0]) : boxOf(nodes));
+      if (item?.r && !cropping) box.style.rotate = `${item.r}deg`;
+      box.classList.toggle('is-crop', cropping);
       if (typing) box.classList.add('is-typing');
       else {
         const picture = ['qr', 'media'].includes(chosen.part || item?.type);
@@ -149,8 +187,16 @@ export function createItems(p, change, upload) {
         box.classList.toggle('is-low', low);
         [['nw', 0, 0], ['se', 100, 100]].forEach((h) => handle(...h));
         if (!low) [['ne', 100, 0], ['sw', 0, 100]].forEach((h) => handle(...h));
-        if (!picture) [['w', 0, 50], ['e', 100, 50]].forEach((h) => handle(...h));
-        if (!picture && !low && item?.type !== 'text') [['n', 50, 0], ['s', 50, 100]].forEach((h) => handle(...h));
+        if (!picture && item?.type !== 'layer' || cropping) [['w', 0, 50], ['e', 100, 50]].forEach((h) => handle(...h));
+        if ((!picture && !low && !['text', 'table', 'layer'].includes(item?.type)) || cropping) [['n', 50, 0], ['s', 50, 100]].forEach((h) => handle(...h));
+        if (item && !cropping) {
+          const turn = document.createElement('i');
+          turn.dataset.handle = 'turn';
+          const { y } = plain(item, nodes[0]);
+          turn.className = y < 9 && !item.r ? 'is-under' : '';
+          turn.title = 'Turn';
+          box.append(turn);
+        }
       }
     }
     sheet().append(box);
@@ -166,7 +212,9 @@ export function createItems(p, change, upload) {
       ...(slide().items || []).map((item, n) => (isLine(item) ? null : { key: slide()._k, item: n })),
       ...Object.keys(FREE).map((part) => ({ key: slide()._k, part })),
     ].filter((what) => what && !same(what, but));
+    const mine = new Set(but.many || []);
     for (const what of others) {
+      if (mine.has(what.item)) continue;
       const nodes = nodesOf(what);
       if (!nodes.length) continue;
       const box = boxOf(nodes);
@@ -192,17 +240,26 @@ export function createItems(p, change, upload) {
     }
   }
 
+  // An element moved as a whole, on the slide only.
+  function place(node, now) {
+    if (now.x2 !== undefined) {
+      node.querySelectorAll('.p-stroke, .p-grab').forEach((line) => {
+        for (const [name, value] of [['x1', now.x], ['y1', now.y], ['x2', now.x2], ['y2', now.y2]]) line.setAttribute(name, `${value}%`);
+      });
+    } else p.percent(node, { x: now.x, y: now.y });
+  }
+
   // The chosen element with `now` as its box, on the slide only: change() keeps it.
   function preview(now) {
     const [node] = nodesOf(chosen);
     if (!node) return;
     if (chosen.part === 'model') p.placeModel(now);
     if (now.x2 !== undefined) {
-      node.querySelectorAll('.p-stroke, .p-grab').forEach((line) => {
-        for (const [name, value] of [['x1', now.x], ['y1', now.y], ['x2', now.x2], ['y2', now.y2]]) line.setAttribute(name, `${value}%`);
-      });
+      place(node, now);
     } else {
-      p.percent(node, now);
+      p.percent(node, chosenItem()?.type === 'layer' ? { x: now.x, y: now.y } : now);
+      if (now.r !== undefined) node.style.rotate = `${now.r}deg`;
+      if (now.crop) p.cropped(node, now.crop);
       if (now.size) node.style.setProperty('--size', now.size);
       if (chosen.part) { if (now.s) node.dataset.scale = now.s; p.fitText(sheet()); }
     }
@@ -220,7 +277,35 @@ export function createItems(p, change, upload) {
     return { box: { ...from, x: x + sx.by, y: y + sy.by }, gx: sx.line, gy: sy.line };
   }
 
+  // A turned element is pulled along its own sides; the side across stays put.
+  function sizedTurned(from, handle, dx, dy, event) {
+    const { width, height } = sheet().getBoundingClientRect();
+    const angle = (from.r * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const px = (dx / 100) * width;
+    const py = (dy / 100) * height;
+    const { box } = sized({ ...from, r: 0 }, handle, ((px * cos + py * sin) / width) * 100, ((-px * sin + py * cos) / height) * 100, { ...event, shiftKey: event.shiftKey, altKey: true }, null);
+    const mx = ((box.x + box.w / 2 - from.x - from.w / 2) / 100) * width;
+    const my = ((box.y + box.h / 2 - from.y - from.h / 2) / 100) * height;
+    box.x = from.x + from.w / 2 + ((mx * cos - my * sin) / width) * 100 - box.w / 2;
+    box.y = from.y + from.h / 2 + ((mx * sin + my * cos) / height) * 100 - box.h / 2;
+    return { box: { ...box, r: from.r } };
+  }
+
+  // The angle from the middle of the element to the pointer; steady at every 15 degrees.
+  function turnedTo(from, event) {
+    const all = sheet().getBoundingClientRect();
+    const mx = all.left + ((from.x + from.w / 2) / 100) * all.width;
+    const my = all.top + ((from.y + from.h / 2) / 100) * all.height;
+    let r = (Math.atan2(event.clientY - my, event.clientX - mx) * 180) / Math.PI + (drag.under ? -90 : 90);
+    r = ((((r + 180) % 360) + 360) % 360) - 180;
+    const near = Math.round(r / 15) * 15;
+    if (!event.altKey && Math.abs(r - near) < 4) r = near;
+    return { box: { ...from, r: Math.round(r) } };
+  }
+
   function sized(from, handle, dx, dy, event, lines) {
+    if (from.r) return sizedTurned(from, handle, dx, dy, event);
     if (from.x2 !== undefined) {
       const [ex, ey] = handle === 'start' ? ['x', 'y'] : ['x2', 'y2'];
       const box = { ...from, [ex]: from[ex] + dx, [ey]: from[ey] + dy };
@@ -263,12 +348,16 @@ export function createItems(p, change, upload) {
 
   // Keeps a box on the chosen element of slide `s`.
   function keep(s, box) {
+    if (chosen.many) { chosen.many.forEach((n) => shift(s.items[n], box.dx, box.dy)); return; }
     const fields = Object.fromEntries(Object.entries(box).map(([side, value]) => [side, typeof value === 'number' ? round(value) : value]));
     if (chosen.part === 'model') { s.box = within(fields); return; }
     if (chosen.part) { freeze(s); s.place[chosen.part] = fields; return; }
     const item = s.items[chosen.item];
-    if (item.type === 'text') delete fields.h; // as tall as its lines
+    if (['text', 'table', 'layer'].includes(item.type)) delete fields.h; // as tall as its lines
+    if (item.type === 'layer') delete fields.w;
     Object.assign(item, fields);
+    if (!item.r) delete item.r;
+    if (item.crop && item.crop.w > 99.5 && item.crop.h > 99.5) delete item.crop;
   }
   const within = ({ x, y, w, h }) => {
     const wide = clamp(w, 10, 100);
@@ -281,8 +370,9 @@ export function createItems(p, change, upload) {
     const item = chosenItem();
     if (isLine(item)) return { x: item.x, y: item.y, x2: item.x2, y2: item.y2 };
     if (chosen.part) return { ...slide().place[chosen.part] };
-    const box = boxOf(nodesOf(chosen));
-    return item.type === 'text' ? { x: item.x, y: item.y, w: item.w, h: box.h, size: item.size } : { x: item.x, y: item.y, w: item.w, h: item.h };
+    const [node] = nodesOf(chosen);
+    const box = plain(item, node);
+    return { x: item.x, y: item.y, w: item.w ?? box.w, h: item.h ?? box.h, ...(item.size ? { size: item.size } : {}), r: item.r || 0 };
   }
 
   let drag = null;
@@ -295,17 +385,60 @@ export function createItems(p, change, upload) {
     if (typing) { stopTyping(); target = document.elementFromPoint(event.clientX, event.clientY) || target; }
     const handle = target.dataset?.handle;
     const what = handle ? chosen : hit(target);
-    if (!what) { if (chosen) choose(null); return; }
-    const was = same(what, chosen);
-    if (!was) choose(what);
+    if (!what) { if (chosen && !event.shiftKey) choose(null); sweep(event); return; }
+    if (event.shiftKey && what.item !== undefined && !handle && numbers().length) { add(what.item); event.preventDefault(); return; }
+    const group = chosen?.many?.includes(what.item);
+    const was = same(what, chosen) && !group;
+    if (!was && !group) choose(what);
     // The arrow keys now move what was chosen, not the cursor of a form.
     if (!['title', 'text'].includes(what.part) || handle) document.activeElement?.blur?.();
-    drag = { id: event.pointerId, handle, x: event.clientX, y: event.clientY, was, from: null };
+    drag = { id: event.pointerId, group: group ? what : null, under: target.classList?.contains('is-under'), handle, x: event.clientX, y: event.clientY, was, from: null };
     if (event.pointerType !== 'mouse') target.releasePointerCapture?.(event.pointerId);
     $('split').classList.add('is-holding'); // the viewer must not take the pointer over
     event.preventDefault();
   });
-  $('split').addEventListener('pointerdown', (event) => { if (p.editing && chosen && !pane.contains(event.target)) choose(null); });
+  $('split').addEventListener('pointerdown', (event) => {
+    if (!p.editing || event.button || pane.contains(event.target) || event.target.closest('.p-divider') || !holds(slide())) return;
+    if (chosen && !event.shiftKey) choose(null);
+    sweep(event);
+  });
+
+  // Dragging over the empty slide chooses what the frame touches.
+  let swept = null;
+  function sweep(event) {
+    if (event.pointerType === 'touch' || !sheet()) return;
+    const el = document.createElement('div');
+    el.className = 'p-sweep';
+    swept = { id: event.pointerId, from: pointAt(event), el, before: numbers() };
+    $('split').classList.add('is-holding');
+    event.preventDefault();
+    document.activeElement?.blur?.();
+  }
+  window.addEventListener('pointermove', (event) => {
+    if (!swept || event.pointerId !== swept.id || !sheet()) return;
+    const { x, y } = pointAt(event);
+    const { from, el } = swept;
+    if (!el.isConnected && Math.hypot(x - from.x, y - from.y) < 1) return;
+    swept.box = { x: Math.min(x, from.x), y: Math.min(y, from.y), w: Math.abs(x - from.x), h: Math.abs(y - from.y) };
+    p.percent(el, swept.box);
+    if (!el.isConnected) sheet().append(el);
+  });
+  function sweepEnd(event) {
+    if (!swept || event.pointerId !== swept.id) return;
+    const { box, el, before } = swept;
+    swept = null;
+    el.remove();
+    $('split').classList.remove('is-holding');
+    if (!box) return;
+    const found = (slide().items || []).map((_, n) => n).filter((n) => {
+      const area = areaOf(n);
+      return before.includes(n) || (area && area.x < box.x + box.w && area.x + area.w > box.x && area.y < box.y + box.h && area.y + area.h > box.y);
+    });
+    const { _k: key } = slide();
+    if (found.length) choose(found.length > 1 ? { key, many: found } : { key, item: found[0] });
+  }
+  window.addEventListener('pointerup', sweepEnd);
+  window.addEventListener('pointercancel', sweepEnd);
   window.addEventListener('pointermove', (event) => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
@@ -313,15 +446,37 @@ export function createItems(p, change, upload) {
     if (!drag.from) {
       if (Math.hypot(dx, dy) < 4) return;
       if (chosen.part && chosen.part !== 'model' && !slide().place) { freeze(slide()); p.redraw(); }
-      if (!nodesOf(chosen).length) { drag = null; $('split').classList.remove('is-holding'); return; }
-      drag.from = current();
-      drag.lines = edges(chosen);
-      pane.classList.add('is-dragging');
+      if (chosen.many) {
+        const areas = chosen.many.map(areaOf).filter(Boolean);
+        const x = Math.min(...areas.map((a) => a.x));
+        const y = Math.min(...areas.map((a) => a.y));
+        drag.from = { x, y, w: Math.max(...areas.map((a) => a.x + a.w)) - x, h: Math.max(...areas.map((a) => a.y + a.h)) - y };
+        drag.start = chosen.many.map((n) => clone(slide().items[n]));
+        drag.lines = edges(chosen);
+        pane.classList.add('is-dragging');
+      } else if (!nodesOf(chosen).length) { drag = null; $('split').classList.remove('is-holding'); return; }
+      if (!chosen.many) {
+        drag.from = cropping ? plain({ ...chosenItem(), r: 0 }, nodesOf(chosen)[0]) : current();
+        drag.lines = edges(chosen);
+        pane.classList.add('is-dragging');
+      }
     }
     const all = sheet().getBoundingClientRect();
     const x = (dx / all.width) * 100;
     const y = (dy / all.height) * 100;
-    const next = drag.handle ? sized(drag.from, drag.handle, x, y, event, drag.lines) : moved(drag.from, x, y, event, drag.lines);
+    if (chosen.many) {
+      const { box, gx, gy } = moved(drag.from, x, y, event, drag.lines);
+      drag.box = { dx: box.x - drag.from.x, dy: box.y - drag.from.y };
+      chosen.many.forEach((n, i) => {
+        const now = clone(drag.start[i]);
+        shift(now, drag.box.dx, drag.box.dy);
+        place(nodesOf({ item: n })[0], now);
+      });
+      frame();
+      guides(gx, gy);
+      return;
+    }
+    const next = cropping ? cropped(drag.handle, x, y) : drag.handle === 'turn' ? turnedTo(drag.from, event) : drag.handle ? sized(drag.from, drag.handle, x, y, event, drag.lines) : moved(drag.from, x, y, event, drag.lines);
     if (chosen.part === 'model') next.box = within(next.box);
     drag.box = next.box;
     preview(next.box);
@@ -331,14 +486,19 @@ export function createItems(p, change, upload) {
   function frameAt(box) {
     const el = pane.querySelector('.p-select');
     if (!el) return;
-    if (box.x2 === undefined) { p.percent(el, boxOf(nodesOf(chosen))); return; }
+    if (box.x2 === undefined) {
+      const [node] = nodesOf(chosen);
+      p.percent(el, box.r ? { x: box.x, y: box.y, w: box.w, h: (node.offsetHeight / sheet().offsetHeight) * 100 } : boxOf([node]));
+      el.style.rotate = cropping ? '' : `${box.r || 0}deg`;
+      return;
+    }
     const [start, end] = el.children;
     Object.assign(start.style, { left: `${box.x}%`, top: `${box.y}%` });
     Object.assign(end.style, { left: `${box.x2}%`, top: `${box.y2}%` });
   }
   function release(event) {
     if (!drag || event.pointerId !== drag.id) return;
-    const { box, was, handle } = drag;
+    const { box, was, handle, group } = drag;
     drag = null;
     pane.classList.remove('is-dragging');
     $('split').classList.remove('is-holding');
@@ -346,7 +506,11 @@ export function createItems(p, change, upload) {
     if (box) {
       justDragged = true;
       change((s) => keep(s, box));
-    } else if (was && !handle && chosenItem()?.type === 'text' && event.type === 'pointerup') type();
+    } else if (group) choose(group); // a click on one of several chooses it alone
+    else if (was && !handle && event.type === 'pointerup') {
+      if (['text', 'table'].includes(chosenItem()?.type)) type(event);
+      else if (chosenItem()?.type === 'media' && !chosenItem().media) $('item-media').click();
+    }
   }
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
@@ -365,11 +529,64 @@ export function createItems(p, change, upload) {
   });
 
   // ---- typing on the slide ----
-  function type() {
+  function typeCells(node, item, event) {
+    const cells = [...node.querySelectorAll('td, th')];
+    const wide = item.rows[0].length;
+    cells.forEach((cell, n) => {
+      try { cell.contentEditable = 'plaintext-only'; } catch { cell.contentEditable = 'true'; }
+      cell.addEventListener('input', () => {
+        item.rows[Math.floor(n / wide)][n % wide] = cell.innerText.replace(/\n$/, '').slice(0, 200);
+        p.saveSoon();
+        frameAt(item);
+      });
+      cell.addEventListener('keydown', (key) => {
+        key.stopPropagation();
+        if (key.key === 'Escape') { key.preventDefault(); stopTyping(); } else if (key.key === 'Tab') {
+          key.preventDefault();
+          const to = n + (key.shiftKey ? -1 : 1);
+          if (cells[to]) into(cells[to]);
+          else if (to > 0 && item.rows.length < 12) { typing = false; change(() => { item.rows.push(item.rows[0].map(() => '')); }); again(to); }
+        }
+      });
+      // Cells copied in a spreadsheet land in as many cells here.
+      cell.addEventListener('paste', (paste) => {
+        const text = paste.clipboardData.getData('text/plain');
+        if (!/[\t\n]/.test(text.trim())) return;
+        paste.preventDefault();
+        const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((row) => row.split('\t'));
+        const [top, left] = [Math.floor(n / wide), n % wide];
+        typing = false;
+        change(() => {
+          const width = Math.min(8, Math.max(wide, left + Math.max(...rows.map((row) => row.length))));
+          while (item.rows.length < Math.min(12, top + rows.length)) item.rows.push([]);
+          item.rows.forEach((row) => { while (row.length < width) row.push(''); });
+          rows.forEach((row, r) => row.forEach((words, c) => { if (item.rows[top + r]?.[left + c] !== undefined) item.rows[top + r][left + c] = words.trim().slice(0, 200); }));
+        });
+        again(top * item.rows[0].length + left);
+      });
+    });
+    node.addEventListener('focusout', (left) => { if (typing && node.isConnected && !node.contains(left.relatedTarget)) stopTyping(); });
+    frame();
+    const at = event?.clientX !== undefined && document.elementFromPoint(event.clientX, event.clientY)?.closest('td, th');
+    into(at && node.contains(at) ? at : cells[Math.min(startCell, cells.length - 1)]);
+    startCell = 0;
+  }
+  let startCell = 0;
+  const again = (cell) => { startCell = cell; type(); };
+  function into(node) {
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(false);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  }
+  function type(event = null) {
     const [node] = nodesOf(chosen);
     const item = chosenItem();
-    if (!node || item?.type !== 'text') return;
+    if (!node || !['text', 'table'].includes(item?.type)) return;
     typing = true;
+    if (item.type === 'table') { typeCells(node, item, event); return; }
     if (!item.text) node.textContent = '';
     node.classList.remove('is-empty');
     try { node.contentEditable = 'plaintext-only'; } catch { node.contentEditable = 'true'; }
@@ -385,12 +602,7 @@ export function createItems(p, change, upload) {
       if (event.key === 'Escape') { event.preventDefault(); stopTyping(); }
     });
     frame();
-    node.focus();
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    range.collapse(false);
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
+    into(node);
   }
   function stopTyping() {
     const at = chosen;
@@ -398,7 +610,7 @@ export function createItems(p, change, upload) {
     const owner = p.slides.find((s) => s._k === at?.key);
     const item = owner?.items?.[at.item];
     if (!item) return;
-    if (!item.text.trim()) { // a text without words is not kept
+    if (item.type === 'text' && !item.text.trim()) { // a text without words is not kept
       chosen = null;
       change(() => { drop(owner, at.item); });
     } else change(() => {});
@@ -429,6 +641,13 @@ export function createItems(p, change, upload) {
     },
     line: () => ({ type: 'line', x: 30, y: 50, x2: 70, y2: 50, color: 'accent', weight: 2 }),
     arrow: () => ({ type: 'arrow', x: 30, y: 60, x2: 60, y2: 42, color: 'accent', weight: 2 }),
+    table: () => ({ type: 'table', x: 10, y: 34, w: 80, rows: Array.from({ length: 4 }, () => ['', '', '']), head: true, size: 3.6, color: 'ink' }),
+    layer: () => {
+      const used = (slide().items || []).map((item) => item.layer);
+      const names = p.layerNames();
+      const layer = names.find((name) => !used.includes(name)) || names[0];
+      return { type: 'layer', x: 6, y: 86, layer, text: '', size: 3.4, color: 'ink' };
+    },
   };
   $('form-add').addEventListener('click', (event) => {
     const kind = event.target.closest('button[data-add]')?.dataset.add;
@@ -437,8 +656,11 @@ export function createItems(p, change, upload) {
     const item = fresh[kind]();
     // A second one of its kind does not hide the first.
     const twins = (slide().items || []).filter((other) => other.type === kind).length % 6;
-    for (const side of ['x', 'y', 'x2', 'y2']) if (item[side] !== undefined) item[side] = round(item[side] + twins * 3);
-    if (insert(item) && kind === 'text') { typing = true; type(); } // a PDF page is drawn a moment later: shown() goes on
+    if (kind === 'layer') {
+      const last = (slide().items || []).map((other, n) => (other.type === 'layer' ? areaOf(n) : null)).filter(Boolean).pop();
+      if (last) Object.assign(item, last.x + last.w < 80 ? { x: round(last.x + last.w + 1.5), y: round(last.y) } : { x: 6, y: round(last.y - last.h - 2) });
+    } else for (const side of ['x', 'y', 'x2', 'y2']) if (item[side] !== undefined) item[side] = round(item[side] + twins * 3);
+    if (insert(item) && ['text', 'table'].includes(kind)) { typing = true; type(); } // a PDF page is drawn a moment later: shown() goes on
   });
 
   // Width by height of a picture or a video.
@@ -473,17 +695,133 @@ export function createItems(p, change, upload) {
   file.addEventListener('change', () => { const files = [...file.files]; file.value = ''; if (files.length) addFiles(files); });
 
   const remove = () => {
-    if (!chosenItem()) return;
-    const n = chosen.item;
+    const gone = numbers();
+    if (!gone.length) return;
+    if (cropping) crop(false);
     chosen = null;
-    change((s) => drop(s, n));
+    change((s) => [...gone].reverse().forEach((n) => drop(s, n)));
   };
-  const duplicate = (source = chosenItem(), by = 3) => {
-    if (!source) return;
-    const copy = clone(source);
-    for (const side of ['x', 'y', 'x2', 'y2']) if (copy[side] !== undefined) copy[side] = round(copy[side] + by);
-    insert(copy);
+  const chosenItems = () => numbers().map((n) => slide().items[n]).filter(Boolean);
+  const duplicate = (sources = chosenItems(), by = 3) => {
+    if (!sources.length) return;
+    if ((slide().items || []).length + sources.length > MAX_ITEMS) { p.notify('A slide holds up to 40 elements.'); return; }
+    const copies = clone(sources);
+    copies.forEach((copy) => shift(copy, by, by));
+    if (copies.length === 1) { insert(copies[0]); return; }
+    change((s) => {
+      s.items = [...(s.items || []), ...copies];
+      chosen = { key: s._k, many: copies.map((_, n) => s.items.length - copies.length + n) };
+    });
   };
+
+  // ---- in line with each other, or with the slide ----
+  function align(where) {
+    const all = numbers().map((n) => ({ n, area: areaOf(n) })).filter((one) => one.area);
+    if (!all.length) return;
+    const along = ['left', 'centre', 'right', 'across'].includes(where) ? 'x' : 'y';
+    const size = along === 'x' ? 'w' : 'h';
+    const alone = all.length === 1; // one alone goes to the slide's margin
+    const low = alone ? 5 : Math.min(...all.map(({ area }) => area[along]));
+    const high = alone ? 95 : Math.max(...all.map(({ area }) => area[along] + area[size]));
+    let by;
+    if (where === 'across' || where === 'down') { // equal gaps
+      if (all.length < 3) return;
+      const order = [...all].sort((a, b) => a.area[along] + a.area[size] / 2 - b.area[along] - b.area[size] / 2);
+      const gap = (high - low - order.reduce((sum, { area }) => sum + area[size], 0)) / (order.length - 1);
+      let at = low;
+      by = new Map(order.map(({ n, area }) => { const move = at - area[along]; at += area[size] + gap; return [n, move]; }));
+    } else {
+      by = new Map(all.map(({ n, area }) => [n, ['left', 'top'].includes(where) ? low - area[along]
+        : ['right', 'bottom'].includes(where) ? high - area[along] - area[size] : (low + high) / 2 - area[along] - area[size] / 2]));
+    }
+    change((s) => by.forEach((move, n) => shift(s.items[n], along === 'x' ? move : 0, along === 'y' ? move : 0)));
+  }
+  $('item-align-tools').addEventListener('click', (event) => {
+    const where = event.target.closest('button')?.dataset.where;
+    if (where) align(where);
+  });
+  // One click each, from the top down.
+  $('item-in-turn').addEventListener('click', () => {
+    const order = numbers().map((n) => ({ n, area: areaOf(n) })).sort((a, b) => (Math.abs(a.area.y - b.area.y) > 4 ? a.area.y - b.area.y : a.area.x - b.area.x));
+    const first = Math.max(1, Math.min(...order.map(({ n }) => slide().items[n].at || 1)));
+    change((s) => order.forEach(({ n }, i) => { s.items[n].at = Math.min(30, first + i); }));
+  });
+
+  // ---- choosing what is seen of a picture ----
+  let whole = null; // the box of the whole picture while cropping
+  function crop(on) {
+    const item = chosenItem();
+    const [node] = nodesOf(chosen);
+    pane.querySelectorAll('.p-ghost').forEach((el) => el.remove());
+    cropping = Boolean(on && node && item?.media);
+    if (node) node.style.rotate = !cropping && item?.r ? `${item.r}deg` : '';
+    if (cropping) {
+      const box = item.crop ? { x: item.x, y: item.y, w: item.w, h: item.h } : plain({ ...item, r: 0 }, node);
+      const part = item.crop || { x: 0, y: 0, w: 100, h: 100 };
+      const w = (box.w * 100) / part.w;
+      const h = (box.h * 100) / part.h;
+      whole = { x: box.x - (part.x / 100) * w, y: box.y - (part.y / 100) * h, w, h };
+      const ghost = node.querySelector('img, video').cloneNode();
+      ghost.removeAttribute('style');
+      ghost.className = 'p-ghost';
+      p.percent(ghost, whole);
+      node.before(ghost);
+      node.style.zIndex = 2;
+    }
+    $('item-crop').setAttribute('aria-pressed', String(cropping));
+    $('item-crop').textContent = cropping ? 'Done' : 'Crop';
+    frame();
+  }
+  $('item-crop').addEventListener('click', () => {
+    const was = cropping;
+    crop(!was);
+    if (was) p.redraw();
+  });
+  function cropped(handle, dx, dy) {
+    const { from } = drag;
+    const right = whole.x + whole.w;
+    const bottom = whole.y + whole.h;
+    let { x, y, w, h } = from;
+    if (!handle) {
+      x = clamp(x + dx, whole.x, right - w);
+      y = clamp(y + dy, whole.y, bottom - h);
+    } else {
+      if (handle.includes('w')) { x = clamp(from.x + dx, whole.x, from.x + from.w - 3); w = from.x + from.w - x; }
+      if (handle.includes('e')) w = clamp(from.w + dx, 3, right - from.x);
+      if (handle.includes('n')) { y = clamp(from.y + dy, whole.y, from.y + from.h - 3); h = from.y + from.h - y; }
+      if (handle.includes('s')) h = clamp(from.h + dy, 3, bottom - from.y);
+    }
+    const part = { x: ((x - whole.x) / whole.w) * 100, y: ((y - whole.y) / whole.h) * 100, w: (w / whole.w) * 100, h: (h / whole.h) * 100 };
+    Object.keys(part).forEach((side) => { part[side] = round(part[side]); });
+    const { w: pw, h: ph } = part;
+    if (pw < 5 || ph < 5) return { box: drag.box || { ...from } };
+    return { box: { ...from, x, y, w, h, crop: part } };
+  }
+  $('item-uncrop').addEventListener('click', () => {
+    if (cropping) crop(false);
+    change((s) => {
+      const item = s.items[chosen.item];
+      const { crop: part } = item;
+      if (!part) return;
+      const w = (item.w * 100) / part.w;
+      const h = (item.h * 100) / part.h;
+      Object.assign(item, { x: round(item.x - (part.x / 100) * w), y: round(item.y - (part.y / 100) * h), w: round(w), h: round(h) });
+      delete item.crop;
+    });
+  });
+  // Another file in the same frame, or the first one in a frame that waits for it.
+  const swap = $('item-swap');
+  $('item-media').addEventListener('click', () => swap.click());
+  swap.addEventListener('change', async () => {
+    const [media] = swap.files;
+    swap.value = '';
+    const item = chosenItem();
+    const owner = slide();
+    if (!media || item?.type !== 'media') return;
+    const name = await upload(media, status);
+    if (!name || !owner.items?.includes(item)) return;
+    change(() => { item.media = name; delete item.crop; if (!p.isVideo(name)) delete item.loop; });
+  });
   const raise = (by) => change((s) => {
     const to = chosen.item + by;
     if (!s.items[to]) return;
@@ -496,6 +834,13 @@ export function createItems(p, change, upload) {
   const writing = (event) => event.target.closest?.('input, textarea, select, [contenteditable], dialog');
   function key(event) {
     if (!chosen || typing || !holds(slide())) return false;
+    if (cropping && ['Escape', 'Enter'].includes(event.key)) { $('item-crop').click(); return true; }
+    if (chosen.many && event.key.startsWith('Arrow')) {
+      const by = event.shiftKey ? 2.5 : 0.5;
+      const [x, y] = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[event.key];
+      change((s) => chosen.many.forEach((n) => shift(s.items[n], x, y)), { field: `nudge${chosen.many}` });
+      return true;
+    }
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (way) {
       const by = event.shiftKey ? 2.5 : 0.5;
@@ -507,22 +852,30 @@ export function createItems(p, change, upload) {
       }, { field: `nudge${chosen.part || chosen.item}` });
     } else if (event.key === 'Delete' || event.key === 'Backspace') remove();
     else if (event.key === 'Escape') choose(null);
-    else if (event.key === 'Enter' && chosenItem()?.type === 'text') type();
+    else if (event.key === 'Enter' && ['text', 'table'].includes(chosenItem()?.type)) type();
     else return false;
     return true;
   }
   window.addEventListener('keydown', (event) => {
-    if (!p.editing || writing(event) || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'd' || !chosenItem()) return;
+    if (!p.editing || writing(event) || !(event.ctrlKey || event.metaKey) || !['d', 'a'].includes(event.key.toLowerCase()) || !holds(slide())) return;
+    if (event.key.toLowerCase() === 'a') {
+      const all = (slide().items || []).map((_, n) => n);
+      if (!all.length) return;
+      event.preventDefault();
+      choose(all.length > 1 ? { key: slide()._k, many: all } : { key: slide()._k, item: 0 });
+      return;
+    }
+    if (!numbers().length) return;
     event.preventDefault();
     duplicate();
   });
   for (const name of ['copy', 'cut']) {
     document.addEventListener(name, (event) => {
-      const item = p.editing && !writing(event) && !typing && chosenItem();
-      if (!item || !getSelection().isCollapsed) return;
+      const taken = p.editing && !writing(event) && !typing ? chosenItems() : [];
+      if (!taken.length || !getSelection().isCollapsed) return;
       event.preventDefault();
-      event.clipboardData.setData('text/plain', item.text || ' ');
-      copied = { item: clone(item), key: slide()._k };
+      event.clipboardData.setData('text/plain', taken.map((item) => item.text || '').join('\n') || ' ');
+      copied = { items: clone(taken), key: slide()._k };
       if (name === 'cut') { copied.key = null; remove(); }
     });
   }
@@ -533,7 +886,7 @@ export function createItems(p, change, upload) {
     if (!files.length && !copied) return;
     event.preventDefault();
     if (files.length) addFiles(files);
-    else duplicate(copied.item, copied.key === slide()._k ? 3 : 0);
+    else duplicate(copied.items, copied.key === slide()._k ? 3 : 0);
   });
 
   // ---- the form of the chosen element ----
@@ -561,6 +914,26 @@ export function createItems(p, change, upload) {
       change((s) => { if (value) s.items[chosen.item][name] = value; else delete s.items[chosen.item][name]; });
     });
   }
+  edit('item-turn', 'change', (item, el) => { const r = clamp(Math.round(Number(el.value) || 0), -180, 180); if (r) item.r = r; else delete item.r; });
+  edit('item-layer', 'change', (item, el) => { item.layer = el.value; });
+  edit('item-head', 'change', (item, el) => { if (el.checked) item.head = true; else delete item.head; });
+  edit('item-go', 'change', (item, el) => { if (Number(el.value)) item.go = Number(el.value); else delete item.go; });
+  edit('item-enter', 'change', choice('enter', 'fade'));
+  $('item-at').addEventListener('change', () => {
+    const at = Number($('item-at').value);
+    change((s) => numbers().forEach((n) => { if (at) s.items[n].at = at; else { delete s.items[n].at; delete s.items[n].enter; } }));
+  });
+  $('item-table-tools').addEventListener('click', (event) => {
+    const what = event.target.closest('button')?.dataset.table;
+    if (!what) return;
+    change((s) => {
+      const { rows } = s.items[chosen.item];
+      if (what === 'row' && rows.length < 12) rows.push(rows[0].map(() => ''));
+      else if (what === 'column' && rows[0].length < 8) rows.forEach((row) => row.push(''));
+      else if (what === '-row' && rows.length > 1) rows.pop();
+      else if (what === '-column' && rows[0].length > 1) rows.forEach((row) => row.pop());
+    });
+  });
   $('item-front').addEventListener('click', () => raise(1));
   $('item-back').addEventListener('click', () => raise(-1));
   $('item-copy').addEventListener('click', () => duplicate());
@@ -572,26 +945,68 @@ export function createItems(p, change, upload) {
     $('form-add').hidden = !holds(s);
     const item = chosenItem();
     const part = chosen?.part;
+    const many = chosen?.many;
+    $('add-layer').hidden = !p.ownModel(s) && !p.heldFrom(s) ? true : p.layerNames().length < 2;
     $('place-row').hidden = !s?.place;
-    $('form-item').hidden = !item && !part;
-    if (!item && !part) return;
+    $('form-item').hidden = !item && !part && !many;
+    if (!item && !part && !many) return;
     const text = item?.type === 'text';
     const words = text || part === 'title' || part === 'text';
     const line = isLine(item);
     if (part === 'model') { $('form-item').hidden = true; return; } // it has a form of its own
-    $('item-heading').textContent = part ? PARTS[part] : NAMES[item.type];
+    $('item-heading').textContent = many ? `${many.length} elements` : part ? PARTS[part] : NAMES[item.type];
     const on = (id, yes) => { $(id).hidden = !yes; };
-    on('item-text-row', text);
-    on('item-type-row', words);
+    const layer = item?.type === 'layer';
+    const table = item?.type === 'table';
+    on('item-text-row', text || layer);
+    on('item-type-row', words || layer || table);
+    on('item-align-tools', item || many);
+    for (const where of ['across', 'down']) $('item-align-tools').querySelector(`[data-where="${where}"]`).disabled = !(many?.length > 2);
+    on('item-in-turn', many);
+    on('item-click-row', item || many);
+    on('item-turn-row', item && !line);
+    on('item-media-row', item?.type === 'media');
+    on('item-layer-row', layer);
+    on('item-table-row', table);
     on('item-align-row', text);
     on('item-bold-row', text);
     on('item-color-row', item && item.type !== 'media');
     on('item-fill-row', item && item.type !== 'media' && !line);
-    on('item-weight-row', item && !text && item.type !== 'media');
+    on('item-weight-row', item && ['rect', 'ellipse', 'line', 'arrow'].includes(item.type));
     on('item-loop-row', item?.type === 'media' && p.isVideo(item.media));
-    on('item-tools', item);
-    if (text && $('item-text').value !== item.text) $('item-text').value = item.text;
-    if (words) {
+    on('item-tools', item || many);
+    on('item-front', item);
+    on('item-back', item);
+    const first = item || (many && s.items[many[0]]);
+    if (first) {
+      const clicks = Math.max(p.stepCount(s) + 1, 4);
+      const select = $('item-at');
+      select.replaceChildren(new Option('With the slide', '0'), ...Array.from({ length: Math.min(30, clicks) }, (_, n) => new Option(`On click ${n + 1}`, String(n + 1))));
+      select.value = String(first.at || 0);
+      on('item-enter-row', item?.at);
+      $('item-enter').value = first.enter || 'fade';
+    }
+    const views = p.viewsOf(s).length;
+    on('item-go-row', item && !line && !layer && !table && views > 1);
+    if (item && views > 1) {
+      $('item-go').replaceChildren(new Option('Nothing', '0'), ...Array.from({ length: views }, (_, n) => new Option(n ? `The view of click ${n}` : "The slide's view", String(n + 1))));
+      $('item-go').value = String(item.go || 0);
+    }
+    if (item && document.activeElement !== $('item-turn')) $('item-turn').value = String(item.r || 0);
+    if (item?.type === 'media') {
+      $('item-media').textContent = item.media ? 'Replace' : 'Choose a file';
+      on('item-crop', item.media);
+      on('item-uncrop', item.crop);
+    }
+    if (table) $('item-head').checked = Boolean(item.head);
+    if (layer) {
+      const names = p.layerNames();
+      $('item-layer').replaceChildren(...[...new Set([...names, item.layer])].map((name) => new Option(name, name)));
+      $('item-layer').value = item.layer;
+      $('item-text').placeholder = item.layer;
+    } else $('item-text').placeholder = '';
+    if ((text || layer) && $('item-text').value !== item.text) $('item-text').value = item.text;
+    if (words || layer || table) {
       $('item-size-label').textContent = part ? 'Text size (%)' : 'Text size';
       const size = String(part ? Math.round((s.place?.[part]?.s || 1) * 100) : round(item.size));
       if (document.activeElement !== $('item-size')) $('item-size').value = size;
@@ -628,10 +1043,11 @@ export function createItems(p, change, upload) {
 
   // The slide was drawn anew: the frame belongs around its new elements.
   function shown(s) {
-    if (chosen && (chosen.key !== s?._k || (chosen.item !== undefined && !s.items?.[chosen.item]))) { chosen = null; typing = false; }
+    if (chosen && (chosen.key !== s?._k || numbers().some((n) => !s.items?.[n]))) { chosen = null; typing = false; cropping = false; }
     if (chosen?.part === 'model' && !p.onSlide(s)) chosen = null;
     grip(s);
     draw();
+    if (cropping) crop(true);
     if (typing) type();
   }
 

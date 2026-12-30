@@ -98,6 +98,7 @@ export function createEditor(p) {
   function drawRail() {
     const current = p.current?._k;
     const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
+    const { scrollTop, scrollLeft } = list;
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
       const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
@@ -123,6 +124,7 @@ export function createEditor(p) {
       pick.setAttribute('aria-current', String(slide._k === current));
       return li;
     }));
+    Object.assign(list, { scrollTop, scrollLeft });
     $('undo-btn').disabled = at === 0;
     $('redo-btn').disabled = at === past.length - 1;
   }
@@ -177,9 +179,46 @@ export function createEditor(p) {
     ...(layout === 'qr' ? { title: 'Open it on your phone', target: models[0]?.id || 'project' } : {}),
   });
 
+  // Ready slides made of ordinary elements: everything on them can be moved,
+  // written over or removed. Empty picture frames never reach the audience.
+  const words = (text, x, y, w, size, more = {}) => ({ type: 'text', x, y, w, text, size, color: 'ink', ...more });
+  const frame = (x, y, w, h) => ({ type: 'media', media: null, x, y, w, h });
+  const heading = { title: { x: 5, y: 5, w: 90, h: 13 } };
+  const small = { align: 'center', color: 'soft' };
+  const ready = {
+    before_after: () => ({
+      ...fresh('text'), title: 'Before and after surgery', place: heading,
+      items: [frame(5, 22, 44, 62), frame(51, 22, 44, 62), words('Before', 5, 87, 44, 4.4, small), words('After', 51, 87, 44, 4.4, small)],
+    }),
+    ct_model: () => ({
+      ...fresh('text'), title: 'CT and 3D model', place: heading, ...(models[0] ? { model_id: models[0].id, scene_id: null, box: { x: 51, y: 20, w: 44, h: 65 } } : {}),
+      items: [frame(5, 20, 44, 65), words('CT', 5, 87, 44, 4.4, small), words('3D model', 51, 87, 44, 4.4, small)],
+    }),
+    timeline: () => ({
+      ...fresh('text'), title: 'Course of the case', place: heading,
+      items: [
+        { type: 'line', x: 8, y: 48, x2: 92, y2: 48, color: 'soft', weight: 1 },
+        ...['Injury', 'First visit', 'Surgery', 'Follow-up'].flatMap((stage, n) => {
+          const x = 5 + n * 23.33;
+          const at = n ? { at: n } : {};
+          return [
+            { type: 'ellipse', x: x + 9.2, y: 46, w: 1.6, h: 2.84, color: 'accent', fill: 'accent', weight: 0, ...at },
+            words('Date', x, 37, 20, 3.6, { ...small, ...at }),
+            words(stage, x, 54, 20, 4.4, { align: 'center', bold: true, ...at }),
+          ];
+        }),
+      ],
+    }),
+    findings: () => ({
+      ...fresh('text'), title: 'Findings', place: heading,
+      items: [{ type: 'table', x: 5, y: 24, w: 90, rows: [['Measurement', 'Before', 'After'], ['', '', ''], ['', '', ''], ['', '', '']], head: true, size: 4.2, color: 'ink' }],
+    }),
+  };
+
   function add(layout) {
     change(() => {
-      const slide = p.withKey(fresh(layout));
+      const slide = p.withKey(ready[layout] ? JSON.parse(JSON.stringify(ready[layout]())) : fresh(layout));
+      if (slide.box) p.ensureSplit();
       p.slides.splice(p.current ? p.index + 1 : p.slides.length, 0, slide);
       return slide._k;
     });
@@ -501,6 +540,47 @@ export function createEditor(p) {
     if (scene) Object.assign(slide, { title: scene.title, text: scene.description });
   }));
 
+  // Labels on the model: a click on it says where, the form says what.
+  const waitForSpot = (on) => {
+    $('add-pin').setAttribute('aria-pressed', String(on));
+    $('pin-note').textContent = on ? 'Now click the spot on the model.' : '';
+  };
+  $('add-pin').addEventListener('click', () => {
+    if ($('add-pin').getAttribute('aria-pressed') === 'true') { p.pick(null); waitForSpot(false); return; }
+    const slide = p.current;
+    const ok = p.pick((spot) => {
+      waitForSpot(false);
+      if (p.current !== slide) return;
+      change(() => { slide.pins = [...(slide.pins || []), { ...spot, text: '' }]; });
+      $('pin-list').lastElementChild?.querySelector('input').focus();
+    });
+    if (ok) waitForSpot(true);
+    else p.notify('Open the 3D viewer beside the slide first (Split or 3D).');
+  });
+  function drawPins(slide) {
+    const pins = slide.pins || [];
+    const lines = [...$('pin-list').children];
+    if (lines.length !== pins.length || $('pin-list').dataset.key !== String(slide._k)) {
+      $('pin-list').dataset.key = slide._k;
+      $('pin-list').replaceChildren(...pins.map((pin, n) => {
+        const li = document.createElement('li');
+        const words = document.createElement('input');
+        Object.assign(words, { type: 'text', maxLength: 80, placeholder: 'What is here?' });
+        words.setAttribute('aria-label', `Label ${n + 1}`);
+        words.addEventListener('input', () => change((s) => { s.pins[n].text = words.value; }, { field: `pin${n}` }));
+        const remove = document.createElement('button');
+        Object.assign(remove, { type: 'button', className: 'p-remove', textContent: '✕' });
+        remove.setAttribute('aria-label', `Remove label ${n + 1}`);
+        remove.addEventListener('click', () => change((s) => { s.pins.splice(n, 1); if (!s.pins.length) delete s.pins; }));
+        li.append(words, remove);
+        return li;
+      }));
+    }
+    [...$('pin-list').children].forEach((li, n) => setValue(li.firstElementChild, pins[n].text));
+    $('add-pin').disabled = pins.length >= 12;
+  }
+  $('text-tap').addEventListener('change', (event) => change((slide) => { if (event.target.checked) slide.tap = true; else delete slide.tap; }));
+
   function drawSteps(slide) {
     const model = modelsById[slide.model_id];
     $('view-steps').replaceChildren(...(slide.steps || []).map((entry, n) => {
@@ -583,6 +663,8 @@ export function createEditor(p) {
       $('text-label').textContent = TEXT_LABEL[layout] || 'Text (one line per bullet)';
       show('reveal-row', ['text', 'text_media', 'references'].includes(layout));
       $('text-reveal').checked = Boolean(slide.reveal);
+      show('tap-row', layout === 'text' && Boolean(modelsById[slide.model_id]));
+      $('text-tap').checked = Boolean(slide.tap);
       show('text-from-scene', layout === 'text' && Boolean(modelsById[slide.model_id]?.scenes.some((s) => s.id === slide.scene_id)));
     }
     setValue($('slide-notes'), slide.notes || '');
@@ -623,6 +705,8 @@ export function createEditor(p) {
       show('view-place-row', layout !== 'model' && Boolean(model || held));
       $('view-place').value = slide.box ? 'on' : 'beside';
       show('view-options', Boolean(model));
+      show('form-pins', Boolean(model || held));
+      if (model || held) drawPins(slide);
       show('no-models', !models.length);
       if (model) {
         fillScene($('view-scene'), model, slide);
@@ -631,6 +715,7 @@ export function createEditor(p) {
         drawSteps(slide);
       }
     }
+    else show('form-pins', false);
     show('form-compare', layout === 'compare');
     if (layout === 'compare') {
       for (const [side, view] of [['left', slide], ['right', slide.b || {}]]) {

@@ -250,6 +250,13 @@ function mediaElement(slide, thumb) {
 // half of it where the viewer stands beside the slide.
 const placed = (slide) => Boolean(itemsOf(slide).length || slide.place || onSlide(slide));
 const canvasShape = (slide) => (has3D(slide) && !onSlide(slide) ? 8 / 9 : 16 / 9);
+// Only a part of the picture, filling its frame.
+function cropped(box, crop) {
+  const el = box.querySelector('img, video');
+  box.classList.toggle('is-cropped', Boolean(crop && el));
+  if (!el) return;
+  Object.assign(el.style, crop ? { width: `${10000 / crop.w}%`, height: `${10000 / crop.h}%`, left: `${(-100 * crop.x) / crop.w}%`, top: `${(-100 * crop.y) / crop.h}%` } : { width: '', height: '', left: '', top: '' });
+}
 let heads = 0; // every arrow head needs a name of its own
 const SVG = 'http://www.w3.org/2000/svg';
 const percent = (el, box) => {
@@ -258,7 +265,23 @@ const percent = (el, box) => {
 
 function itemElement(item, n, thumb) {
   let el = document.createElement('div');
-  if (item.type === 'media') el = mediaElement(item, thumb);
+  if (item.type === 'media') {
+    el = mediaElement(item, thumb);
+    cropped(el, item.crop);
+  } else if (item.type === 'table') {
+    const table = document.createElement('table');
+    table.append(...item.rows.map((row, r) => {
+      const tr = document.createElement('tr');
+      tr.append(...row.map((words) => {
+        const cell = document.createElement(item.head && !r ? 'th' : 'td');
+        cell.textContent = words;
+        return cell;
+      }));
+      return tr;
+    }));
+    el.append(table);
+    el.style.setProperty('--size', item.size);
+  }
   else if (item.type === 'line' || item.type === 'arrow') {
     // Drawn over the whole slide: only the stroke itself takes the pointer.
     el = document.createElementNS(SVG, 'svg');
@@ -281,6 +304,12 @@ function itemElement(item, n, thumb) {
       stroke.setAttribute('marker-end', `url(#${head.id})`);
     }
     el.append(stroke, line('p-grab'));
+  } else if (item.type === 'layer') {
+    const words = document.createElement('span');
+    words.textContent = item.text || item.layer;
+    el.append(document.createElement('i'), words);
+    el.dataset.layer = item.layer;
+    el.style.setProperty('--size', item.size);
   } else if (item.type === 'text') {
     el.textContent = item.text || (isEditing() && !thumb ? 'Text' : '');
     el.classList.toggle('is-empty', !item.text);
@@ -291,6 +320,9 @@ function itemElement(item, n, thumb) {
   if (item.color) el.dataset.color = item.color;
   if (item.fill) el.dataset.fill = item.fill;
   if (item.weight !== undefined) el.dataset.weight = item.weight;
+  if (item.r) el.style.rotate = `${item.r}deg`;
+  if (item.go && item.type !== 'layer') el.classList.add('is-link');
+  if (item.enter) el.dataset.enter = item.enter;
   if (item.bold) el.classList.add('is-bold');
   if (item.align) el.style.textAlign = item.align;
   if (!item.type.match(/line|arrow/)) percent(el, item);
@@ -460,10 +492,16 @@ function fitBox(box) {
 }
 
 function revealLines(slide) {
-  if (!slide || slide.layout === 'page') return;
-  slideEl?.querySelectorAll('.p-text li, .p-text p').forEach((line, n) => {
+  if (!slide) return;
+  slideEl?.querySelectorAll('.p-text li, .p-text p:not(.p-address)').forEach((line, n) => {
     line.classList.toggle('is-waiting', Boolean(slide.reveal) && n > step);
+    line.classList.toggle('is-now', n === step);
   });
+  slideEl?.querySelectorAll('[data-item]').forEach((el) => {
+    el.classList.toggle('is-waiting', (itemsOf(slide)[el.dataset.item]?.at || 0) > step);
+  });
+  slideEl?.classList.toggle('is-tap', Boolean(slide.tap) && linesOf(slide).length > 1);
+  showLayers();
   slideEl?.classList.toggle('is-editing', isEditing()); // lines still to come stay readable while editing
 }
 
@@ -647,7 +685,19 @@ function frameFor(modelId, id = modelId, keep = []) {
 // presenting its tools stay out of sight until the pointer moves over it.
 function dress(frame) {
   const over = split.dataset.mode === 'over';
-  try { frame.el.contentWindow.viewerMotion?.stage({ onSlide: over, quiet: presenting && !over }); } catch { /* not loaded yet */ }
+  try {
+    const motion = frame.el.contentWindow.viewerMotion;
+    if (!motion) return;
+    motion.stage({ onSlide: over, quiet: presenting && !over });
+    const labels = JSON.stringify(active[0] === frame ? pinsOf(sequence[index], frame.model) : []);
+    if (frame.labels !== labels) motion.pins(JSON.parse(labels));
+    frame.labels = labels;
+  } catch { /* not loaded yet */ }
+}
+// The slide's labels on its model; one kept open from an earlier slide keeps that slide's.
+function pinsOf(slide, modelId) {
+  const source = heldFrom(slide);
+  return (ownModel(source || slide) === modelId && (slide.pins || source?.pins)) || [];
 }
 
 // Brings the viewer to its slide's scene: gliding there when it was already on
@@ -668,7 +718,23 @@ async function playView(frame, glide) {
     duration: glide || view.replay ? MOVE_MS[deck.speed] : 0,
     motion: view.motion || null,
   });
+  showLayers();
   if (isEditing() && split.dataset.mode === 'over' && step === 0 && frame.view === view && !picked) keepLook(sequence[index], win);
+}
+
+// The slide's own buttons for the model's layers follow what the viewer shows.
+const motionNow = () => { try { return active[0]?.el.contentWindow?.viewerMotion || null; } catch { return null; } };
+function showLayers() {
+  const layers = motionNow()?.layers?.() || {};
+  slideEl?.querySelectorAll('[data-layer]').forEach((el) => {
+    const layer = layers[el.dataset.layer];
+    el.classList.toggle('is-off', Boolean(layer) && (layer.visible === false || !layer.opacity));
+  });
+}
+
+// Back to the view the slide asks for, after the speaker turned the model.
+function resetView() {
+  active.forEach((frame) => { if (frame.loaded && frame.view) playView(frame, true).catch(() => {}); });
 }
 
 // What the slide's thumbnail shows of its model.
@@ -752,6 +818,8 @@ function modeOf(slide) { // slide | split | model | compare | over
 
 // The speaker can bring up another of the talk's models: { k: viewKey, id }.
 let picked = null;
+const viewBtn = document.getElementById('view-btn');
+viewBtn.addEventListener('click', () => resetView());
 const modelPick = document.getElementById('model-pick');
 const viewKey = (slide) => (has3D(slide) ? (heldFrom(slide) || slide)._k : 'free');
 
@@ -779,6 +847,7 @@ function setLayout(slide) {
   split.dataset.mode = mode;
   frames.forEach(dress);
   viewsEl.classList.toggle('is-on', Boolean(talkModel(slide)));
+  viewBtn.hidden = mode === 'slide';
   for (const button of viewsEl.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === ({ compare: 'model', over: 'slide' }[mode] || mode)));
     button.disabled = isOnly3D(slide) && button.dataset.mode !== 'model';
@@ -893,6 +962,23 @@ presentBtn.addEventListener('click', togglePresenting);
 document.getElementById('exit-btn').addEventListener('click', togglePresenting);
 document.addEventListener('fullscreenchange', () => setPresenting(Boolean(document.fullscreenElement)));
 
+// Presenting: a line or an element can lead to its own view of the model, a
+// layer button shows or hides that layer.
+slidePane.addEventListener('click', (event) => {
+  const slide = sequence[index];
+  if (isEditing() || !slide) return;
+  const item = itemsOf(slide)[event.target.closest('[data-item]')?.dataset.item];
+  if (item?.type === 'layer') {
+    const motion = motionNow();
+    const layer = motion?.layers()[item.layer];
+    if (layer) motion.layer(item.layer, layer.visible === false || !layer.opacity).then(showLayers);
+  } else if (item?.go) goToStep(item.go - 1);
+  else if (slide.tap) {
+    const n = [...slideEl.querySelectorAll('.p-text li, .p-text p:not(.p-address)')].indexOf(event.target.closest('li, p'));
+    if (n >= 0) goToStep(n);
+  }
+});
+
 const toggleBlack = () => blackEl.classList.toggle('is-on');
 blackEl.addEventListener('click', toggleBlack);
 
@@ -920,6 +1006,7 @@ function handleKey(key) {
   else if (key === 'f' || key === 'F') togglePresenting();
   else if (key === 'Escape' && presenting && !document.fullscreenElement) togglePresenting();
   else if (key === 'b' || key === 'B' || key === '.') toggleBlack();
+  else if (key === 'r' || key === 'R') resetView();
   else if (['1', '2', '3'].includes(key)) return setMode(['slide', 'split', 'model'][Number(key) - 1]);
   else return Boolean(stageTools?.key(key));
   return true;
@@ -1020,12 +1107,15 @@ async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
-      createItems, pageOver, itemsOf, percent, fitText, onSlide, placeModel, looks, lookKey,
+      createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, onSlide, placeModel, looks, lookKey,
       get editing() { return isEditing(); },
       redraw() { show(index); },
       data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
       qrLink, notify,
       // What the viewer on screen shows now: side 0, or 1 for the second of two.
+      // The next click on the model: where it was. null: stop waiting for it.
+      pick(done) { const motion = motionNow(); motion?.pick(done); return Boolean(motion); },
+      layerNames: () => Object.keys(motionNow()?.layers() || {}),
       viewNow(side = 0) { return active[side]?.el.contentWindow?.viewerView?.getState() || null; },
       get slides() { return slides; },
       get deck() { return deck; },
@@ -1372,6 +1462,8 @@ async function start() {
       get index() { return index; },
       get step() { return step; },
       get mode() { return split.dataset.mode; },
+      // The viewers on screen, for drawing on the model itself.
+      get viewers() { return split.dataset.mode === 'slide' ? [] : active.map((frame) => ({ el: frame.el, model: frame.id, motion: frame.loaded ? frame.el.contentWindow.viewerMotion : null })).filter((viewer) => viewer.motion?.surface); },
       get presenting() { return presenting; },
     });
     if (data.pdf_url) await openPdf();
