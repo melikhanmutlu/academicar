@@ -1487,7 +1487,7 @@ def estimate_backup_size(app: Flask) -> int:
     """Upper bound (no compression) of the next archive: every file it will
     include plus the SQLite database file."""
     total = 0
-    for key in ("UPLOAD_FOLDER", "CONVERTED_FOLDER", "QR_FOLDER", "PDF_FOLDER"):
+    for key in ("UPLOAD_FOLDER", "CONVERTED_FOLDER", "QR_FOLDER", "PDF_FOLDER", "BLOG_IMAGE_FOLDER", "INSTITUTION_LOGO_FOLDER"):
         for file_path in iter_backup_files(app.config[key]):
             try:
                 total += os.path.getsize(file_path)
@@ -1609,6 +1609,8 @@ def create_backup_archive(app: Flask, created_by_user_id: int | None = None, rea
             manifest_lines.append(f"converted_files={add_folder_to_zip(zip_file, app.config['CONVERTED_FOLDER'], 'converted')}")
             manifest_lines.append(f"qr_files={add_folder_to_zip(zip_file, app.config['QR_FOLDER'], 'qr_codes')}")
             manifest_lines.append(f"pdf_files={add_folder_to_zip(zip_file, app.config['PDF_FOLDER'], 'pdfs')}")
+            manifest_lines.append(f"blog_image_files={add_folder_to_zip(zip_file, app.config['BLOG_IMAGE_FOLDER'], 'blog_images')}")
+            manifest_lines.append(f"institution_logo_files={add_folder_to_zip(zip_file, app.config['INSTITUTION_LOGO_FOLDER'], 'institution_logos')}")
             zip_file.writestr("manifest.txt", "\n".join(manifest_lines) + "\n")
             zip_file.writestr("qr_links.tsv", "public_id\tstatus\tresolver_url\tmodel_id\ttarget_type\n" + "\n".join(qr_manifest) + "\n")
         os.replace(partial_path, archive_path)

@@ -332,3 +332,29 @@ def test_backups_page_has_a_confirmed_delete_button(client, app):
     html = client.get("/admin/backups").get_data(as_text=True)
     assert f"/admin/backups/{names[0]}/delete" in html
     assert "confirm(" in html
+
+
+def test_archive_includes_blog_images_and_institution_logos(app, tmp_path, monkeypatch):
+    """Blog images and institution logos live outside the model folders; a
+    restore from one archive must bring them back too."""
+    import app as app_module
+
+    monkeypatch.setitem(app.config, "STORAGE_ROOT", str(tmp_path))
+    blog = tmp_path / "blog_images"
+    logos = tmp_path / "institution_logos"
+    blog.mkdir()
+    logos.mkdir()
+    (blog / "cover.webp").write_bytes(b"img")
+    (logos / "uni.png").write_bytes(b"logo")
+    monkeypatch.setitem(app.config, "BLOG_IMAGE_FOLDER", str(blog))
+    monkeypatch.setitem(app.config, "INSTITUTION_LOGO_FOLDER", str(logos))
+    with app.app_context():
+        filename = app_module.create_backup_archive(app)
+        assert app_module.estimate_backup_size(app) >= 7
+        with zipfile.ZipFile(os.path.join(app_module.backup_folder(app), filename)) as zf:
+            names = set(zf.namelist())
+            manifest = zf.read("manifest.txt").decode()
+    assert "blog_images/cover.webp" in names
+    assert "institution_logos/uni.png" in names
+    assert "blog_image_files=1" in manifest
+    assert "institution_logo_files=1" in manifest
