@@ -35,7 +35,7 @@ def test_sitemap_includes_public_papers_only(client, app):
         user.set_password("password123")
         db.session.add(user)
         db.session.flush()
-        public = Paper(title="Public", slug="public-paper", user_id=user.id, is_public=True)
+        public = Paper(title="Public", slug="public-paper", user_id=user.id, is_public=True, doi="10.1000/public")
         private = Paper(title="Private", slug="private-paper", user_id=user.id, is_public=False)
         db.session.add_all([public, private])
         db.session.commit()
@@ -235,7 +235,8 @@ def test_placeholder_projects_left_out_of_search(client, app):
         db.session.flush()
         db.session.add_all([
             Paper(title="test1", slug="test1", user_id=user.id, is_public=True),
-            Paper(title="Aort Kapakcik", slug="aort-kapakcik", user_id=user.id, is_public=True),
+            Paper(title="Aort Kapakcik", slug="aort-kapakcik", user_id=user.id, is_public=True,
+                  doi="10.1000/aort"),
         ])
         db.session.commit()
 

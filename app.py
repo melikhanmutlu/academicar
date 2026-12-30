@@ -73,6 +73,7 @@ from licensing import (
     strongest_project_plan_key,
 )
 from blog_content import (
+    MERGED_POSTS,
     blog_cta,
     code_post_slugs,
     cover_image_path,
@@ -2864,7 +2865,8 @@ def merged_blog_posts() -> list[dict]:
     db_views = [_db_blogpost_to_view(b) for b in BlogPost.query.filter_by(is_published=True).all()]
     blocked = _builtin_blog_fallback_blocked()
     code_views = [_code_blogpost_to_view(p) for p in get_all_posts() if p["slug"] not in blocked]
-    return sorted(db_views + code_views, key=lambda v: v["date"], reverse=True)
+    views = [v for v in db_views + code_views if v["slug"] not in MERGED_POSTS]
+    return sorted(views, key=lambda v: v["date"], reverse=True)
 
 
 def find_blog_post(slug: str) -> dict | None:
@@ -5748,6 +5750,22 @@ def is_placeholder_title(title: str | None) -> bool:
     return bool(_PLACEHOLDER_TITLE_RE.match(title or ""))
 
 
+_KEYBOARD_MASH_RE = re.compile(r"([a-z])\1{4,}", re.IGNORECASE)
+
+
+def is_thin_project(paper) -> bool:
+    """True for public projects search should skip: a throwaway title, or no
+    real abstract (80+ characters, not keyboard mash) and no article with a
+    DOI. The page still works for anyone with the link."""
+    if is_placeholder_title(paper.title):
+        return True
+    abstract = re.sub(r"<[^>]+>", " ", paper.abstract or "").strip()
+    if len(abstract) >= 80 and not _KEYBOARD_MASH_RE.search(abstract):
+        return False
+    dois = [paper.doi] + [article.doi for article in paper.articles]
+    return not any((doi or "").strip() for doi in dois)
+
+
 def _queue_ga_purchase(model) -> None:
     """Queue a GA4 purchase for the newest paid payment of ``model``, once."""
     if not current_app.config.get("GA_MEASUREMENT_ID"):
@@ -6336,6 +6354,8 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/blog/<slug>")
     def blog_post(slug):
+        if slug in MERGED_POSTS:
+            return redirect(url_for("blog_post", slug=MERGED_POSTS[slug]), code=301)
         post = find_blog_post(slug)
         draft_preview = False
         if not post and current_user.is_authenticated and current_user.is_admin:
@@ -6528,7 +6548,7 @@ def register_routes(app: Flask) -> None:
             lastmods[url] = blog_post_modified_date(post)
         # Public, non-deleted publication pages are indexable SEO assets.
         public_papers = (
-            Paper.query.options(selectinload(Paper.models))
+            Paper.query.options(selectinload(Paper.models), selectinload(Paper.articles))
             .filter(Paper.is_public.is_(True))
             .filter(db.or_(Paper.status.is_(None), Paper.status != "deleted"))
             .order_by(Paper.created_at.desc())
@@ -6536,8 +6556,8 @@ def register_routes(app: Flask) -> None:
             .all()
         )
         for paper in public_papers:
-            if is_placeholder_title(paper.title):
-                continue  # "test", "deneme 2"…: kept public, but out of search
+            if is_thin_project(paper):
+                continue  # "test", no abstract…: kept public, but out of search
             if paper.models and all(model_access_status(m) == "expired" for m in paper.models):
                 continue  # nothing left to view: a dead end for a search visitor
             try:
@@ -7565,7 +7585,7 @@ def register_routes(app: Flask) -> None:
             return _private_project_response(paper)
         if not _is_admin_preview(paper.user_id):
             track_event("project_viewed", owner_user_id=paper.user_id, project_id=paper.id)
-        return render_template("paper_public.html", paper=paper, noindex=is_placeholder_title(paper.title))
+        return render_template("paper_public.html", paper=paper, noindex=is_thin_project(paper))
 
     @app.route("/share/<share_token>")
     def project_share(share_token):

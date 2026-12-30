@@ -467,21 +467,21 @@ DISCIPLINE_MEDIA: dict[str, dict] = {
         "image_alt": "Pencil illustration of a chemist at a lab bench holding a tablet while a protein "
                      "structure with a highlighted bound ligand floats above the bench in AR.",
         "tools": ["orbit", "scenes", "figure"],
-        "guides": ["interactive-3d-figures-scientific-publishing", "glb-stl-gltf-obj-3d-format-guide",
+        "guides": ["how-to-add-3d-models-to-research-papers", "glb-stl-gltf-obj-3d-format-guide",
                    "qr-codes-on-academic-posters-guide"],
     },
     "biology": {
         "image_alt": "Pencil illustration of a biologist at a microscope checking a phone while an "
                      "enlarged 3D cell with a highlighted mitochondrion appears on the lab table.",
         "tools": ["section", "slice", "layers"],
-        "guides": ["section-plane-slice-view-cross-sections", "interactive-3d-figures-scientific-publishing",
+        "guides": ["section-plane-slice-view-cross-sections", "how-to-add-3d-models-to-research-papers",
                    "publication-ready-3d-figures-comparisons"],
     },
     "archaeology": {
         "image_alt": "Pencil illustration of an archaeologist photographing a broken vessel in an excavation "
                      "trench while the complete vessel stands as a 3D model on the field table.",
         "tools": ["measure", "lighting", "figure"],
-        "guides": ["ar-for-archaeology-3d-artifacts", "convert-obj-fbx-to-glb",
+        "guides": ["archaeology-excavation-finds-3d-report", "convert-obj-fbx-to-glb",
                    "sketchfab-alternative-researchers"],
     },
     "geology": {

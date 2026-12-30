@@ -312,11 +312,11 @@ minutes.*
         "title": "GLB vs OBJ vs STL vs glTF: Which 3D Format to Use?",
         "description": "GLB, OBJ, STL, glTF and FBX compared side by side: file size, colours, textures and AR support. Short answer: GLB for the web, STL for 3D printing.",
         "date": "2026-06-04",
-        "updated": "2026-10-19",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["3D formats", "glTF", "comparison"],
         "persona": "Technical researchers",
-        "read_minutes": 6,
+        "read_minutes": 7,
         "body": """\
 ![Four 3D file types, each with the kind of model it holds](/static/images/blog/covers/glb-stl-gltf-obj-3d-format-guide.webp)
 
@@ -343,7 +343,8 @@ across several files, which is awkward to host. Like STL, it has no units.
 
 FBX (from Autodesk) carries geometry, materials, a hierarchy of parts, the
 modelling unit, rigs, and animation. It's common in CAD and animation pipelines
-but is a proprietary binary that needs conversion for the open web.
+but is a proprietary binary that needs conversion for the open web. Revit, for
+example, exports FBX ([sharing Rhino, SketchUp and Revit models](/blog/rhino-sketchup-revit-to-glb-architecture)).
 
 ## STEP — exact CAD geometry
 
@@ -378,6 +379,31 @@ GLB. See [GLB to USDZ](/blog/glb-to-usdz-iphone-ar).
 | STEP | Colours only | Yes | Yes | Needs tessellation |
 | GLB | Yes | Yes | Metres | Yes |
 | USDZ | Yes | Yes | Yes | iPhone/iPad AR |
+
+## Measured: one model saved in each format
+
+To see the differences in real numbers, we saved the same CAD model, an 8-part
+bearing block (housing, bushing, shaft, cap and four screws, 73,068 triangles),
+in each format:
+
+| Format | File size | Files | Parts kept | Colours kept |
+| --- | --- | --- | --- | --- |
+| STL (ASCII) | 20.7 MB | 1 | No, one merged mesh | No |
+| OBJ + MTL | 4.0 MB | 2 | Yes, as groups | Yes, plain colours |
+| STL (binary) | 3.65 MB | 1 | No, one merged mesh | No |
+| glTF + .bin | 2.35 MB | 21 | Yes | Yes |
+| GLB | 2.35 MB | 1 | Yes | Yes |
+| GLB with Draco compression | 0.15 MB | 1 | Yes | Yes |
+
+Three things stand out. ASCII STL is more than five times the size of binary STL
+for the same geometry, so always export binary. glTF and GLB hold the same data;
+GLB just packs it into one file, which is why it is easier to share. And Draco
+compression shrank the GLB by about 94% with no visible change, which is what
+makes large models practical on phones ([how to reduce GLB size](/blog/reduce-glb-file-size)).
+
+The model was tessellated from a STEP file with OpenCascade and exported with
+trimesh; Draco compression used gltf-transform with default settings. Scans and
+organic shapes compress differently, but the order stays the same.
 
 ## So which should you use?
 
@@ -513,204 +539,6 @@ model to show cross-sections like a CT or MRI slice.
 
 *[Publish an interactive anatomy model](/auth/register) and share it with your
 class today. See also [AR for anatomy teaching](/ar-for-anatomy).*
-""",
-    },
-    {
-        "slug": "interactive-3d-figures-scientific-publishing",
-        "title": "Why Interactive 3D Figures Belong in Scientific Publishing",
-        "description": "Static figures lose information. Interactive 3D figures improve comprehension, reproducibility, and engagement — and they're easier to add than you think.",
-        "date": "2026-06-05",
-        "updated": "2026-10-19",
-        "author": "AcademicAR Team",
-        "tags": ["scientific publishing", "open science", "3D figures"],
-        "persona": "Researchers & editors",
-        "read_minutes": 5,
-        "body": """\
-![A flat lattice figure unfolding into an interactive 3D lattice](/static/images/blog/covers/interactive-3d-figures-scientific-publishing.webp)
-
-Most scientific results that are three-dimensional are still communicated in two
-dimensions. We render a chosen viewpoint, flatten it, and hope the reader
-reconstructs the rest. Interactive 3D figures remove that compromise.
-
-## What we lose with static figures
-
-A single rendered angle hides occluded structures, makes spatial relationships
-ambiguous, and forces authors to pick one viewpoint among many. Reviewers and
-readers can't check the parts the author didn't show, and they can't measure
-anything the figure doesn't label.
-
-## What interactive 3D adds
-
-- **Comprehension:** readers explore the geometry themselves, from any angle.
-- **Reproducibility:** the actual model — not a screenshot of it — travels with the
-  paper, supporting the move toward FAIR, open research objects.
-- **Verification:** reviewers can cut through the model with a section plane and
-  check dimensions instead of trusting a caption.
-- **Engagement:** an interactive figure is memorable, and on mobile it becomes an
-  AR object the reader can place in front of them.
-
-![A static paper figure compared with an interactive 3D structure](/static/images/blog/inline/interactive-3d-figures-scientific-publishing-a.webp)
-
-## Why now
-
-Three forces are converging: journals increasingly **mandate data availability**;
-3D capture (photogrammetry, micro-CT, AI generation) is getting cheap and common;
-and open web standards (glTF/GLB, USDZ, WebXR) make interactive 3D render anywhere
-without plugins. The infrastructure to publish 3D well finally exists.
-
-## What a good interactive figure looks like
-
-- **It opens on the view the paper discusses.** Save that view as a scene and
-  link to it directly, so the reader doesn't start from an arbitrary angle.
-- **It keeps parts separate.** Structures, components, or phases are layers the
-  reader can hide and isolate.
-- **It matches the printed figure.** Export the static figure from the same model
-  so the two never drift apart; see
-  [publication-ready figures and comparisons](/blog/publication-ready-3d-figures-comparisons).
-- **It has a stable link** that still works after you correct or replace the model.
-- **It is light enough for a phone**, because many readers will scan the QR code.
-
-## The friction problem — and the fix
-
-Historically, embedding interactive 3D meant custom web work that most authors
-won't do. That's the gap AcademicAR fills: upload your model, get an optimized,
-AR-ready viewer and a stable QR code, and link it from your figure caption. The
-interactive object lives alongside your paper instead of dying as a static image.
-For the practical steps, see
-[how to add interactive 3D models to your research paper](/blog/how-to-add-3d-models-to-research-papers).
-
-![A repository record linked to an interactive 3D model viewer](/static/images/blog/inline/interactive-3d-figures-scientific-publishing-b.webp)
-
-## Deposit and display
-
-Interactive viewing doesn't replace archiving. Deposit the underlying data in a
-repository with a persistent identifier, cite it, and use the interactive viewer
-as the readable layer on top. Our
-[guide to research 3D platforms](/blog/sketchfab-alternative-researchers) compares
-the options.
-
-Interactive 3D figures aren't a gimmick — they're a more honest way to communicate
-three-dimensional results. As tooling removes the friction, they'll become an
-expected part of the record.
-
-## Frequently asked questions
-
-### Do journals accept interactive 3D figures?
-
-Most journals publish a static figure in the article and accept links to
-supplementary material. A common approach is a static figure with a caption link
-and QR code to the interactive model.
-
-### How do I cite an interactive 3D model in a paper?
-
-Cite the archived dataset by its DOI, and add the viewer link or QR code in the
-figure caption or data availability statement.
-
-### What makes an interactive figure reproducible?
-
-The actual geometry is shared, not only a rendering, and it stays available at a
-stable link. Archiving the source data in a repository completes it.
-
-*[Turn your next figure into an interactive 3D object](/auth/register).*
-""",
-    },
-    {
-        "slug": "ar-for-archaeology-3d-artifacts",
-        "title": "AR for Archaeology: Bringing Artifacts to Life in 3D",
-        "description": "How 3D scanning and augmented reality help archaeologists share, study, and teach with fragile artifacts — without risking the originals.",
-        "date": "2026-06-06",
-        "updated": "2026-10-19",
-        "author": "AcademicAR Team",
-        "tags": ["archaeology", "museums", "3D scanning"],
-        "persona": "Archaeologists & curators",
-        "read_minutes": 5,
-        "body": """\
-![An amphora on a museum plinth surrounded by photogrammetry camera positions, with a phone showing its 3D scan](/static/images/blog/covers/ar-for-archaeology-3d-artifacts.webp)
-
-Artifacts are fragile, irreplaceable, and often locked away in storage. 3D scanning
-plus augmented reality lets archaeologists and museums share them widely while the
-originals stay safe.
-
-## Why digitize artifacts
-
-- **Preservation:** a high-fidelity scan is a permanent record if an object is
-  damaged, lost, or degrades.
-- **Access:** researchers worldwide can examine an object without travel or
-  handling the original.
-- **Teaching and outreach:** students and the public can rotate, zoom, and place an
-  artifact in AR — far more engaging than a photo behind glass.
-
-## From scan to shareable model
-
-Photogrammetry (many overlapping photos) or structured-light scanning produces a
-detailed mesh with color. A few habits make the result far better:
-
-- **Shoot with diffuse light** and plenty of overlap (60–80% between photos), and
-  include a **scale bar** in the scene so the model has real dimensions.
-- **Clean and decimate.** Remove the turntable and background, and reduce the
-  triangle count for the web; keep the full-resolution scan as your archive copy.
-- **Export with textures**, as GLB, or OBJ with its MTL and images, or FBX. See
-  [how to convert OBJ and FBX to GLB](/blog/convert-obj-fbx-to-glb).
-
-Then publish it as an interactive viewer. Add **annotations** to point out tool
-marks, inscriptions, or repairs, turning the model into a guided object lesson.
-
-![Zooming into surface detail on a scanned pot](/static/images/blog/inline/ar-for-archaeology-3d-artifacts-a.webp)
-
-## Look closer than the display case allows
-
-- **Section planes** cut through a vessel to show wall thickness or a profile,
-  the 3D equivalent of a drawn section.
-- **Measurements** give dimensions and distances between parts.
-- **Saved scenes and tours** walk students through an object step by step; see
-  [teaching with guided tours](/blog/saved-scenes-guided-tours-3d-teaching).
-- **Side-by-side comparisons** show an object before and after conservation, or
-  two related finds next to each other.
-
-## Putting it in publications and exhibits
-
-- **Papers:** link the 3D model from your figures so reviewers can inspect the
-  surface themselves; see
-  [interactive 3D figures in publishing](/blog/interactive-3d-figures-scientific-publishing).
-- **Posters and labels:** a QR code next to an artifact label lets visitors explore
-  it in 3D and AR on their own phones; our
-  [QR code guide](/blog/qr-codes-on-academic-posters-guide) covers sizing.
-- **Online collections:** [embed the viewer](/blog/embed-3d-model-website) in a
-  catalog page to bring a static record to life.
-
-![A museum display case with a QR plaque linking to the 3D model](/static/images/blog/inline/ar-for-archaeology-3d-artifacts-b.webp)
-
-## Responsible sharing
-
-Digitization raises questions of provenance, ownership, and cultural sensitivity.
-Confirm you have the rights to share an object and respect any restrictions from
-source communities — good practice that AcademicAR's upload step makes explicit.
-
-3D and AR let an artifact be studied by everyone, everywhere, while the original
-rests safely in its case.
-
-## Frequently asked questions
-
-### What is the best way to 3D scan an artifact?
-
-Photogrammetry with a camera and good, even light works for most objects and is
-inexpensive. Structured-light scanners give higher accuracy for small, detailed
-pieces. Include a scale bar either way.
-
-### Can museum visitors view artifacts in AR without an app?
-
-Yes. A QR code on the label opens the model in the phone's browser, and the View
-in AR button uses the AR viewer built into iOS and Android.
-
-### How large can a 3D scan be for web sharing?
-
-Keep the full-resolution scan as the archive copy and publish a decimated version
-of a few hundred thousand triangles with compressed textures, so it loads quickly
-on phones.
-
-*[Publish a 3D artifact with annotations](/auth/register) and share it via a QR
-code. See also [AR for archaeology](/ar-for-archaeology) and
-[AR for museums](/ar-for-museums).*
 """,
     },
     {
@@ -1467,6 +1295,8 @@ walk around — and through — the building themselves.
 Most architecture tools export at least one format AcademicAR accepts:
 
 - **Rhino, SketchUp, Blender, 3ds Max:** export **GLB/glTF**, **FBX**, or **OBJ**.
+  The [Rhino, SketchUp and Revit export guide](/blog/rhino-sketchup-revit-to-glb-architecture)
+  gives the settings for each program.
 - **Revit and ArchiCAD:** export FBX or OBJ (directly or via a plug-in); see
   [OBJ and FBX to GLB](/blog/convert-obj-fbx-to-glb) for what happens on upload.
 - **Photogrammetry and laser-scan meshes** of existing buildings and heritage sites:
@@ -1517,7 +1347,7 @@ the courtyard where it will stand.
 
 - **Heritage and conservation:** publish scanned buildings and fragments with
   sections that reveal construction layers (see also
-  [AR for archaeology](/blog/ar-for-archaeology-3d-artifacts)).
+  [AR for archaeology](/blog/archaeology-excavation-finds-3d-report)).
 - **Design research:** attach the actual model to a paper on form, structure, or
   performance.
 - **Studio teaching:** students submit an interactive model with their boards; the
@@ -1531,7 +1361,8 @@ the courtyard where it will stand.
 
 Export it as GLB, FBX, or OBJ (Revit via FBX or OBJ), upload it, and open the
 viewer link or QR code on a phone. Tap View in AR to place the model on the table
-or on site.
+or on site. The export settings for each program are in our
+[Rhino, SketchUp and Revit guide](/blog/rhino-sketchup-revit-to-glb-architecture).
 
 ### Why is my building the wrong size in AR?
 
@@ -2155,16 +1986,21 @@ without CAD software.*
     },
     {
         "slug": "how-to-open-glb-file",
-        "title": "How to Open a GLB File on Desktop, iPhone, and Android",
-        "description": "What a GLB file is and how to open it on Windows, Mac, iPhone, and Android, why iPhones need USDZ for AR, and how to share a GLB as a link.",
+        "title": "How to Open a GLB File on Windows, Mac, iPhone and Android",
+        "description": "Open a GLB file for free on any device: Windows 3D Viewer, a browser on Mac, Scene Viewer on Android, and USDZ for iPhone AR. Plus how to send a GLB as a link.",
         "date": "2026-10-12",
-        "updated": "2026-10-19",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["GLB", "glTF", "augmented reality", "how-to"],
         "persona": "Anyone sharing 3D models",
         "read_minutes": 5,
         "body": """\
 ![The same skull model on a laptop, an iPhone in AR, and an Android phone](/static/images/blog/covers/how-to-open-glb-file.webp)
+
+**Short answer:** on any computer, drag the `.glb` into a browser-based glTF
+viewer. On Windows, Microsoft's 3D Viewer also opens it. On Android, Scene Viewer
+shows it in 3D and AR. An iPhone shows a GLB in a web viewer, but AR on iPhone
+needs a USDZ copy of the model.
 
 GLB has become the default format for 3D on the web, so more and more people
 receive `.glb` files without knowing what to do with them. Here's what the format
@@ -2257,16 +2093,21 @@ device.*
     },
     {
         "slug": "3d-slicer-export-share",
-        "title": "3D Slicer: Export Models and Share Them as Interactive 3D",
-        "description": "Export segmentations from 3D Slicer as STL, OBJ, or .seg.nrrd and share them as a layered 3D viewer link with AR and a QR code, step by step.",
+        "title": "3D Slicer Export: Save a Segmentation as STL, OBJ or a 3D Link",
+        "description": "How to export a 3D Slicer segmentation as STL, OBJ or .seg.nrrd, which to choose, and how to share it as a layered 3D viewer link with AR and a QR code.",
         "date": "2026-10-13",
-        "updated": "2026-10-19",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["3D Slicer", "segmentation", "medical imaging", "how-to"],
         "persona": "Medical imaging researchers & clinicians",
         "read_minutes": 7,
         "body": """\
 ![CT slices turned into a 3D kidney model with its vessels highlighted](/static/images/blog/covers/3d-slicer-export-share.webp)
+
+**Short answer:** in the **Segmentations** module, open *Export/import models
+and labelmaps*, choose **Export to files** and pick STL or OBJ (one file per
+segment, or merged). To keep segment names and colours for a viewer, save the
+segmentation as `.seg.nrrd` with **File → Save** instead.
 
 3D Slicer is one of the most widely used free tools for segmenting CT and MRI
 data. Getting a segmentation **out** of Slicer and in front of reviewers, students,
@@ -2374,91 +2215,146 @@ as an interactive 3D model.*
     },
     {
         "slug": "embed-3d-model-website",
-        "title": "How to Embed a 3D Model on a Website, LMS, or Lab Page",
-        "description": "Two ways to embed an interactive 3D model on a web page: self-host with model-viewer, or paste a hosted viewer iframe into WordPress, Moodle, or Canvas.",
+        "title": "How to Embed a 3D Model on a Website: Copy-Paste Code",
+        "description": "Copy-paste code to embed an interactive 3D model on any web page: a model-viewer snippet for sites you control, and an iframe for WordPress, Moodle, Canvas and Google Sites.",
         "date": "2026-10-14",
-        "updated": "2026-10-19",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["embedding", "3D viewer", "teaching", "how-to"],
         "persona": "Lab website owners & educators",
-        "read_minutes": 6,
+        "read_minutes": 8,
         "body": """\
 ![A web page with an embedded interactive 3D molecule viewer](/static/images/blog/covers/embed-3d-model-website.webp)
 
-A lab website, a course page, or a project site is a natural home for the 3D
-models behind your research. There are two practical ways to put one there: build
-the viewer yourself, or embed a hosted viewer. Here's how each works and when to
-pick which.
+**Short answer:** if you can add scripts to the page, use Google's free
+`<model-viewer>` with a GLB file (two lines of HTML, below). If you can't, as in
+most WordPress themes, Moodle, Canvas and Google Sites, paste an **iframe** from a
+hosted 3D viewer into the page's HTML or embed block. Both show a model that
+visitors can rotate, zoom and open in AR on their phones.
+
+![A course page with an embedded 3D bearing block assembly that readers can rotate](/static/images/blog/inline/embed-3d-model-website-lab-page.webp)
+*A lecture page with one pasted iframe. The 8-part bearing block can be rotated,
+measured, sliced and opened in AR inside the page.*
 
 ## Option 1: self-host with model-viewer
 
 Google's open-source **`<model-viewer>`** web component is the standard way to show
-a [GLB](/blog/how-to-open-glb-file) on a web page. The minimal version is two lines:
+a [GLB](/blog/how-to-open-glb-file) on a page you control. Put the GLB next to your
+HTML and paste:
 
 ```html
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.3.0/model-viewer.min.js"></script>
-<model-viewer src="model.glb" camera-controls ar alt="A 3D model"></model-viewer>
+
+<model-viewer src="bearing-block.glb" ios-src="bearing-block.usdz"
+              alt="Bearing block assembly, 8 parts"
+              camera-controls touch-action="pan-y" ar
+              style="width:100%;height:480px;background:#f4f4f5">
+</model-viewer>
 ```
 
-This works well if you control the site and are comfortable with HTML. You are
-then responsible for:
+What each attribute does:
 
-- **Converting** your source files to an optimized GLB (and compressing them),
-- **Producing a USDZ** if you want AR on iPhones (`ios-src`),
-- **Hosting** the files with the right content types and caching,
+| Attribute | What it does |
+|---|---|
+| `src` | The GLB file. Keep it under about 10 MB ([how to shrink a GLB](/blog/reduce-glb-file-size)) |
+| `ios-src` | A USDZ copy, needed for AR on iPhone and iPad ([GLB to USDZ](/blog/glb-to-usdz-iphone-ar)) |
+| `alt` | Text for screen readers and search engines |
+| `camera-controls` | Lets visitors rotate and zoom |
+| `touch-action="pan-y"` | Keeps the page scrollable on phones while the model can be turned |
+| `ar` | Shows the AR button on phones that support it |
+
+This gives you full control over the look. You are then responsible for:
+
+- **Converting** your source files to an optimized GLB. STL, STEP and DICOM need a
+  conversion step first ([STL to GLB](/blog/convert-stl-to-glb)).
+- **Producing a USDZ** for iPhone AR.
+- **Hosting** the files with the right content type (`model/gltf-binary` for GLB)
+  and caching.
 - **Updating** every page by hand when the model changes.
 
-![A web page with an embedded 3D viewer](/static/images/blog/inline/embed-3d-model-website-a.webp)
+## Option 2: paste a hosted viewer iframe
 
-## Option 2: embed a hosted viewer
-
-If your site is WordPress, Squarespace, Google Sites, a university CMS, or an LMS
-such as **Moodle** or **Canvas**, you often can't add scripts, but you can paste an
-**iframe**. A hosted viewer gives you an iframe that already handles conversion,
-compression, AR, and updates.
+If your site is WordPress, Google Sites, a university CMS, or a learning platform
+such as **Moodle** or **Canvas**, you usually can't add scripts, but you can paste
+an **iframe**. A hosted viewer takes care of conversion, compression, AR files and
+updates.
 
 With AcademicAR:
 
 1. Upload the model (GLB, STL, OBJ, FBX, STEP, or a medical scan or segmentation).
-2. On the project page, click **Embed** next to the model. This copies an iframe
-   snippet like:
+2. On the project page, open **Embed** for the model.
+3. Choose what the frame shows, check the live preview, and click **Copy code**.
+
+![The embed settings: layout, theme, which tools to show, a live preview and the iframe code](/static/images/blog/inline/embed-3d-model-website-settings.webp)
+
+The copied code looks like this:
 
 ```html
 <iframe src="https://academicar.com/view/<model-id>?embed=true"
+        title="Bearing block (interactive 3D model)"
         width="100%" height="480" style="border:0;border-radius:8px"
         allow="xr-spatial-tracking; fullscreen" allowfullscreen loading="lazy"></iframe>
 ```
 
-3. Paste it into an HTML or embed block on your page.
+The settings are saved with the model, not in the code. If you later turn a tool
+off, switch to the light theme or **replace the model**, every page that already
+embeds it follows. The only exception is the size, which lives in the code you
+pasted.
 
-Visitors can rotate and zoom the model in the page, open it full screen, and open
-it in AR on their phones. If you later **replace the model**, every page that
-embeds it shows the new version, with no edits on your side.
+### What you can set
+
+- **Layout:** *compact* is a slim bar over the model; *full* is the whole viewer
+  with side panels and the model gallery.
+- **Theme:** dark, light or white, to match the page around the frame.
+- **Tools:** tour, measure, saved scenes, layers, slice and AR, each on or off.
+- **AR button:** open AR inside the frame (a QR code on desktop) or in a new tab.
+- **Size:** a fixed height, a fixed aspect ratio such as 16:9 (good for responsive
+  pages), or *fill* to take the whole box it is placed in.
+
+## Where to paste the iframe
+
+| Platform | Where the code goes | Watch out for |
+|---|---|---|
+| WordPress (block editor) | Add a **Custom HTML** block and paste | Some security plugins strip iframes; preview before publishing |
+| Moodle | In the text editor, switch to **HTML source** (the `</>` button) and paste | Moodle removes iframes for users without the *trusted content* permission; ask your Moodle admin if the frame disappears after saving |
+| Canvas LMS | In the Rich Content Editor, open the **HTML editor** and paste | Paste into a Page rather than an announcement if the frame is stripped |
+| Google Sites | **Insert → Embed → Embed code** and paste | Drag the box to the height you want |
+| Static site / lab page | Paste where the figure should appear | Use `https` on your site too, or the browser may block the frame |
 
 ## Which should you choose?
 
-| | Self-hosted model-viewer | Hosted embed |
+| | Self-hosted model-viewer | Hosted iframe |
 |---|---|---|
-| Setup | HTML and file hosting | Paste an iframe |
+| Setup | HTML and file hosting | Paste one line |
 | Works in LMS / CMS without scripts | Rarely | Yes |
 | Conversion from STL, STEP, DICOM | Do it yourself | Automatic |
 | iPhone AR (USDZ) | Generate it yourself | Automatic |
 | Layers, section plane, slice view | Build it yourself | Included |
 | Updating the model | Re-upload on every site | Replace once |
 
-Self-hosting gives full control over look and code. A hosted embed is faster and
+Self-hosting gives full control over look and code. A hosted iframe is faster and
 easier to maintain, especially when the same model also appears in a paper, a
-poster QR code, and a course page, or in your slides (see
+poster QR code, a course page, or your slides (see
 [3D models in PowerPoint](/blog/add-3d-model-to-powerpoint)).
 
 ![A course page with an embedded 3D skeleton](/static/images/blog/inline/embed-3d-model-website-b.webp)
 
+## If the embedded model doesn't show
+
+- **A blank box or "refused to connect":** the page or the platform blocks frames
+  from other sites. On Moodle this is the trusted-content setting; on a university
+  CMS, ask the web team to allow the viewer's domain in `frame-src`.
+- **The frame disappears after saving:** the editor's HTML filter removed it. Paste
+  in the HTML source view, not the visual editor.
+- **It loads slowly:** keep `loading="lazy"` and avoid more than 3–4 frames on one
+  page. Each one loads its own model.
+- **No AR button on the phone:** check that `allow="xr-spatial-tracking"` is still
+  in the pasted code. Some editors rewrite attributes.
+
 ## Tips for embeds that work well
 
-- **Give the iframe a descriptive `title`** for screen readers. The copied snippet
+- **Give the iframe a descriptive `title`** for screen readers. The copied code
   includes the model name.
-- **Use `loading="lazy"`** so pages with several models don't load them all at
-  once.
 - **Keep the height at 400–600 px** on desktop. On phones, the full-screen button
   gives readers more room.
 - **Add a short caption** with what the reader should look for, just like a figure.
@@ -2467,8 +2363,14 @@ poster QR code, and a course page, or in your slides (see
 
 ### Can I embed a 3D model in Moodle or Canvas?
 
-Yes. Learning platforms usually block scripts but accept an iframe, so paste the
-copied embed code into an HTML or embed block.
+Yes. Learning platforms usually block scripts but accept an iframe. Paste the
+copied code in the editor's HTML source view. If Moodle removes it, the account
+needs the trusted-content permission.
+
+### Can I embed a 3D model in WordPress without a plugin?
+
+Yes. Paste the iframe into a Custom HTML block. You only need a plugin if you want
+to self-host GLB files with model-viewer and your theme blocks scripts.
 
 ### Does AR work in an embedded viewer?
 
@@ -2478,6 +2380,7 @@ model in AR on their phones.
 ### Do I need to update the embed when the model changes?
 
 No. Replace the model once and every page that embeds it shows the new version.
+Only a new size needs fresh code.
 
 *[Create a free account](/auth/register), upload a model, and copy its embed code.
 See also [AR for STEM education](/ar-for-stem-education).*
@@ -2857,18 +2760,40 @@ your next slide.*
         "title": "DICOM to STL: How to Turn a CT Scan into a 3D Printable Model",
         "description": "Convert DICOM CT or MRI to STL for 3D printing with free tools: anonymize, segment by Hounsfield threshold, clean the mesh, export, and share it interactively.",
         "date": "2026-10-18",
+        "updated": "2026-12-30",
         "author": "AcademicAR Team",
         "tags": ["DICOM", "STL", "medical imaging", "3D printing", "how-to"],
         "persona": "Clinicians, medical researchers & students",
-        "read_minutes": 8,
+        "read_minutes": 9,
         "body": """\
 ![CT slices turned into a 3D printed vertebra](/static/images/blog/covers/dicom-to-stl-3d-printing.webp)
+
+**Short answer:** load the anonymized CT series into a free program such as
+**3D Slicer** or **InVesalius**, threshold the bone (about 250 HU and above),
+keep the largest connected piece, smooth it lightly, export STL in millimetres,
+then repair and simplify the mesh before slicing. A whole skull or spine exports
+as millions of triangles, so plan to reduce it to a few hundred thousand.
 
 A CT scan is a stack of images; a 3D printer needs a closed surface. Getting from
 one to the other, **DICOM to STL**, takes four steps whatever software you use:
 prepare the data, segment the structure, turn it into a mesh, and clean that mesh
 for printing. This guide walks through them with free tools, and shows how to
 share the same model interactively with people who will never hold the print.
+
+## Which free software converts DICOM to STL?
+
+All of these export STL:
+
+| Program | Cost | Platforms | Good for |
+|---|---|---|---|
+| [3D Slicer](https://www.slicer.org/) | Free, open source | Windows, macOS, Linux | CT and MRI, manual and semi-automatic segmentation, research |
+| [InVesalius](https://invesalius.github.io/) | Free, open source | Windows, macOS, Linux | CT bone with presets, quick results |
+| [ITK-SNAP](http://www.itksnap.org/) | Free, open source | Windows, macOS, Linux | Careful manual and semi-automatic segmentation, MRI |
+| Horos | Free | macOS | Viewing and simple surface renders |
+| Commercial suites (for example Materialise Mimics) | Paid | Windows | Clinical and regulated workflows |
+
+For a first model, 3D Slicer is the safest choice: it reads almost every DICOM
+series, has the largest community, and the same steps work for CT and MRI.
 
 ## Step 1: Prepare and anonymize the DICOM
 
@@ -2923,11 +2848,31 @@ A model that looks fine on screen can still fail on a printer. Before slicing:
 - **Check wall thickness.** Thin cortical bone, orbital walls, and small vessels
   may be thinner than your printer can produce.
 - **Reduce the triangle count.** Scans export millions of triangles; a few hundred
-  thousand is plenty for printing at anatomical scale.
+  thousand is plenty for printing at anatomical scale. The table below shows why.
 - **Orient and support** the model in your slicer, and print a small test piece
   first.
 
+A binary STL stores 50 bytes per triangle, so the file size follows directly from
+the triangle count:
+
+| Triangles | Binary STL size | Typical source |
+|---|---|---|
+| 5,000,000 | about 250 MB | Whole skull or spine at full CT resolution |
+| 2,000,000 | about 100 MB | One large bone, unsimplified |
+| 500,000 | about 25 MB | After decimation, still fine for printing |
+| 200,000 | about 10 MB | Comfortable for web viewers and email |
+
+In 3D Slicer, *Surface toolbox → Decimation* or Blender's *Decimate* modifier
+reduces the count. Check that thin walls survive before you print.
+
 ![A printed vertebra beside a laptop showing it](/static/images/blog/inline/dicom-to-stl-3d-printing-b.webp)
+
+## Models used for patient care
+
+Printing anatomy for teaching or research is routine. If a model will inform a
+diagnosis or a surgical decision, many countries regulate the software and
+process used to make it. Check your institution's rules before using a model
+clinically.
 
 ## Share the model before (or instead of) printing
 
@@ -2962,6 +2907,12 @@ CT, with presets for bone and a direct STL export.
 On CT, around 250 HU and above separates bone from soft tissue in most scans.
 Thin or osteoporotic bone may need a lower value; check the result against the
 slices before exporting.
+
+### How big is an STL from a CT scan?
+
+A full-resolution segmentation of a skull or spine is often 2–5 million triangles,
+or 100–250 MB as binary STL. Decimating to 300,000–500,000 triangles brings it to
+15–25 MB with no visible loss at printing scale.
 
 ### Can I 3D print directly from DICOM?
 
@@ -3146,7 +3097,7 @@ USDZ by hand is where most people stop; our
   [anatomy AR guide](/blog/augmented-reality-anatomy-education) has lesson ideas.
 - **Museums and collections.** A label with a QR code lets visitors take an
   artefact home on their phone, which is how
-  [archaeology projects](/blog/ar-for-archaeology-3d-artifacts) use it.
+  [archaeology projects](/blog/archaeology-excavation-finds-3d-report) use it.
 - **Papers and theses.** A QR code beside a figure lets reviewers open the
   model on the spot. See
   [adding 3D models to research papers](/blog/how-to-add-3d-models-to-research-papers).
@@ -3708,7 +3659,7 @@ cultural heritage can carry reproduction rights or community restrictions, and
 human remains call for particular care and consent. AcademicAR asks you to
 confirm rights and ethics responsibility on every upload. For field and
 collection workflows, see our
-[archaeology AR guide](/blog/ar-for-archaeology-3d-artifacts).
+[archaeology AR guide](/blog/archaeology-excavation-finds-3d-report).
 
 ## Frequently asked questions
 
@@ -3930,7 +3881,7 @@ availability, deposit the source files with a DOI, as described in
 [cite and archive 3D models](/blog/cite-and-archive-3d-models-zenodo-fair). The
 journal cares about the paper; funders and readers care about the data. For the
 broader picture see
-[interactive 3D figures in scientific publishing](/blog/interactive-3d-figures-scientific-publishing).
+[interactive 3D figures in scientific publishing](/blog/how-to-add-3d-models-to-research-papers).
 
 ## Frequently asked questions
 
@@ -4042,7 +3993,7 @@ statement:
 > [viewer link].
 
 Many reference managers accept a dataset entry. For the full publishing context
-see [interactive 3D figures in scientific publishing](/blog/interactive-3d-figures-scientific-publishing).
+see [interactive 3D figures in scientific publishing](/blog/how-to-add-3d-models-to-research-papers).
 
 ## Frequently asked questions
 
@@ -4597,7 +4548,7 @@ report: it is the conventional record, and the model is the extension. Use a
 **Review link** while the report is under peer review or an embargo, and switch
 the project to public at publication. For site displays, a museum case with a QR
 plaque and AR on the phone brings the find into the visitor's hand, see
-[AR for archaeology](/blog/ar-for-archaeology-3d-artifacts).
+[AR for archaeology](/blog/archaeology-excavation-finds-3d-report).
 
 ## 6. Archive the raw data separately
 
@@ -5692,6 +5643,15 @@ def get_post(slug: str) -> dict | None:
         if post["slug"] == slug:
             return post
     return None
+
+
+# Built-in posts folded into a stronger post on the same subject. The old
+# address answers with a 301 to the new one; the DB row a seeded post left
+# behind is hidden from every list.
+MERGED_POSTS: dict[str, str] = {
+    "ar-for-archaeology-3d-artifacts": "archaeology-excavation-finds-3d-report",
+    "interactive-3d-figures-scientific-publishing": "how-to-add-3d-models-to-research-papers",
+}
 
 
 def code_post_slugs() -> set[str]:

@@ -27,7 +27,7 @@ def test_sitemap_skips_projects_whose_models_all_expired(client):
     with client.application.app_context():
         user = User.query.one()
         for slug, expiries in {"all-expired": [past, past], "one-live": [past, None], "no-models": []}.items():
-            paper = Paper(user_id=user.id, title=f"Femur {slug}", slug=slug, is_public=True)
+            paper = Paper(user_id=user.id, title=f"Femur {slug}", slug=slug, is_public=True, doi="10.1000/femur")
             db.session.add(paper)
             db.session.flush()
             for n, expiry in enumerate(expiries):
