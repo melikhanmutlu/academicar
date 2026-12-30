@@ -23,6 +23,9 @@
   .ic-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ic-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ic-film { grid-template-columns: minmax(0, 1.7778fr) minmax(0, .5625fr) minmax(0, .5625fr); }
+  .ic-deck .ic-card { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 36px; }
+  .ic-deck .ic-thumb { grid-row: 1 / -1; aspect-ratio: 16 / 9; padding: 0; } .ic-deck .ic-thumb img { filter: none; }
+  .ic-deck h3 { align-self: end; margin-top: 0; font-size: 20px; } .ic-deck .ic-acts { margin-top: 0; }
   .ic-thumb { position: relative; display: block; overflow: hidden; border: 1px solid #e0e0e0; border-radius: 8px; background: #f5f5f5; }
   .ic-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
   @media (hover: hover) { .ic-thumb img { opacity: .85; transition: opacity .2s ease; } .ic-card:hover .ic-thumb img, .ic-thumb:focus-visible img { opacity: 1; } }
@@ -51,6 +54,7 @@
   .ic-dlg video { display: block; min-height: 0; max-width: 100%; max-height: calc(100dvh - 88px); background: #000; }
   .ic-pages { overflow-y: auto; min-height: 0; padding: 14px; background: #efefef; overscroll-behavior: contain; }
   .ic-pages img { display: block; width: 760px; max-width: 100%; height: auto; margin: 0 auto 14px; background: #fff; }
+  .ic-pages.ic-slides img { width: 1072px; }
   .ic-pages img:last-child { margin-bottom: 0; }
   @media (max-width: 1023px) {
     .ic-wrap { padding: 40px var(--ic-pad) 56px; --ic-pad: 32px; }
@@ -59,7 +63,7 @@
     .ic-film { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; } .ic-film > :first-child { grid-column: 1 / -1; }
     .ic-sec { padding-top: 64px; } .ic-sec > h2 { font-size: 23px; margin-bottom: 20px; }
   }
-  @media (max-width: 767px) { .ic-wrap { --ic-pad: 20px; } .ic-wide { grid-template-columns: minmax(0, 1fr); gap: 40px; } .ic-film { gap: 36px 18px; } .ic-tall, .ic-four { gap: 18px; } }
+  @media (max-width: 767px) { .ic-deck .ic-card { display: flex; } .ic-deck h3 { align-self: auto; margin-top: 18px; font-size: 17px; } .ic-wrap { --ic-pad: 20px; } .ic-wide { grid-template-columns: minmax(0, 1fr); gap: 40px; } .ic-film { gap: 36px 18px; } .ic-tall, .ic-four { gap: 18px; } }
 </style>
 {% endblock %}
 
@@ -70,7 +74,7 @@
     <p class="text-lg text-[#4d4d4d] leading-relaxed mb-8">Videolar izlenebilir, broşürlerin sayfaları açılabilir ve bütün dosyalar indirilebilir.</p>
   </header>
   <nav class="ic-nav" aria-label="Bölümler">
-    <a href="#film">Tanıtım filmi</a><a href="#genel">Genel tanıtım</a><a href="#urun">Ürün videoları</a><a href="#kongre">Kısa videolar</a><a href="#brosur">Katalog ve el ilanları</a><a href="#stant">Stant ve LinkedIn</a>
+    <a href="#film">Tanıtım filmi</a><a href="#genel">Genel tanıtım</a><a href="#urun">Ürün videoları</a><a href="#kongre">Kısa videolar</a><a href="#sunum">Kurum sunumu</a><a href="#brosur">Katalog ve el ilanları</a><a href="#stant">Stant ve LinkedIn</a>
   </nav>
 
   {% for section in sections %}
@@ -129,7 +133,7 @@
         body.poster = a.querySelector('img').src;
       } else {
         body = document.createElement('div');
-        body.className = 'ic-pages'; body.tabIndex = 0;
+        body.className = a.closest('.ic-deck') ? 'ic-pages ic-slides' : 'ic-pages'; body.tabIndex = 0;
         for (let i = 1; i <= +d.pages; i++) {
           const img = new Image();
           img.src = d.page + i + '.webp'; img.alt = d.title + ', sayfa ' + i;

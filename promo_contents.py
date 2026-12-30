@@ -149,6 +149,16 @@ SECTIONS = [
         ],
     },
     {
+        "id": "sunum",
+        "title": "Kurum sunumu",
+        "layout": "deck",
+        "items": [
+            _pdf("kurum-sunumu", "AcademicAR kurum sunumu",
+                 "Tıp fakülteleri ve eğitim hastaneleri için genel tanıtım: modelin hazırlanması, tez ve kongrede kullanımı, "
+                 "kurumsal yönetim, hasta verisinin korunması ve lisans. 10 slayt, 16:9.", 10),
+        ],
+    },
+    {
         "id": "brosur",
         "title": "Katalog ve el ilanları",
         "layout": "tall",
