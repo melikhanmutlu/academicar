@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Dashboard - AcademicAR{% endblock %}
 {% block content %}
+{% macro cube_icon(hidden) %}<svg{% if hidden %} hidden{% endif %} class="model-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6z"/><path d="M4 6l8 4 8-4"/><path d="M12 22V10"/></svg>{% endmacro %}
+{% macro model_thumb(model, alt) %}<img src="{{ url_for('serve_poster', unique_id=model.id) }}?v={{ model_asset_token(model) }}" loading="lazy" decoding="async" alt="{{ alt }}" onerror="this.hidden=true; this.nextElementSibling.removeAttribute('hidden');">{{ cube_icon(true) }}{% endmacro %}
 {% set demo = demo_mode is defined and demo_mode %}
 <div class="app-shell dashboard-shell py-8">
   {% if demo %}{% include "_demo_banner.html" %}{% endif %}
@@ -16,16 +18,13 @@
       </form>
     </div>
   {% endif %}
-  <div class="dashboard-header reveal-up">
+  {% set is_admin_view = admin_view is defined and admin_view %}
+  <div class="dashboard-header">
     <div>
-      <h1>{{ viewed_user.username ~ "'s dashboard" if admin_view is defined and admin_view else "Dashboard" }}</h1>
-      <p>
-        {% if admin_view is defined and admin_view %}
-          Read-only dashboard view for {{ viewed_user.email }}. Use admin controls for logged changes.
-        {% else %}
-          Keep your projects and 3D models organised in one place.
-        {% endif %}
-      </p>
+      <h1>{{ viewed_user.username ~ "'s dashboard" if is_admin_view else "Dashboard" }}</h1>
+      {% if is_admin_view %}
+        <p>Read-only dashboard view for {{ viewed_user.email }}. Use admin controls for logged changes.</p>
+      {% endif %}
       {% if institution_membership is defined and institution_membership %}
         <p class="dashboard-institution-badge">
           {% if institution_membership.institution.slug %}
@@ -40,144 +39,95 @@
         </p>
       {% endif %}
     </div>
-    {% if admin_view is defined and admin_view %}
-      <a href="{{ url_for('admin_user_detail', user_id=viewed_user.id) }}" class="btn-secondary shrink-0">User detail</a>
+    {% if is_admin_view %}
+      <a href="{{ url_for('admin_user_detail', user_id=viewed_user.id) }}" class="detail-action">User detail</a>
+    {% elif papers %}
+      <a href="{{ url_for('auth.register') if demo else url_for('project_new') }}" class="detail-action detail-action-primary">+ New project</a>
     {% endif %}
   </div>
 
   {% if papers %}
-    {% if not (admin_view is defined and admin_view) %}
-      <section class="project-create-strip surface reveal-up">
-        <div>
-          <h2>Start a new project</h2>
-          <p>Add the project context first, then attach your 3D models when they are ready.</p>
-        </div>
-        <a href="{{ url_for('auth.register') if demo else url_for('project_new') }}" class="btn-primary">+ New project</a>
-      </section>
-    {% endif %}
-    <div class="dashboard-list-header reveal-up">
-      <div>
-        <h2>Projects</h2>
-      </div>
-      <form class="dashboard-search-form" role="search" onsubmit="return false;">
-        <input
-          id="pubSearch"
-          type="search"
-          aria-label="Search projects"
-          placeholder="Search projects..."
-          autocomplete="off"
-          class="field-input dashboard-search"
-        >
-        <button type="button" class="btn-secondary compact" id="pubSearchClear" hidden>Clear</button>
-      </form>
-    </div>
-
-    <div class="publication-table reveal-up" id="pubList">
-      <div class="publication-table-head">
-        <span>Project</span>
-        <span>Models</span>
-        <span></span>
-      </div>
-
-      {% for p in papers %}
-        {% set paper_href = url_for('auth.register') if demo else (url_for('paper_public', slug=p.slug) if admin_view is defined and admin_view else url_for('project_detail', slug=p.slug)) %}
-        {% set first_model = p.models[0] if p.models else none %}
-        {% set clean_authors = (p.authors or '').replace('Dr. ','').replace('Prof. ','').replace('Dr.','').replace('Prof.','').strip() %}
-        {% if clean_authors %}
-          {% set words = clean_authors.split() %}
-        {% else %}
-          {% set words = (p.title or '').split() %}
+    <section class="dashboard-section" aria-labelledby="dashboardProjects">
+      <div class="dashboard-section-head">
+        <h2 id="dashboardProjects">Projects <span class="section-heading-count">{{ papers|length }}</span></h2>
+        {% if papers|length > 3 %}
+        <form class="project-search" role="search" onsubmit="return false;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+          <input id="pubSearch" type="search" aria-label="Search projects" placeholder="Search projects..." autocomplete="off">
+        </form>
         {% endif %}
-        {% set init = ((words[0][0] if words else 'P') ~ (words[1][0] if words|length > 1 else ''))|upper %}
+      </div>
 
-        <div
-          class="pub-row publication-row"
-          data-search="{{ ((p.title or '') ~ ' ' ~ (p.authors or '') ~ ' ' ~ (p.institution or '') ~ ' ' ~ (p.department or '') ~ ' ' ~ (p.field or '') ~ ' ' ~ (p.year or '') ~ ' ' ~ (p.doi or '') ~ ' ' ~ (p.pmid or '') ~ ' ' ~ visibility_label(p))|lower }}"
-          data-title="{{ (p.title or '')|lower }}"
-          data-models="{{ p.models|length }}"
-        >
-          <div class="publication-main">
-            {% if first_model and not demo %}
-              <img class="project-model-thumb" src="{{ url_for('serve_poster', unique_id=first_model.id) }}" loading="lazy" decoding="async" alt="Preview of {{ p.title }}" onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
-              <div class="publication-avatar" hidden>{{ init }}</div>
-            {% else %}
-              <div class="publication-avatar">{{ init }}</div>
-            {% endif %}
-            <div class="min-w-0">
-              <div class="publication-title-line">
-                <a href="{{ paper_href }}">{{ p.title }}</a>
-              </div>
-              <p>
+      <div class="project-list" id="pubList">
+        {% for p in papers %}
+          {% set paper_href = url_for('auth.register') if demo else (url_for('paper_public', slug=p.slug) if is_admin_view else url_for('project_detail', slug=p.slug)) %}
+          {% set more_models = [] if demo else p.models[1:] %}
+          <article class="project-row" data-search="{{ ((p.title or '') ~ ' ' ~ (p.authors or '') ~ ' ' ~ (p.institution or '') ~ ' ' ~ (p.department or '') ~ ' ' ~ (p.field or '') ~ ' ' ~ (p.year or '') ~ ' ' ~ (p.doi or '') ~ ' ' ~ (p.pmid or '') ~ ' ' ~ visibility_label(p))|lower }}">
+            <div class="project-row-cover">
+              {% if p.models and not demo %}
+                {{ model_thumb(p.models[0], '') }}
+              {% else %}
+                {{ cube_icon(false) }}
+              {% endif %}
+            </div>
+            <div class="project-row-main">
+              <h3><a href="{{ paper_href }}">{{ p.title }}</a></h3>
+              {% set row_meta = [p.authors, p.institution or p.department, p.year]|select|list %}
+              {% if row_meta %}<p class="project-row-meta">{{ row_meta|join(' · ') }}</p>{% endif %}
+              <p class="project-row-facts">
                 {% if not demo %}<span class="publication-visibility is-{{ project_visibility(p) }}">{{ visibility_label(p) }}</span>{% endif %}
-                {% set row_meta = [p.authors, p.institution or p.department]|select|list %}
-                {% if row_meta %}{% if not demo %}<span> &middot; </span>{% endif %}{{ row_meta|join(' · ') }}{% endif %}
-                {% if p.year %}<span class="publication-year">{{ p.year }}</span>{% endif %}
+                <span>{{ p.models|length }} model{{ '' if p.models|length == 1 else 's' }}</span>
+                {% if p.created_at %}<span class="project-row-date">{{ p.created_at.strftime('%b %d, %Y') }}</span>{% endif %}
               </p>
             </div>
-          </div>
-
-          <div class="publication-count">
-            <strong>{{ p.models|length }}</strong>
-            <span class="publication-count-label">{{ 'model' if p.models|length == 1 else 'models' }}</span>
-          </div>
-
-          <div class="publication-share">
-            {% if admin_view is defined and admin_view %}
-              <a href="{{ url_for('paper_public', slug=p.slug) }}" target="_blank" rel="noopener noreferrer" class="dash-action dash-action-details">Open</a>
-            {% elif demo %}
-              <a href="{{ paper_href }}" class="dash-action dash-action-details">Open</a>
-            {% else %}
-              <a href="{{ url_for('project_detail', slug=p.slug) }}" class="dash-action dash-action-details">Open</a>
+            {% if more_models %}
+              <div class="project-row-models">
+                {% for model in more_models[:3] %}
+                  {% set model_name = model.display_name or model.original_filename or '3D model' %}
+                  <a href="{{ url_for('view_model', model_id=model.id) }}" title="{{ model_name }}" aria-label="Open {{ model_name }}">{{ model_thumb(model, '') }}</a>
+                {% endfor %}
+                {% if more_models|length > 3 %}<span class="project-row-more">+{{ more_models|length - 3 }}</span>{% endif %}
+              </div>
             {% endif %}
-          </div>
-        </div>
-      {% endfor %}
-    </div>
+            <a href="{{ paper_href }}" class="detail-action project-row-open" tabindex="-1" aria-hidden="true">Open</a>
+          </article>
+        {% endfor %}
+      </div>
+      <p id="pubNoResults" class="project-list-empty" hidden>No projects match this search.</p>
+      {% if papers|length > 10 %}
+        <button type="button" class="detail-action project-list-more" id="pubShowAll" hidden>Show all {{ papers|length }} projects</button>
+      {% endif %}
+    </section>
 
-    <p id="pubNoResults" class="hidden text-center text-[#9ca3af] py-12 text-sm">
-      No projects match this search.
-    </p>
-
-    {% if talks|default([]) and not demo %}
-      <section class="latest-models reveal-up" data-dashboard-talks>
-        <div class="dashboard-list-header latest-models-header">
-          <h2>Presentations</h2>
-        </div>
-        <div class="surface rounded-xl px-5 py-2">
-          <ul class="shared-project-list">
-            {% for talk in talks %}
-              {% set talk_url = url_for('presentation.present_material', slug=talk.project.slug, attachment_id=talk.id) %}
-              <li>
-                <div class="dashboard-talk"><a href="{{ talk_url }}">{{ talk.title }}</a><small>{{ talk.project.title }}</small></div>
-                <div class="topic-document-actions"><a href="{{ talk_url }}" class="is-primary">Present</a><a href="{{ talk_url }}?edit=1">Edit</a></div>
-              </li>
-            {% endfor %}
-          </ul>
-        </div>
+    {% set own_talks = talks|default([]) if not demo else [] %}
+    {% if own_talks %}
+      <section class="dashboard-section" data-dashboard-talks aria-labelledby="dashboardTalks">
+        <div class="dashboard-section-head"><h2 id="dashboardTalks">Presentations</h2></div>
+        <ul class="dashboard-list">
+          {% for talk in own_talks %}
+            {% set talk_url = url_for('presentation.present_material', slug=talk.project.slug, attachment_id=talk.id) %}
+            <li>
+              <div class="dashboard-list-main"><a href="{{ talk_url }}">{{ talk.title }}</a>{% if talk.project.title != talk.title %}<small>{{ talk.project.title }}</small>{% endif %}</div>
+              <div class="dashboard-list-actions"><a href="{{ talk_url }}?edit=1" class="detail-action">Edit</a><a href="{{ talk_url }}" class="detail-action">Present</a></div>
+            </li>
+          {% endfor %}
+        </ul>
       </section>
     {% endif %}
-    {% if latest_models %}
-      <section class="latest-models reveal-up">
-        <div class="dashboard-list-header latest-models-header">
-          <h2>Latest models</h2>
-        </div>
-        <div class="latest-models-grid">
+
+    {# Every model is already one click away in the rows above; this strip only
+       helps once the newest ones are spread over several projects. #}
+    {% if papers|length > 1 and latest_models and latest_models|length > 3 %}
+      <section class="dashboard-section" aria-labelledby="dashboardModels">
+        <div class="dashboard-section-head"><h2 id="dashboardModels">Recently added models</h2></div>
+        <div class="recent-models{% if latest_models|length < 6 %} is-short{% endif %}" style="--count: {{ latest_models|length }}">
           {% for model in latest_models %}
             {% set model_href = url_for('auth.register') if demo else url_for('view_model', model_id=model.id) %}
-            <article class="latest-model-card surface">
-              <a href="{{ model_href }}" class="latest-model-preview" aria-label="Open {{ model.display_name or model.original_filename or '3D model' }}">
-                {% if not demo %}
-                  <img src="{{ url_for('serve_poster', unique_id=model.id) }}?v={{ model_asset_token(model) }}" loading="lazy" decoding="async" alt="Preview of {{ model.display_name or model.original_filename or '3D model' }}" onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
-                  <svg hidden width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2 4 6v12l8 4 8-4V6z"/><path d="M4 6l8 4 8-4"/><line x1="12" y1="22" x2="12" y2="10"/></svg>
-                {% else %}
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2 4 6v12l8 4 8-4V6z"/><path d="M4 6l8 4 8-4"/><line x1="12" y1="22" x2="12" y2="10"/></svg>
-                {% endif %}
-              </a>
-              <div class="latest-model-copy">
-                <a href="{{ model_href }}" class="latest-model-name">{{ model.display_name or model.original_filename or '3D model' }}</a>
-                <a href="{{ url_for('auth.register') if demo else url_for('project_detail', slug=model.paper.slug) }}" class="latest-model-project">{{ model.paper.title }}</a>
-              </div>
-            </article>
+            <a href="{{ model_href }}" class="recent-model">
+              <span class="recent-model-cover">{% if demo %}{{ cube_icon(false) }}{% else %}{{ model_thumb(model, '') }}{% endif %}</span>
+              <strong>{{ model.display_name or model.original_filename or '3D model' }}</strong>
+              <small>{{ model.paper.title }}</small>
+            </a>
           {% endfor %}
         </div>
       </section>
@@ -194,64 +144,59 @@
       <h2 class="dashboard-empty-title" id="dashboardEmptyTitle">Create your first project</h2>
       <p class="dashboard-empty-subtitle">A project holds your 3D models, their QR codes and any related articles. You can add the model now or later.</p>
       <a href="{{ url_for('project_new') }}" class="lp-btn lp-btn-dark dashboard-empty-cta">+ New Project</a>
-      <p class="dashboard-empty-note">Supports STL, GLB, OBJ and FBX</p>
+      <p class="dashboard-empty-note">GLB, STL, OBJ, FBX, STEP or a CT/MR scan</p>
       {% endif %}
     </section>
   {% endif %}
 
   {% set shared = shared_projects|default([]) %}
   {% if shared %}
-    <section class="latest-models reveal-up" data-shared-projects>
-      <div class="dashboard-list-header latest-models-header">
-        <h2>Shared with you</h2>
-      </div>
-      <div class="surface rounded-xl px-5 py-2">
-        <ul class="shared-project-list">
-          {% for project in shared %}
-            <li>
-              <a href="{{ url_for('project_detail', slug=project.slug) }}">{{ project.title }}</a>
-              <small>Editor · owner {{ project.author.username or project.author.email }}</small>
-            </li>
-          {% endfor %}
-        </ul>
-      </div>
+    <section class="dashboard-section" data-shared-projects aria-labelledby="dashboardShared">
+      <div class="dashboard-section-head"><h2 id="dashboardShared">Shared with you</h2></div>
+      <ul class="dashboard-list">
+        {% for project in shared %}
+          {% set project_url = url_for('project_detail', slug=project.slug) %}
+          <li>
+            <div class="dashboard-list-main"><a href="{{ project_url }}">{{ project.title }}</a><small>Editor · owner {{ project.author.username or project.author.email }}</small></div>
+            <div class="dashboard-list-actions"><a href="{{ project_url }}" class="detail-action" tabindex="-1" aria-hidden="true">Open</a></div>
+          </li>
+        {% endfor %}
+      </ul>
     </section>
   {% endif %}
 </div>
 
 <script>
   (() => {
+    const rows = [...document.querySelectorAll('.project-row')];
     const input = document.getElementById('pubSearch');
-    const clear = document.getElementById('pubSearchClear');
-    const rows = [...document.querySelectorAll('.pub-row')];
     const noResults = document.getElementById('pubNoResults');
+    const showAll = document.getElementById('pubShowAll');
     if (!input) return;
+    // A long list starts with the newest eight; searching looks at all of them.
+    let limit = showAll ? 8 : rows.length;
 
     const apply = () => {
       const tokens = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       let visible = 0;
-      rows.forEach((row) => {
-        const haystack = row.dataset.search || '';
-        const qMatch = tokens.every((t) => haystack.includes(t));
-        const match = qMatch;
-        row.style.display = match ? 'grid' : 'none';
+      rows.forEach((row, index) => {
+        const match = tokens.length
+          ? tokens.every((t) => (row.dataset.search || '').includes(t))
+          : index < limit;
+        row.hidden = !match;
         if (match) visible++;
       });
-      noResults.classList.toggle('hidden', visible > 0);
-      if (clear) clear.hidden = tokens.length === 0;
+      noResults.hidden = visible > 0;
+      if (showAll) showAll.hidden = tokens.length > 0 || limit >= rows.length;
     };
 
-    let _debounceTimer;
-    input.addEventListener('input', () => { clearTimeout(_debounceTimer); _debounceTimer = setTimeout(apply, 250); });
-    clear?.addEventListener('click', () => {
-      input.value = '';
-      apply();
-      input.focus();
-    });
-    // Allow ESC to clear quickly
+    let debounceTimer;
+    input.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(apply, 150); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { input.value = ''; apply(); input.blur(); }
     });
+    showAll?.addEventListener('click', () => { limit = rows.length; apply(); });
+    apply();
   })();
 
   window.uploadDashboardPdf = function(slug) {
