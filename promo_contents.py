@@ -150,12 +150,15 @@ SECTIONS = [
     },
     {
         "id": "sunum",
-        "title": "Kurum sunumu",
+        "title": "Kurum sunumu ve yatay katalog",
         "layout": "deck",
         "items": [
             _pdf("kurum-sunumu", "AcademicAR kurum sunumu",
                  "Tıp fakülteleri ve eğitim hastaneleri için genel tanıtım: modelin hazırlanması, tez ve kongrede kullanımı, "
                  "kurumsal yönetim, hasta verisinin korunması ve lisans. 10 slayt, 16:9.", 10),
+            _pdf("genel-katalog-yatay", "Genel katalog, yatay",
+                 "Bütün bilim dalları için platform tanıtımı: karekodla erişim, canlı sunum, kurumsal arşiv ve lisans "
+                 "seçenekleri. Ekranda okuma ve sunum için. 8 sayfa, A4 yatay.", 8, "genel-katalog-yatay-baski"),
         ],
     },
     {
