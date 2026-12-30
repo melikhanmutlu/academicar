@@ -126,7 +126,7 @@ from institutions import (
 from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
 from services.r2_mirror import _is_enabled as r2_mirror_enabled
 from services.r2_mirror import mirror_file, mirror_file_sync, mirror_directory, mirror_directory_sync, mirror_delete, ensure_local
-from services.r2_mirror import purge_hidden_versions
+from services.r2_mirror import delete_all_versions, list_offsite_objects, purge_hidden_versions
 from services.monitoring import init_error_monitoring
 from services import qr_assets
 from payments import (
@@ -1662,6 +1662,7 @@ def mirror_backup_archive(app: Flask, filename: str, attempts: int | None = None
         open(marker, "a").close()
     except OSError:
         logger.warning("Could not mark backup %s as unmirrored", filename, exc_info=True)
+    _make_offsite_room(app, filename)
     attempts = attempts or BACKUP_MIRROR_ATTEMPTS
     for attempt in range(attempts):
         if mirror_file_sync(path, f"admin_backups/{filename}"):
@@ -1676,6 +1677,42 @@ def mirror_backup_archive(app: Flask, filename: str, attempts: int | None = None
     if audit:
         log_audit("admin_backup_mirror_failed", resource_id=filename, details={"filename": filename})
     return False
+
+
+# Newest archives always kept offsite, however full the account is.
+BACKUP_OFFSITE_MIN_KEEP = 2
+
+
+def _make_offsite_room(app: Flask, filename: str) -> None:
+    """Delete the oldest offsite archives until the whole bucket plus
+    ``filename`` fits BACKUP_OFFSITE_CAPACITY_BYTES. Going by size, not by
+    refused uploads, matters: Backblaze checks the cap about once a day, so an
+    upload can still be refused for hours after room was made, and must not
+    cost more archives. Keeps the newest BACKUP_OFFSITE_MIN_KEEP, never deletes
+    an archive newer than ``filename``, and nothing if the bucket cannot be
+    listed."""
+    capacity = int(app.config.get("BACKUP_OFFSITE_CAPACITY_BYTES") or 0)
+    if capacity <= 0:
+        return
+    new_key = f"admin_backups/{filename}"
+    try:
+        objects = [row for row in list_offsite_objects("") if row["Key"] != new_key]
+        total = sum(row["Size"] or 0 for row in objects) + os.path.getsize(os.path.join(backup_folder(app), filename))
+        # Archive names carry their UTC time, so they sort by age.
+        archives = sorted(
+            (row for row in objects if row["Key"].startswith("admin_backups/") and row["Key"].endswith(".zip")),
+            key=lambda row: row["Key"],
+        )
+        for row in archives[:-BACKUP_OFFSITE_MIN_KEEP]:
+            if total <= capacity or row["Key"] > new_key:
+                break
+            delete_all_versions(row["Key"])
+            total -= row["Size"] or 0
+            name = row["Key"].rsplit("/", 1)[-1]
+            logger.info("Deleted the oldest offsite backup %s to make room for %s", name, filename)
+            log_audit("admin_backup_offsite_rotated", resource_id=name, details={"deleted": name, "for": filename})
+    except Exception:
+        logger.warning("Could not make room in the offsite mirror", exc_info=True)
 
 
 OFFSITE_PURGE_INTERVAL_SECONDS = 6 * 3600
@@ -1711,8 +1748,11 @@ def retry_unmirrored_backups(app: Flask) -> int:
 
 
 def ensure_daily_backup(app: Flask, created_by_user_id: int | None = None) -> str | None:
-    today_prefix = f"academic_ar_backup_{datetime.now(UTC).strftime('%Y%m%d')}"
-    if any(item["filename"].startswith(today_prefix) for item in list_backup_archives(app)):
+    """Make the scheduled archive when the newest one (on the volume or only
+    offsite) is BACKUP_INTERVAL_DAYS (default 7) calendar days old."""
+    interval = max(1, int(app.config.get("BACKUP_INTERVAL_DAYS") or 7))
+    made = [item["created_at"] for item in list_backup_archives(app)] + list(_read_backup_index(app).values())
+    if made and max(made).date() > (datetime.now(UTC) - timedelta(days=interval)).date():
         return None
     return create_backup_archive(app, created_by_user_id=created_by_user_id, reason="daily")
 
@@ -8411,6 +8451,7 @@ def register_routes(app: Flask) -> None:
         backup_skipped = latest_backup_skip() if admin_page == "backups" else None
         backup_failed = latest_backup_failure() if admin_page == "backups" else None
         backup_keep = int(app.config.get("BACKUP_RETENTION_COUNT") or 14)
+        backup_interval_days = max(1, int(app.config.get("BACKUP_INTERVAL_DAYS") or 7))
         backup_local_keep = min(backup_local_retention(app), backup_keep)
         backup_offsite = bool(r2_mirror_enabled()) if admin_page == "backups" else False
         backup_age_hours = (
@@ -8586,6 +8627,7 @@ def register_routes(app: Flask) -> None:
             backup_local_keep=backup_local_keep,
             backup_offsite=backup_offsite,
             backup_age_hours=backup_age_hours,
+            backup_interval_days=backup_interval_days,
             blog_posts=blog_posts,
             editing_post=editing_post,
             blog_form=blog_form,

@@ -161,6 +161,19 @@ def delete_all_versions(r2_key: str) -> None:
         client.delete_object(Bucket=_bucket(), Key=r2_key)
 
 
+def list_offsite_objects(prefix: str) -> list[dict]:
+    """Live objects under ``prefix`` (Key, LastModified, Size). Raises when
+    the provider cannot be reached, so callers can tell that apart from an
+    empty bucket."""
+    client = _get_client()
+    if client is None:
+        return []
+    rows = []
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix):
+        rows += [{k: row.get(k) for k in ("Key", "LastModified", "Size")} for row in page.get("Contents", [])]
+    return rows
+
+
 STALE_MULTIPART_SECONDS = 24 * 3600
 
 

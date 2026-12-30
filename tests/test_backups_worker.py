@@ -176,3 +176,120 @@ def test_purge_offsite_space_is_rate_limited(app, monkeypatch):
     assert app_module.purge_offsite_space() is None
     assert app_module.purge_offsite_space(force=True) == {"deleted": 0}
     assert len(calls) == 2
+
+
+def test_scheduled_backup_runs_weekly_by_default(app, monkeypatch):
+    import time as _time
+
+    from app import list_backup_archives, run_scheduled_backups
+
+    with app.app_context():
+        (name,) = _fake_archives(app, [1])
+        from app import backup_folder
+
+        path = os.path.join(backup_folder(app), name)
+        os.utime(path, (_time.time() - 3 * 86400,) * 2)
+        assert run_scheduled_backups(app) is None  # last one is 3 days old
+        os.utime(path, (_time.time() - 8 * 86400,) * 2)
+        os.remove(os.path.join(backup_folder(app), "backup_index.json"))  # it recorded the old time
+        assert run_scheduled_backups(app)
+        assert len(list_backup_archives(app)) == 2
+
+
+def test_daily_interval_is_still_possible(app, monkeypatch):
+    import time as _time
+
+    from app import backup_folder, run_scheduled_backups
+
+    monkeypatch.setitem(app.config, "BACKUP_INTERVAL_DAYS", 1)
+    with app.app_context():
+        (name,) = _fake_archives(app, [1])
+        os.utime(os.path.join(backup_folder(app), name), (_time.time() - 86400,) * 2)
+        assert run_scheduled_backups(app)
+
+
+def _offsite_bucket(app, monkeypatch, names, capacity, accepts=True):
+    """Fake offsite bucket: 3-byte archives plus one 4-byte model file."""
+    import app as app_module
+
+    bucket = {f"admin_backups/{name}": 3 for name in names}
+    bucket["converted/m/model.glb"] = 4
+
+    def upload(path, key):
+        if accepts:
+            bucket[key] = os.path.getsize(path)
+        return accepts
+
+    monkeypatch.setitem(app.config, "BACKUP_OFFSITE_CAPACITY_BYTES", capacity)
+    monkeypatch.setattr(app_module, "r2_mirror_enabled", lambda: True)
+    monkeypatch.setattr(app_module, "mirror_file_sync", upload)
+    monkeypatch.setattr(
+        app_module,
+        "list_offsite_objects",
+        lambda prefix: [{"Key": k, "Size": v} for k, v in bucket.items() if k.startswith(prefix)],
+    )
+    monkeypatch.setattr(app_module, "delete_all_versions", lambda key: bucket.pop(key))
+    monkeypatch.setattr(app_module.time, "sleep", lambda seconds: None)
+    return bucket
+
+
+OLD = [f"academic_ar_backup_2025120{day}-000000.zip" for day in (1, 2, 3, 4)]
+
+
+def _left(bucket):
+    return sorted(key.split("/")[-1] for key in bucket if key.startswith("admin_backups/"))
+
+
+def test_full_offsite_drops_the_oldest_archives_for_the_new_one(app, monkeypatch):
+    from app import mirror_backup_archive
+
+    with app.app_context():
+        bucket = _offsite_bucket(app, monkeypatch, OLD, capacity=13)
+        (new,) = _fake_archives(app, [5])
+        assert mirror_backup_archive(app, new) is True
+        assert _left(bucket) == OLD[2:] + [new]  # 4 + 3 * 3 = 13
+        assert "converted/m/model.glb" in bucket
+        assert AuditLog.query.filter_by(event_type="admin_backup_offsite_rotated").count() == 2
+
+
+def test_refused_upload_does_not_cost_more_archives(app, monkeypatch):
+    """Backblaze keeps refusing for hours after room was made."""
+    from app import mirror_backup_archive, retry_unmirrored_backups, unmirrored_backup_archives
+
+    with app.app_context():
+        bucket = _offsite_bucket(app, monkeypatch, OLD, capacity=16, accepts=False)
+        (new,) = _fake_archives(app, [5])
+        assert mirror_backup_archive(app, new) is False
+        for _ in range(5):
+            assert retry_unmirrored_backups(app) == 0
+        assert _left(bucket) == OLD[1:]
+        assert unmirrored_backup_archives(app) == [new]
+
+
+def test_rotation_always_keeps_the_newest_two(app, monkeypatch):
+    from app import mirror_backup_archive
+
+    with app.app_context():
+        bucket = _offsite_bucket(app, monkeypatch, OLD, capacity=1, accepts=False)
+        (new,) = _fake_archives(app, [5])
+        assert mirror_backup_archive(app, new) is False
+        assert _left(bucket) == OLD[2:]
+
+
+def test_nothing_is_deleted_when_it_fits_or_the_bucket_cannot_be_listed(app, monkeypatch):
+    import app as app_module
+    from app import mirror_backup_archive
+
+    with app.app_context():
+        bucket = _offsite_bucket(app, monkeypatch, OLD, capacity=100)
+        (new,) = _fake_archives(app, [5])
+        assert mirror_backup_archive(app, new) is True
+        assert _left(bucket) == OLD + [new]
+
+        def down(prefix):
+            raise ConnectionError("no route")
+
+        monkeypatch.setitem(app.config, "BACKUP_OFFSITE_CAPACITY_BYTES", 1)
+        monkeypatch.setattr(app_module, "list_offsite_objects", down)
+        mirror_backup_archive(app, new)
+        assert _left(bucket) == OLD + [new]

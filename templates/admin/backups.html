@@ -1,13 +1,13 @@
 {% extends "admin/base.html" %}
 {% block admin_title %}Backups{% endblock %}
-{% block admin_subtitle %}Daily and manual archives of the database and stored files.{% endblock %}
+{% block admin_subtitle %}Scheduled and manual archives of the database and stored files.{% endblock %}
 
 {% block admin_body %}
   <section id="backups" class="admin-section">
     <div class="admin-section-head">
       <div>
         <span>{{ backups|length }} {{ "archive" if backups|length == 1 else "archives" }}</span>
-        <p>Made daily by the worker. Keeps the newest {{ backup_keep }}{% if backup_offsite %} offsite and {{ backup_local_keep }} on this server{% endif %}.{% if backup_age_hours is not none %} Last backup: {{ backup_age_hours }} h ago.{% endif %}</p>
+        <p>Made {% if backup_interval_days == 1 %}daily{% else %}every {{ backup_interval_days }} days{% endif %} by the worker. Keeps the newest {{ backup_keep }}{% if backup_offsite %} offsite and {{ backup_local_keep }} on this server. When the offsite storage is full, the oldest offsite backup is deleted to make room{% endif %}.{% if backup_age_hours is not none %} Last backup: {{ backup_age_hours }} h ago.{% endif %}</p>
         {% if backup_requested %}<p class="admin-editor-note">Requested {{ backup_requested.timestamp.strftime("%Y-%m-%d %H:%M") }} UTC, the worker is building it.</p>
         {% elif backup_failed %}<p class="admin-editor-note">Last backup failed {{ backup_failed.timestamp.strftime("%Y-%m-%d %H:%M") }} UTC: {{ (backup_failed.details or {}).get("error") or "see the worker log" }}</p>
         {% elif backup_skipped %}<p class="admin-editor-note">Last backup skipped {{ backup_skipped.timestamp.strftime("%Y-%m-%d %H:%M") }} UTC: not enough disk space. Delete old archives.</p>{% endif %}

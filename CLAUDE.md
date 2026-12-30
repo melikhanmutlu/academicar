@@ -46,7 +46,7 @@ verification commands and read the output — evidence before claims:
 - Viewer layers: the worker calls `converters.layers.normalize_layers()` (one named material per part/structure, 2–64 layers) and stores `Model3D.layer_info`; layered GLBs are optimized with Draco only (`optimize_glb(keep_layers=True)`), because `gltf-transform optimize` merges same-coloured parts.
 - GLB output is optimized via `gltf-transform` (Draco geometry compression + webp textures) in `finalize_converted_glb()`. The optimizer is best-effort: if `gltf-transform` is unavailable the original GLB passes through unchanged.
 - `fbx2gltf` is pinned to 0.9.7-p1 (the project is effectively unmaintained upstream). Do not upgrade without testing.
-- Backups (database dump + stored files zip) are built by the worker (`run_scheduled_backups`): a daily archive plus admin "Create backup now" requests, keeping the newest `BACKUP_RETENTION_COUNT`. The web request only records the request.
+- Backups (database dump + stored files zip) are built by the worker (`run_scheduled_backups`): an archive every `BACKUP_INTERVAL_DAYS` (default 7) plus admin "Create backup now" requests, keeping the newest `BACKUP_RETENTION_COUNT`. Before an offsite (B2) upload the oldest offsite archives are deleted until the bucket fits `BACKUP_OFFSITE_CAPACITY_BYTES` (default 10 GB; the newest 2 always stay); deletes remove every B2 version. The web request only records the request.
 - Error monitoring: Sentry when `SENTRY_DSN` is set (web + worker). Uptime: `/health` (web + DB) and `/health/worker` (503 when queued jobs wait longer than `WORKER_STALL_MINUTES`).
 - Password sign-ups confirm their email (`User.email_verified_at`); domain-restricted institution invites require a confirmed address.
 

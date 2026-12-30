@@ -395,3 +395,21 @@ def test_purge_hidden_versions_frees_space(monkeypatch):
     assert result["live_bytes"] == 200
     assert fake.keys() == ["converted/m/model.glb"]
     assert fake.aborted == ["stale"]
+
+
+def test_list_offsite_objects_returns_live_keys(monkeypatch):
+    fake = _VersionedFakeClient()
+
+    def paginator(name):
+        class _P:
+            def paginate(self, Bucket, Prefix=""):
+                yield {"Contents": [{"Key": "admin_backups/a.zip", "LastModified": 1, "Size": 5}]}
+
+        return _P()
+
+    fake.get_paginator = paginator
+    monkeypatch.setattr(r2_mirror, "_get_client", lambda: fake)
+    monkeypatch.setattr(r2_mirror, "_bucket", lambda: "b")
+    assert r2_mirror.list_offsite_objects("admin_backups/") == [
+        {"Key": "admin_backups/a.zip", "LastModified": 1, "Size": 5}
+    ]

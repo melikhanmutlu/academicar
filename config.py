@@ -151,7 +151,12 @@ class Config:
     STUCK_JOB_TIMEOUT_SECONDS = int(os.environ.get("STUCK_JOB_TIMEOUT_SECONDS", 3600))
     # Admin backup archives the worker keeps (newest N, locally and offsite).
     BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", 14))
-    # How often the worker checks for today's archive / a manual request.
+    # Days between scheduled archives (1 = nightly).
+    BACKUP_INTERVAL_DAYS = int(os.environ.get("BACKUP_INTERVAL_DAYS", 7))
+    # Size the whole offsite bucket (backups + model files) is kept under by
+    # deleting the oldest archives. Default: Backblaze's free 10 GB. 0 = no limit.
+    BACKUP_OFFSITE_CAPACITY_BYTES = int(os.environ.get("BACKUP_OFFSITE_CAPACITY_BYTES", 10_000_000_000))
+    # How often the worker checks for a due archive / a manual request.
     BACKUP_CHECK_INTERVAL_SECONDS = int(os.environ.get("BACKUP_CHECK_INTERVAL_SECONDS", 60))
     # Archives kept on the volume itself. Unset = 2 when the offsite (R2/B2)
     # mirror is on, else BACKUP_RETENTION_COUNT; resolved at runtime by
