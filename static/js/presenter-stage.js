@@ -218,7 +218,7 @@ export function createStage(p) {
       const canvas = doc.createElement('canvas');
       await p.renderPage(slide.page, canvas, 900).catch(() => {});
       if (token !== deskToken) return;
-      parts.push(canvas);
+      parts.push(canvas, p.pageOver(slide, canvas, true));
       if (p.has3D(slide)) {
         const tag = doc.createElement('span');
         tag.className = 'p-tag';

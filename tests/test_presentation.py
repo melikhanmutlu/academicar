@@ -604,3 +604,52 @@ def test_dashboard_lists_talks(app, client):
     _new_talk(client, slug, start="blank", title="Congress 2027")
     html = client.get("/dashboard").get_data(as_text=True)
     assert "data-dashboard-talks" in html and "Congress 2027" in html
+
+
+def test_elements_placed_on_a_slide_are_kept_and_cleaned(app, client):
+    from presentation import clean_talk
+
+    png, other = f"talk_1_{'a' * 32}.png", f"talk_2_{'b' * 32}.png"
+    box = {"x": 10.123456, "y": 20, "w": 30, "h": 40}
+    items = [
+        {"type": "text", **box, "text": "Facet", "size": 7, "bold": True, "align": "center", "color": "red", "fill": "nope", "onclick": "x"},
+        {"type": "media", **box, "media": png, "loop": True}, {"type": "media", **box, "media": other},
+        {"type": "ellipse", **box, "color": "url(x)", "fill": "yellow", "weight": 0},
+        {"type": "arrow", "x": 1, "y": 2, "x2": 9999, "y2": 4, "weight": 9}, {"type": "line", "x": 1, "y": 2},
+        {"type": "rect", **box, "w": float("nan")}, {"type": "script", **box}, "junk",
+    ]
+    place = {"title": {**box, "s": 9}, "text": {"x": "1"}, "logo": box}
+    slides = [
+        {"layout": "text", "title": "A", "text": "", "items": items, "place": place},
+        {"layout": "page", "page": 1, "items": items[:1], "place": place},
+        {"layout": "model", "model_id": "m", "items": items, "place": place},
+        {"layout": "text", "title": "B", "text": "", "items": [items[0]] * 50},
+    ]
+    made, page, model, many = clean_talk({"slides": slides}, 1, {"m"}, attachment_id=1)["slides"]
+    assert [i["type"] for i in made["items"]] == ["text", "media", "ellipse", "arrow"]
+    text, media, ellipse, arrow = made["items"]
+    assert text == {"type": "text", "x": 10.12, "y": 20, "w": 30, "color": "red", "text": "Facet", "size": 7, "bold": True, "align": "center"}
+    assert media["media"] == png and media["loop"] is True
+    assert ellipse["color"] == "ink" and ellipse["fill"] == "yellow" and ellipse["weight"] == 0
+    assert arrow["x2"] == 200 and arrow["weight"] == 2
+    assert made["place"] == {"title": {"x": 10.12, "y": 20, "w": 30, "h": 40, "s": 3}}
+    assert len(page["items"]) == 1 and "place" not in page
+    assert "items" not in model and "place" not in model
+    assert len(many["items"]) == 40
+
+
+def test_viewer_link_serves_pictures_placed_on_a_slide(app, client):
+    _, paper_id, slug = _make_model(app)
+    aid = _attachment(app, paper_id)
+    _login(client)
+    base = f"/p/{slug}/materials/{aid}/present"
+    names = [client.post(f"{base}/media", data={"file": (io.BytesIO(_png()), "a.png", "image/png")}).get_json()["name"] for _ in range(2)]
+    item = {"type": "media", "x": 5, "y": 5, "w": 20, "h": 20}
+    slides = [
+        {"layout": "text", "title": "Shown", "text": "", "items": [{**item, "media": names[0]}]},
+        {"layout": "text", "title": "Kept back", "text": "", "skip": True, "items": [{**item, "media": names[1]}]},
+    ]
+    client.post(f"{base}/slides", json={"page_count": 2, "slides": slides})
+    path = "/t/" + client.post(f"{base}/share", json={"on": True}).get_json()["url"].split("/t/")[1]
+    visitor = app.test_client()
+    assert [visitor.get(f"{path}/media/{name}").status_code for name in names] == [200, 404]

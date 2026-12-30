@@ -101,12 +101,27 @@
  ],
  "js/presenter-edit.js": [
   ".is-before, .is-after",
+  ".p-slide .p-canvas",
   "Escape",
   "Files",
   "Keep open on the next {0}",
   "Sonraki {0} slaytta da açık kalsın",
   "input, textarea",
+  "input, textarea, [contenteditable]",
   "{0} slides"
+ ],
+ "js/presenter-items.js": [
+  ".p-slide:not(.is-leaving) .p-canvas",
+  ".p-stroke, .p-grab",
+  ".p-text > :not(h2)",
+  ".p-text h2",
+  "Backspace",
+  "Delete",
+  "Enter",
+  "Escape",
+  "img, video",
+  "input, textarea, select, [contenteditable], dialog",
+  "p-guide is-{0}"
  ],
  "js/presenter-pdf.js": [
   "#talk-print { position:fixed; left:0; top:0; width:{0}px; z-index:-5; visibility:hidden; pointer-events:none; } .t-page { position:relative; box-sizing:border-box; width:{1}px; height:{2}px; overflow:hidden; background:#fff; display:flex; break-after:page; break-inside:avoid; } .t-page:last-child { break-after:auto; } .t-page > * { flex:1 1 0; min-width:0; height:100%; } .t-page canvas { object-fit:contain; } .t-page img.t-view { object-fit:cover; background:#fff; } .t-page .p-slide { box-shadow:none; } .t-page .is-waiting { opacity:1 !important; visibility:visible !important; } @media print { @page { size:{3}px {4}px; margin:0; } html, body { height:auto !important; overflow:visible !important; background:#fff !important; } body > :not(#talk-print) { display:none !important; } #talk-print { position:static; visibility:visible; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }"
@@ -135,6 +150,7 @@
   "Enter",
   "Escape",
   "Home",
+  "M0 0L5 2.5L0 5Z",
   "PDF failed",
   "PageDown",
   "PageUp",
@@ -142,9 +158,12 @@
   "button, a, [role=\"button\"]",
   "dialog, .p-share",
   "fullscreen; xr-spatial-tracking",
+  "p-canvas is-fixed",
   "p-media is-3d",
   "p-offline {0}",
+  "p-over is-made",
   "p-slide is-made is-{0}",
+  "p-text is-placed{0}",
   "select, input, textarea",
   "select, input, textarea, [contenteditable]"
  ],

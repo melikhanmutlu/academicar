@@ -21,7 +21,7 @@ export function createEditor(p) {
   const panel = $('edit-panel');
   const menu = $('layout-menu');
   const pageThumbs = new Map(); // page -> canvas
-  const editor = { open: false, toggle, shown, stepped };
+  const editor = { open: false, toggle, shown, stepped, key: (event) => items.key(event) };
 
   // ---- undo ----
   let past = [p.talkJson()];
@@ -56,7 +56,7 @@ export function createEditor(p) {
   $('undo-btn').addEventListener('click', () => travel(-1));
   $('redo-btn').addEventListener('click', () => travel(1));
   window.addEventListener('keydown', (event) => {
-    if (!editor.open || !(event.ctrlKey || event.metaKey) || event.target.closest?.('input, textarea')) return;
+    if (!editor.open || !(event.ctrlKey || event.metaKey) || event.target.closest?.('input, textarea, [contenteditable]')) return;
     const key = event.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     event.preventDefault();
@@ -77,7 +77,7 @@ export function createEditor(p) {
       copy.width = drawn.width;
       copy.height = drawn.height;
       copy.getContext('2d').drawImage(drawn, 0, 0);
-      box.append(copy);
+      box.append(copy, p.pageOver(slide, copy, true));
     } else {
       const el = document.createElement('div');
       box.append(el);
@@ -100,7 +100,7 @@ export function createEditor(p) {
     const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' ? pageThumbs.get(slide.page)?.dataset.ready : [p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -238,6 +238,8 @@ export function createEditor(p) {
     else { delete kept.steps; delete kept.motion; }
     if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
     if (kept.layout !== 'qr') delete kept.target;
+    if (kept.layout !== slide.layout) delete kept.place; // the new layout brings its own places
+    if (['model', 'compare'].includes(kept.layout)) delete kept.items;
     if (!['text_media', 'media'].includes(kept.layout)) { delete kept.media; delete kept.loop; }
     Object.keys(slide).forEach((key) => delete slide[key]);
     Object.assign(slide, kept);
@@ -253,13 +255,6 @@ export function createEditor(p) {
   $('slide-notes').addEventListener('input', () => change((slide) => {
     if ($('slide-notes').value) slide.notes = $('slide-notes').value; else delete slide.notes;
   }, { field: 'notes' }));
-  // A click on the slide leads to the field behind it.
-  $('slide-pane').addEventListener('click', (event) => {
-    if (!editor.open || p.presenting) return;
-    const field = event.target.closest('[data-field]')?.dataset.field;
-    if (field === 'media') $('media-file').click();
-    else if (field) $(`slide-${field}`).focus();
-  });
 
   // ---- pictures and videos ----
   const mediaStatus = $('media-status');
@@ -297,6 +292,8 @@ export function createEditor(p) {
     }
   }
 
+  const items = p.createItems(p, change, upload);
+
   async function place(file) {
     const target = p.current; // the person may move on while it uploads
     const wants = target && ['text_media', 'media'].includes(target.layout);
@@ -328,7 +325,13 @@ export function createEditor(p) {
     stage.classList.remove('is-dropping');
     if (!editor.open || !event.dataTransfer.files.length) return;
     event.preventDefault();
-    for (const file of [...event.dataTransfer.files]) await place(file); // several files: a slide each, in order
+    const files = [...event.dataTransfer.files];
+    // On a slide's empty picture: into it. Elsewhere on a slide: an element where it was
+    // dropped. Beside the slide, or on one without room: a slide for each file, in order.
+    const sheet = event.target.closest('.p-slide .p-canvas');
+    const waits = ['text_media', 'media'].includes(p.current?.layout) && !p.current.media;
+    if (sheet && !waits && !['model', 'compare'].includes(p.current?.layout)) await items.drop(files, event);
+    else for (const file of files) await place(file);
   });
 
   // ---- the 3D viewer ----
@@ -617,6 +620,7 @@ export function createEditor(p) {
     }
     $('logo-choose').textContent = p.deck.logo ? 'Replace logo' : 'Add a logo';
     show('logo-remove', Boolean(p.deck.logo));
+    items.shown(slide);
   }
 
   function stepped(step) {

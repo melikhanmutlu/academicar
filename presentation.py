@@ -25,6 +25,7 @@ import hmac
 import io
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -65,6 +66,13 @@ MAX_NOTES = 4000
 LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "references", "qr")
 VIEWER_LAYOUTS = ("page", "text", "model")  # may carry the viewer; "compare" carries two
 QR_TARGETS = ("project", "talk")
+# Elements placed on a slide by hand, and where the layout's own parts were moved to.
+ITEM_TYPES = ("text", "media", "rect", "ellipse", "line", "arrow")
+ITEM_COLORS = ("ink", "soft", "accent", "white", "black", "red", "yellow", "green", "blue")
+ITEM_ALIGNS = ("center", "right")
+MOVABLE_PARTS = ("title", "text", "media", "qr")
+MAX_ITEMS = 40
+MAX_ITEM_TEXT = 1000
 MOTIONS = ("turn", "closer", "sweep", "explode")
 TRANSITIONS = ("none", "fade", "push")
 MOVE_SPEEDS = ("none", "fast", "normal", "slow")
@@ -266,6 +274,9 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     set with "Use the view on screen" (``clean_view(model_id, state)`` whitelists
     it). ``qr`` shows the code of its ``target``: "project", "talk" (the viewer
     link) or a model id.
+    ``items`` (any layout with a slide of its own) are elements placed by hand
+    (``_clean_item``), ``place`` the boxes of the layout's own parts once they
+    were moved; both in percent of the slide.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -336,6 +347,20 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             ]
             if steps:
                 slide["steps"] = steps
+        if layout not in ("model", "compare"):
+            given = item.get("items") if isinstance(item.get("items"), list) else []
+            items = [i for i in (_clean_item(i, media) for i in given[:MAX_ITEMS]) if i]
+            if items:
+                slide["items"] = items
+            if layout != "page" and isinstance(item.get("place"), dict):
+                place = {part: _numbers(item["place"].get(part), "xywh") for part in MOVABLE_PARTS}
+                place = {part: box for part, box in place.items() if box}
+                for part in ("title", "text"):  # its own text size, 1 = the layout's
+                    size = _number(item["place"][part].get("s"), 0.3, 3) if part in place else None
+                    if size:
+                        place[part]["s"] = size
+                if place:
+                    slide["place"] = place
         slides.append(slide)
 
     given = raw.get("deck") if isinstance(raw.get("deck"), dict) else {}
@@ -346,6 +371,68 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
     return {"v": 2, "deck": deck, "slides": slides}
+
+
+def _number(value, low, high) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return round(min(high, max(low, value)), 2)
+
+
+def _numbers(raw, keys) -> dict | None:
+    """The named numbers of a box or a line, in percent of the slide."""
+    if not isinstance(raw, dict):
+        return None
+    box = {}
+    for key in keys:
+        box[key] = _number(raw.get(key), *((1, 200) if key in ("w", "h") else (-100, 200)))
+        if box[key] is None:
+            return None
+    return box
+
+
+def _clean_item(raw, media) -> dict | None:
+    """One element on a slide. ``text``: ``x y w`` (as tall as its text) and its
+    ``size`` in percent of the slide's height. ``media``, ``rect``, ``ellipse``:
+    ``x y w h``. ``line`` and ``arrow``: from ``x y`` to ``x2 y2``."""
+    kind = raw.get("type") if isinstance(raw, dict) else None
+    if kind not in ITEM_TYPES:
+        return None
+    line = kind in ("line", "arrow")
+    box = _numbers(raw, ("x", "y", "x2", "y2") if line else ("x", "y", "w") if kind == "text" else ("x", "y", "w", "h"))
+    if not box:
+        return None
+    item = {"type": kind, **box}
+    if kind == "media":
+        item["media"] = media(raw.get("media"))
+        if not item["media"]:
+            return None
+        if raw.get("loop") is True:
+            item["loop"] = True
+        return item
+    item["color"] = raw["color"] if raw.get("color") in ITEM_COLORS else "ink"
+    if not line and raw.get("fill") in ITEM_COLORS:
+        item["fill"] = raw["fill"]
+    if kind == "text":
+        item["text"] = raw["text"][:MAX_ITEM_TEXT] if isinstance(raw.get("text"), str) else ""
+        item["size"] = _number(raw.get("size"), 1, 40) or 5
+        if raw.get("bold") is True:
+            item["bold"] = True
+        if raw.get("align") in ITEM_ALIGNS:
+            item["align"] = raw["align"]
+    else:
+        item["weight"] = raw["weight"] if raw.get("weight") in (0, 1, 2, 3) and not isinstance(raw["weight"], bool) else 2
+    return item
+
+
+def talk_files(talk: dict | None) -> set[str]:
+    """The pictures and videos a talk shows."""
+    talk = talk or {}
+    slides = talk.get("slides", [])
+    return {name for name in (
+        talk.get("deck", {}).get("logo"), *(s.get("media") for s in slides),
+        *(i.get("media") for s in slides for i in s.get("items", [])),
+    ) if name}
 
 
 def _talk_models(project: Paper, attachment: ProjectAttachment, raw=None) -> tuple[list[Model3D], list[Model3D]]:
@@ -1072,7 +1159,7 @@ def shared_talk_media(key, name):
     talk, models = _public_talk(attachment)
     if name.startswith("qr-"):
         return _shared_response(_qr_image(project, attachment, name, models))
-    if name not in {(talk or {}).get("deck", {}).get("logo"), *(s.get("media") for s in (talk or {}).get("slides", []))}:
+    if name not in talk_files(talk):
         abort(404)
     return _shared_response(_media_file(attachment, name))
 

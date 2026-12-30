@@ -65,7 +65,7 @@ export function createCheck(p) {
     const slidesRow = row('Slides');
     const shown = p.slides.filter((slide) => !slide.skip);
     const empty = shown.filter(p.hasNothing);
-    const bare = shown.filter((slide) => ['text', 'text_media'].includes(slide.layout) && !slide.text?.trim() && !slide.media && !p.has3D(slide));
+    const bare = shown.filter((slide) => ['text', 'text_media'].includes(slide.layout) && !slide.text?.trim() && !slide.media && !p.itemsOf(slide).length && !p.has3D(slide));
     const lost = shown.filter((slide) => p.lostModel(slide));
     if (shown.length === empty.length) settle(slidesRow, 'bad', 'There is nothing to show yet.');
     else if (lost.length) settle(slidesRow, 'bad', `A model is missing on slide ${numbers(lost)}. It was deleted, or its access has ended.`, goTo(lost[0]));
@@ -95,7 +95,7 @@ export function createCheck(p) {
         if (old()) return;
         if (!ok) broken.push(name);
       }
-      const slides = p.slides.filter((slide) => broken.includes(slide.media || p.qrName(slide)));
+      const slides = p.slides.filter((slide) => p.filesOf(slide).some((name) => broken.includes(name)));
       if (!broken.length) settle(set, 'ok', `${plural(names.length, 'file')} open in this browser`);
       else settle(set, 'bad', slides.length ? `The file on slide ${numbers(slides)} does not open in this browser.` : 'The logo does not open.', slides[0] && goTo(slides[0]));
     }

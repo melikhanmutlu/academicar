@@ -63,7 +63,8 @@ const has3D = (slide) => Boolean(ownModel(slide) || heldFrom(slide));
 // A QR slide's code comes from the site like a picture; the viewer link may be off.
 const qrName = (slide) => (slide.layout === 'qr' && (slide.target !== 'talk' || data.links.talk) ? `qr-${slide.target}.png` : null);
 const qrLink = (slide) => data.links[slide.target] || modelsById[slide.target]?.link || '';
-const hasNothing = (slide) => (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
+const itemsOf = (slide) => slide?.items || [];
+const hasNothing = (slide) => !itemsOf(slide).some((item) => item.type !== 'text' || item.text.trim()) && (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
   : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
     : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
 
@@ -184,6 +185,71 @@ function mediaElement(slide, thumb) {
   return box;
 }
 
+// ---- elements placed by hand ----
+// Everything on such a slide keeps its place inside one fixed shape: 16:9, or
+// half of it where the viewer stands beside the slide.
+const placed = (slide) => Boolean(itemsOf(slide).length || slide.place);
+const canvasShape = (slide) => (has3D(slide) ? 8 / 9 : 16 / 9);
+let heads = 0; // every arrow head needs a name of its own
+const SVG = 'http://www.w3.org/2000/svg';
+const percent = (el, box) => {
+  for (const [key, side] of [['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height']]) if (box[key] !== undefined) el.style[side] = `${box[key]}%`;
+};
+
+function itemElement(item, n, thumb) {
+  let el = document.createElement('div');
+  if (item.type === 'media') el = mediaElement(item, thumb);
+  else if (item.type === 'line' || item.type === 'arrow') {
+    // Drawn over the whole slide: only the stroke itself takes the pointer.
+    el = document.createElementNS(SVG, 'svg');
+    const line = (name) => {
+      const stroke = document.createElementNS(SVG, 'line');
+      stroke.setAttribute('class', name);
+      for (const [key, value] of [['x1', item.x], ['y1', item.y], ['x2', item.x2], ['y2', item.y2]]) stroke.setAttribute(key, `${value}%`);
+      return stroke;
+    };
+    const stroke = line('p-stroke');
+    if (item.type === 'arrow') {
+      const head = document.createElementNS(SVG, 'marker');
+      const tip = document.createElementNS(SVG, 'path');
+      heads += 1;
+      head.id = `p-head-${heads}`;
+      for (const [key, value] of [['orient', 'auto'], ['markerWidth', 5], ['markerHeight', 5], ['refX', 1], ['refY', 2.5], ['viewBox', '0 0 5 5']]) head.setAttribute(key, value);
+      tip.setAttribute('d', 'M0 0L5 2.5L0 5Z');
+      head.append(tip);
+      el.append(head);
+      stroke.setAttribute('marker-end', `url(#${head.id})`);
+    }
+    el.append(stroke, line('p-grab'));
+  } else if (item.type === 'text') {
+    el.textContent = item.text || (isEditing() && !thumb ? 'Text' : '');
+    el.classList.toggle('is-empty', !item.text);
+    el.style.setProperty('--size', item.size);
+  }
+  el.classList.add('p-item', `is-${item.type}-item`);
+  el.dataset.item = n;
+  if (item.color) el.dataset.color = item.color;
+  if (item.fill) el.dataset.fill = item.fill;
+  if (item.weight !== undefined) el.dataset.weight = item.weight;
+  if (item.bold) el.classList.add('is-bold');
+  if (item.align) el.style.textAlign = item.align;
+  if (!item.type.match(/line|arrow/)) percent(el, item);
+  return el;
+}
+
+// The elements on a PDF page, over its picture.
+function pageOver(slide, canvas, thumb = false) {
+  const over = document.createElement('div');
+  over.className = 'p-over is-made';
+  Object.assign(over.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
+  const box = document.createElement('div');
+  box.className = 'p-canvas is-fixed';
+  box.style.setProperty('--shape', canvas.width / canvas.height);
+  box.append(...itemsOf(slide).map((item, n) => itemElement(item, n, thumb)));
+  over.append(box);
+  return over;
+}
+
 // A slide made here, drawn in its box: the same for the stage and a thumbnail
 // (every size in it follows the box).
 function drawMade(slide, el, { thumb = false, final = false } = {}) {
@@ -193,6 +259,12 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
   el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
   Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent, font: deck.font });
   const parts = [];
+  const sheet = document.createElement('div'); // what the slide's own parts and elements stand on
+  sheet.className = 'p-canvas';
+  if (placed(slide) || (isEditing() && !thumb && !final && !['model', 'compare'].includes(slide.layout))) {
+    sheet.classList.add('is-fixed');
+    sheet.style.setProperty('--shape', canvasShape(slide));
+  }
   const text = document.createElement('div');
   text.className = 'p-text';
   const lines = linesOf(slide);
@@ -245,6 +317,8 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     if (['model', 'compare'].includes(slide.layout)) parts.shift();
     el.classList.add('has-3d');
   }
+  movePlaced(slide, text, parts);
+  parts.push(...itemsOf(slide).map((item, n) => itemElement(item, n, thumb)));
   if (deck.logo) {
     const logo = new Image();
     logo.className = 'p-logo';
@@ -252,15 +326,44 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     mediaUrl(deck.logo).then((url) => { logo.src = url; }).catch(() => logo.remove());
     parts.push(logo);
   }
-  el.replaceChildren(...parts);
+  sheet.append(...parts.filter((part) => !part.classList.contains('is-3d')));
+  el.replaceChildren(sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
   fitText(el);
 }
 
+// The layout's own parts, where they were dragged to: title and text each get
+// a box of their own instead of sharing one.
+function movePlaced(slide, text, parts) {
+  if (!slide.place) return;
+  const { title, text: body, ...boxes } = slide.place;
+  for (const [box, nodes] of [[title, [...text.children].filter((node) => node.localName === 'h2')], [body, [...text.children].filter((node) => node.localName !== 'h2')]]) {
+    if (!box || !nodes.length) continue;
+    const own = document.createElement('div');
+    own.className = `p-text is-placed${box === title ? ' is-heading' : ''}`;
+    own.dataset.part = box === title ? 'title' : 'text';
+    own.append(...nodes);
+    if (box.s) own.dataset.scale = box.s; // its own text size
+    percent(own, box);
+    parts.push(own);
+  }
+  if (!text.childElementCount && parts.includes(text)) parts.splice(parts.indexOf(text), 1);
+  for (const [name, box] of Object.entries(boxes)) {
+    const part = parts.find((node) => node.classList.contains(name === 'qr' ? 'p-qr' : 'p-media') && !node.classList.contains('is-3d'));
+    if (!part) continue;
+    part.classList.add('is-placed');
+    part.dataset.part = name;
+    percent(part, box);
+  }
+}
+
 function fitText(el) {
-  // Long text shrinks until it fits its slide.
-  const box = el?.querySelector('.p-text');
-  if (!box || !box.clientHeight) return;
-  for (let fit = 1; fit >= 0.25; fit -= 0.05) {
+  el?.querySelectorAll('.p-text').forEach(fitBox);
+}
+
+function fitBox(box) {
+  // Long text shrinks until it fits its box.
+  if (!box.clientHeight) return;
+  for (let fit = Number(box.dataset.scale) || 1; fit >= 0.25; fit -= 0.05) {
     box.style.setProperty('--fit', fit.toFixed(2));
     if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1) break;
   }
@@ -340,7 +443,8 @@ async function show(i, atStep) {
     canvas.setAttribute('aria-label', `Page ${slide.page}`);
     await renderPage(slide.page, canvas, el.clientWidth || 1280, el.clientHeight);
     if (token !== renderToken) return;
-    el.replaceChildren(canvas);
+    el.replaceChildren(canvas, pageOver(slide, canvas));
+    el.classList.toggle('is-editing', isEditing());
   } else {
     drawMade(slide, el);
     revealLines(slide);
@@ -351,11 +455,12 @@ async function show(i, atStep) {
   stageTools?.changed();
 }
 
+const filesOf = (slide) => [slide.media || qrName(slide), ...itemsOf(slide).map((item) => item.media)].filter(Boolean);
 let preloadTimer = null;
 function preloadAround(i) {
   // The next pictures at once; the next model's viewer once this slide has
   // settled, but not on phones, where another 3D view costs too much memory.
-  for (const slide of sequence.slice(i + 1, i + 3)) if (slide.media) mediaUrl(slide.media).catch(() => {});
+  for (const slide of sequence.slice(i + 1, i + 3)) filesOf(slide).forEach((name) => mediaUrl(name).catch(() => {}));
   clearTimeout(preloadTimer);
   if (layoutMode === 'slide' || matchMedia('(pointer: coarse)').matches) return;
   preloadTimer = setTimeout(() => {
@@ -704,10 +809,11 @@ function handleKey(key) {
 
 window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target.closest?.('select, input, textarea')) return;
+  if (event.target.closest?.('select, input, textarea, [contenteditable]')) return;
   if (event.target.closest?.('dialog, .p-share')) return;
   if (event.target.closest?.('.p-edit, .p-rail') && [' ', 'Enter'].includes(event.key)) return;
   if (event.target === divider && event.key.startsWith('Arrow')) return;
+  if (isEditing() && editor.key(event)) return; // moves the chosen element
   if (handleKey(event.key)) {
     event.preventDefault();
     event.stopPropagation();
@@ -794,8 +900,11 @@ const lostModel = (slide) => [slide.model_id, slide.b?.model_id].some((id) => id
 
 async function toggleEditor(open = !editor?.open) {
   if (!editor) {
-    const { createEditor } = await import(data.editor_js);
+    const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
+      createItems, pageOver, itemsOf, percent, fitText,
+      get editing() { return isEditing(); },
+      redraw() { show(index); },
       data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
       qrLink, notify,
       // What the viewer on screen shows now: side 0, or 1 for the second of two.
@@ -817,6 +926,9 @@ async function toggleEditor(open = !editor?.open) {
         const talk = JSON.parse(json);
         deck = { ...DECK, ...talk.deck };
         slides = talk.slides.map(withKey);
+        // The slide on screen stays the same one: it changes in place, without a slide change.
+        const here = slides[Math.min(index, slides.length - 1)];
+        if (here) here._k = shownKey;
       },
       ensureSplit() {
         if (layoutMode === 'slide') { layoutMode = 'split'; rememberSplit(); }
@@ -843,7 +955,7 @@ function setOffline(state, text) {
   offlineStatus.querySelector('span').textContent = text;
 }
 
-const mediaNames = () => [...new Set([deck.logo, ...slides.map((s) => s.media || qrName(s))].filter(Boolean))];
+const mediaNames = () => [...new Set([deck.logo, ...slides.flatMap(filesOf)].filter(Boolean))];
 
 function viewerModels() {
   const bound = slides.flatMap((s) => [s.model_id, s.b?.model_id]);
@@ -1016,7 +1128,7 @@ document.getElementById('check-btn')?.addEventListener('click', async () => {
   if (!checker) {
     const { createCheck } = await import(data.check_js);
     checker = createCheck({
-      mediaNames, mediaUrl, isVideo, hasNothing, has3D, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
+      filesOf, itemsOf, mediaNames, mediaUrl, isVideo, hasNothing, has3D, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
       packaged: Boolean(data.package), qrName,
       qrProblem: (slide) => (slide.layout !== 'qr' ? '' : slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so the QR slide is left out.'
         : slide.target !== 'talk' && (modelsById[slide.target] ? modelsById[slide.target].private : data.private) ? 'The project is private: phones that scan the code cannot open it.' : ''),
@@ -1087,7 +1199,7 @@ pdfBtn?.addEventListener('click', async () => {
     const { printTalk } = await import(data.pdf_js);
     await printTalk({
       slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)),
-      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, openViewer, isVideo, theme: deck.theme,
+      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, theme: deck.theme,
       progress: (text) => setOffline('busy', text),
     });
   } catch (error) {
@@ -1135,7 +1247,7 @@ async function start() {
   try {
     const { createStage } = await import(data.stage_js);
     stageTools = createStage({
-      stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify,
+      stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify,
       get deck() { return deck; },
       get sequence() { return sequence; },
       get current() { return sequence[index]; },

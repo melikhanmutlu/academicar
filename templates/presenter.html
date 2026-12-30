@@ -71,7 +71,8 @@
     /* A slide made here: every size follows its own box (cqw / cqmin), so it
        reads the same full screen, beside the viewer and as a thumbnail; --fit
        shrinks long text. */
-    .p-slide.is-made { container-type:size; background:var(--s-bg); color:var(--s-ink); --s-bg:#fff; --s-ink:#202020; --s-soft:#4a4a4a; --s-line:#e8e8e8; --s-accent:#ff682c; }
+    .p-slide.is-made { container-type:size; background:var(--s-bg); color:var(--s-ink); }
+    .is-made { --s-bg:#fff; --s-ink:#202020; --s-soft:#4a4a4a; --s-line:#e8e8e8; --s-accent:#ff682c; }
     .is-made[data-theme="paper"] { --s-bg:#f7f3ea; --s-ink:#2a2620; --s-soft:#5c5548; --s-line:#e4dccb; }
     .is-made[data-theme="dark"] { --s-bg:#141414; --s-ink:#f7f7f7; --s-soft:#bdbdbd; --s-line:#333; }
     .is-made[data-theme="navy"] { --s-bg:#10203c; --s-ink:#f4f7fc; --s-soft:#b9c6dc; --s-line:#2b3f63; }
@@ -135,6 +136,59 @@
     .is-text.has-3d .p-text { right:50%; padding-right:2cqw; }
     .is-compare .p-media.is-3d { right:50%; border-right:1cqw solid #fff; }
     .is-compare .p-media.is-3d + .p-media.is-3d { left:50%; right:0; border:0; }
+    /* The sheet a slide's parts stand on. With elements placed by hand it keeps
+       one shape (--shape), so they stay where they were put on any screen. */
+    .p-canvas { position:absolute; inset:0; container-type:size; }
+    .p-canvas.is-fixed { inset:auto; left:50%; top:50%; width:min(100cqw, 100cqh * var(--shape)); aspect-ratio:var(--shape); transform:translate(-50%, -50%); }
+    .has-3d > .p-canvas.is-fixed { left:25%; width:min(50cqw, 100cqh * var(--shape)); }
+    .is-text.has-3d .is-fixed .p-text { right:0; padding-right:7cqw; }
+    .p-over { position:absolute; inset:0; container-type:size; pointer-events:none; }
+    .is-made .p-text.is-placed { inset:auto; overflow:visible; padding:0; box-sizing:border-box; justify-content:flex-start; }
+    .is-media .p-text.is-placed { padding:1.5cqmin 2.5cqmin; background:rgba(0,0,0,.62); pointer-events:auto; }
+    .is-title .p-text.is-placed:not(.is-heading)::before { content:none; }
+    .p-qr.is-placed { transform:none; right:auto; aspect-ratio:auto; }
+    .is-made .p-media.is-placed { inset:auto; }
+    .is-made .p-item { position:absolute; inset:auto; box-sizing:border-box; z-index:1; pointer-events:auto; }
+    [data-color] { --i-color:var(--s-ink, #202020); } [data-fill] { --i-fill:var(--s-ink); }
+    [data-color="soft"] { --i-color:var(--s-soft, #4a4a4a); } [data-fill="soft"] { --i-fill:var(--s-soft); }
+    [data-color="accent"] { --i-color:var(--s-accent, #ff682c); } [data-fill="accent"] { --i-fill:var(--s-accent); }
+    [data-color="white"] { --i-color:#fff; } [data-fill="white"] { --i-fill:#fff; }
+    [data-color="black"] { --i-color:#111; } [data-fill="black"] { --i-fill:#111; }
+    [data-color="red"] { --i-color:#d92d20; } [data-fill="red"] { --i-fill:#d92d20; }
+    [data-color="yellow"] { --i-color:#f5c518; } [data-fill="yellow"] { --i-fill:#f5c518; }
+    [data-color="green"] { --i-color:#1f9254; } [data-fill="green"] { --i-fill:#1f9254; }
+    [data-color="blue"] { --i-color:#2f6fed; } [data-fill="blue"] { --i-fill:#2f6fed; }
+    [data-weight="0"] { --i-line:0cqh; } [data-weight="1"] { --i-line:.3cqh; } [data-weight="2"] { --i-line:.7cqh; } [data-weight="3"] { --i-line:1.4cqh; }
+    .is-text-item { font-size:calc(var(--size) * 1cqh); line-height:1.25; color:var(--i-color); background:var(--i-fill, none); white-space:pre-wrap; overflow-wrap:anywhere; outline:0; }
+    .is-text-item[data-fill] { padding:.3em .5em; }
+    .is-text-item.is-bold { font-weight:700; }
+    .is-text-item.is-empty { color:var(--s-soft); opacity:.6; }
+    .is-rect-item, .is-ellipse-item { border:var(--i-line) solid var(--i-color); background:var(--i-fill, none); }
+    .is-ellipse-item { border-radius:50%; }
+    .is-made svg.p-item { left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .p-stroke { stroke:var(--i-color); stroke-width:var(--i-line); }
+    .p-item marker { overflow:visible; }
+    .p-item marker path { fill:var(--i-color); }
+    .p-grab { stroke:transparent; stroke-width:max(3cqh, 18px); }
+    /* Editing: everything on the slide can be taken and moved. */
+    .is-editing .p-canvas { touch-action:none; user-select:none; -webkit-user-select:none; }
+    .is-editing :is(.p-item, .p-media, .p-qr, .p-text > *, .p-text.is-placed) { cursor:move; }
+    .is-editing :is(.p-item, .p-media, .p-qr) > :is(img, video) { pointer-events:none; }
+    .is-editing .p-grab { pointer-events:stroke; cursor:move; }
+    .is-editing [contenteditable] { cursor:text; user-select:text; -webkit-user-select:text; }
+    .p-select { position:absolute; z-index:5; box-sizing:border-box; outline:2px solid #2f6fed; pointer-events:none; }
+    .p-select.is-line { inset:0; outline:0; }
+    .p-select.is-typing { outline-style:dashed; outline-width:1px; }
+    .p-select i { position:absolute; width:11px; height:11px; margin:-5.5px; box-sizing:border-box; border:2px solid #2f6fed; border-radius:50%; background:#fff; pointer-events:auto; }
+    .p-select i::after { content:""; position:absolute; inset:-8px; }
+    .p-select.is-low i::after { inset:-3px; }
+    .p-select [data-handle="n"], .p-select [data-handle="s"] { cursor:ns-resize; }
+    .p-select [data-handle="e"], .p-select [data-handle="w"] { cursor:ew-resize; }
+    .p-select [data-handle="nw"], .p-select [data-handle="se"] { cursor:nwse-resize; }
+    .p-select [data-handle="ne"], .p-select [data-handle="sw"] { cursor:nesw-resize; }
+    .p-select [data-handle="start"], .p-select [data-handle="end"] { cursor:crosshair; }
+    .p-guide { position:absolute; z-index:4; background:#e0359b; pointer-events:none; }
+    .p-guide.is-left { top:0; bottom:0; width:1px; } .p-guide.is-top { left:0; right:0; height:1px; }
     .p-msg { max-width:440px; text-align:center; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px; }
     .p-msg strong { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
     /* The arrows keep one place on every slide: what comes and goes sits on either side of them. */
@@ -205,6 +259,13 @@
     .p-swatches button[aria-pressed="true"] { outline:2px solid var(--ink); outline-offset:2px; }
     #deck-theme button { width:52px; height:32px; border-radius:6px; font-size:13px; font-weight:600; }
     #deck-accent button { width:26px; height:26px; border-radius:50%; background:var(--s-accent, #ff682c); border-color:transparent; }
+    #item-color, #item-fill { gap:6px; }
+    #item-color button, #item-fill button { width:22px; height:22px; border-radius:50%; background:var(--i-color); }
+    #item-fill .is-none { background:linear-gradient(to top right, #fff 46%, #d92d20 46% 54%, #fff 54%); }
+    .p-adds { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+    .p-adds button { appearance:none; display:grid; justify-items:center; gap:5px; padding:9px 4px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
+    .p-adds button:hover, .p-adds button:focus-visible { border-color:var(--ink); }
+    .p-adds svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
     .p-saved { padding:8px 16px 10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
     .p-share { position:relative; }
     .p-share summary { list-style:none; user-select:none; }
@@ -409,6 +470,44 @@
         </div>
       </div>
       <div class="p-forms">
+        <div class="p-form" id="form-add">
+          <h3>Add to the slide</h3>
+          <div class="p-adds">
+            <button type="button" data-add="text"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4V3h10v1M8 3v10M6.5 13h3"/></svg>Text</button>
+            <button type="button" data-add="media"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 11.5l3.5-3.5 3 3 2-2 2.5 2.5M10.8 6h.01"/></svg>Picture, video</button>
+            <button type="button" data-add="arrow"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M7 3h6v6"/></svg>Arrow</button>
+            <button type="button" data-add="line"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l11-11"/></svg>Line</button>
+            <button type="button" data-add="rect"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8"/></svg>Box</button>
+            <button type="button" data-add="ellipse"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>Circle</button>
+          </div>
+          <input type="file" id="item-file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" multiple hidden>
+          <p class="p-note" id="item-status" role="status"></p>
+          <p class="p-note">Drag anything on the slide to move it, and pull its corners to resize it.</p>
+          <div class="p-row" id="place-row" hidden><button type="button" class="p-btn" id="place-reset" title="The title, text and picture of the layout go back to where they were">Reset the layout</button></div>
+        </div>
+        <div class="p-form" id="form-item" hidden>
+          <h3 id="item-heading"></h3>
+          <label id="item-text-row">Text <textarea id="item-text" maxlength="1000"></textarea></label>
+          <div class="p-pair" id="item-type-row">
+            <label><span id="item-size-label">Text size</span> <input id="item-size" type="number" min="1" max="300" step="any" inputmode="decimal"></label>
+            <label id="item-align-row">Alignment <select id="item-align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
+          </div>
+          <label class="p-check" id="item-bold-row"><input id="item-bold" type="checkbox"> Bold</label>
+          <div class="p-field" id="item-color-row">Colour
+            <div class="p-swatches is-made" id="item-color" role="group" aria-label="Colour">{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}</div>
+          </div>
+          <div class="p-field" id="item-fill-row">Fill
+            <div class="p-swatches is-made" id="item-fill" role="group" aria-label="Fill"><button type="button" data-value="" class="is-none" title="No fill" aria-label="No fill"></button>{% for value, label in [('ink', 'Text colour'), ('soft', 'Soft'), ('accent', 'Accent colour'), ('white', 'White'), ('black', 'Black'), ('red', 'Red'), ('yellow', 'Yellow'), ('green', 'Green'), ('blue', 'Blue')] %}<button type="button" data-value="{{ value }}" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"></button>{% endfor %}</div>
+          </div>
+          <label id="item-weight-row">Line <select id="item-weight"><option value="0">No outline</option><option value="1">Thin</option><option value="2">Medium</option><option value="3">Thick</option></select></label>
+          <label class="p-check" id="item-loop-row"><input id="item-loop" type="checkbox"> Repeat the video</label>
+          <div class="p-row" id="item-tools">
+            <button type="button" class="p-icon" id="item-front" aria-label="Bring forward" title="Bring forward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
+            <button type="button" class="p-icon" id="item-back" aria-label="Send backward" title="Send backward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button>
+            <button type="button" class="p-icon" id="item-copy" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button>
+            <button type="button" class="p-icon is-danger" id="item-remove" aria-label="Delete" title="Delete"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/></svg></button>
+          </div>
+        </div>
         <div class="p-form">
           <label id="form-layout">Layout <select id="slide-layout"></select></label>
           <label class="p-check"><input id="skip-slide" type="checkbox"> Hide this slide when presenting</label>
@@ -578,6 +677,7 @@
   "public": public,
   "share_url": share_url,
   "other_models_url": other_models_url,
+  "items_js": url_for('static', filename='js/presenter-items.js', v=asset_version),
   "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,

@@ -242,6 +242,20 @@
   "Your other projects have no 3D model that can be shown.": "Diğer projelerinizde gösterilebilecek bir 3D model yok.",
   "{0} stays open, just as you left it on the slide before.": "{0}, önceki slaytta bıraktığınız haliyle açık kalır."
  },
+ "js/presenter-items.js": {
+  "A slide holds up to 40 elements.": "Bir slayta en fazla 40 öğe eklenebilir.",
+  "Arrow": "Ok",
+  "Box": "Kutu",
+  "Circle": "Daire",
+  "Line": "Çizgi",
+  "Picture or video": "Görsel veya video",
+  "QR code": "Karekod",
+  "Text": "Metin",
+  "Text size": "Yazı boyutu",
+  "Text size (%)": "Yazı boyutu (%)",
+  "The file was not added: another slide was opened. Add it again on this slide.": "Dosya eklenmedi, çünkü başka bir slayt açıldı. Bu slayta yeniden ekleyebilirsiniz.",
+  "Title": "Başlık"
+ },
  "js/presenter-pdf.js": {
   "No picture of the 3D view": "3D görünümün görseli yok",
   "Preparing the pages…": "Sayfalar hazırlanıyor…",
@@ -292,6 +306,7 @@
   "Saving for offline… {0}/{1}": "Çevrimdışı kullanım için kaydediliyor… {0}/{1}",
   "Saving the 3D viewer… {0}/{1}": "3D görüntüleyici kaydediliyor… {0}/{1}",
   "Saving…": "Kaydediliyor…",
+  "Text": "Metin",
   "The PDF could not be prepared. Check the connection and try again.": "PDF hazırlanamadı. Bağlantıyı kontrol edip yeniden deneyin.",
   "The QR code could not be loaded.": "Karekod yüklenemedi.",
   "The link could not be changed. Try again.": "Bağlantı değiştirilemedi. Yeniden deneyin.",

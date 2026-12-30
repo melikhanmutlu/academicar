@@ -76,9 +76,16 @@ export async function printTalk(p) {
     root.append(page);
     if (!p.isOnly3D(slide)) {
       if (slide.layout === 'page') {
+        const el = document.createElement('div');
+        el.className = 'p-slide';
         const canvas = document.createElement('canvas');
-        page.append(canvas);
-        ready.push(p.renderPage(slide.page, canvas, views.length ? WIDTH / 2 : WIDTH, HEIGHT));
+        el.append(canvas);
+        page.append(el);
+        ready.push(p.renderPage(slide.page, canvas, views.length ? WIDTH / 2 : WIDTH, HEIGHT).then(() => {
+          const over = p.pageOver(slide, canvas);
+          el.append(over);
+          return stillPictures(over);
+        }));
       } else {
         const el = document.createElement('div');
         page.append(el);
