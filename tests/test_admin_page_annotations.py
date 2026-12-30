@@ -58,3 +58,15 @@ def test_pagination_keeps_search(client):
         db.session.commit()
     text = _page(client, "?annotation_q=spam")
     assert "annotation_q=spam" in text and "page=2" in text
+
+
+def test_row_opens_the_viewer_on_that_label(client):
+    _make_admin(client)
+    model_id = _seed_model(client)
+    _seed_annotation(client, model_id, label="Femur")
+    with client.application.app_context():
+        annotation_id = ModelAnnotation.query.one().id
+    link = f"/view/{model_id}?label={annotation_id}"
+    assert f'href="{link}"' in _page(client)
+    viewer = client.get(link).get_data(as_text=True)
+    assert f'data-annotation-id="{annotation_id}"' in viewer

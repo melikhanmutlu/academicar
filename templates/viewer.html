@@ -414,6 +414,7 @@
     .tour-mode:not(.is-scene-tour) .annotation-hotspot { opacity: 0.35; }
     .tour-mode:not(.is-scene-tour) .annotation-hotspot[data-hidden] { opacity: 0.35; pointer-events: auto; transform: none; }
     .is-exploded .annotation-hotspot { display: none; }
+    .annotation-hotspot.is-focused { background: rgba(255, 104, 44, 0.92); border-color: transparent; }
     .tour-mode .annotation-hotspot.is-tour-active { opacity: 1; background: rgba(255, 104, 44, 0.92); border-color: transparent; }
     .tour-mode .viewer-control-panel { display: none !important; }
     .tour-bar {
@@ -2746,6 +2747,7 @@
         // which in annotate mode would start a brand-new label here.
         e.stopPropagation();
         if (e.target.classList.contains('annotation-delete-btn')) return;
+        document.querySelector('.annotation-hotspot.is-focused')?.classList.remove('is-focused');
         flyCameraToAnnotation(btn);
         const desc = btn.dataset.annotationDesc;
         const label = btn.querySelector('.annotation-label')?.textContent;
@@ -2753,6 +2755,24 @@
       });
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideAnnotationNote(); });
+    // ?label=<id> opens the viewer on one label (the admin label list links here).
+    const askedLabel = Array.from(document.querySelectorAll('.annotation-hotspot'))
+      .find((btn) => btn.dataset.annotationId === new URLSearchParams(window.location.search).get('label'));
+    if (askedLabel) {
+      const openLabel = () => setTimeout(() => {
+        askedLabel.click();
+        askedLabel.classList.add('is-focused');
+        if (askedLabel.dataset.cameraOrbit) return;
+        // No saved angle: look straight at the surface the label sits on.
+        const [x, y, z] = askedLabel.dataset.normal.split(' ').map(parseFloat);
+        const length = Math.hypot(x, y, z);
+        if (!length) return;
+        if (typeof setAutoRotateState === 'function') setAutoRotateState(false);
+        viewer.cameraOrbit = `${Math.atan2(x, z)}rad ${Math.acos(y / length)}rad auto`;
+      }, 400);
+      // A cached model can finish loading before this script runs.
+      if (viewer.loaded) openLabel(); else viewer.addEventListener('load', openLabel, { once: true });
+    }
 
     // --- Guided tour: step through the saved scenes (when the model has any)
     // or else the labels with the camera (presentations, teaching, kiosks).

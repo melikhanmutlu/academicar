@@ -40,13 +40,16 @@
                 {% endif %}
               </td>
               <td class="admin-hide-sm admin-hide-md">{{ annotation.model.paper.title if annotation.model and annotation.model.paper else "-" }}</td>
-              <td class="admin-nowrap">{{ annotation.created_at.strftime("%Y-%m-%d %H:%M") if annotation.created_at else "-" }}</td>
+              <td class="admin-nowrap">{% if annotation.created_at %}{{ annotation.created_at.strftime("%Y-%m-%d") }}<span class="admin-hide-md"> {{ annotation.created_at.strftime("%H:%M") }}</span>{% else %}-{% endif %}</td>
               <td>
+                <div class="admin-actions">
+                {% if annotation.model and not paper_is_deleted(annotation.model.paper) %}<a href="{{ url_for('view_model', model_id=annotation.model.id, label=annotation.id) }}" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-secondary">Viewer</a>{% endif %}
                 <form method="POST" action="{{ url_for('admin_annotation_delete', annotation_id=annotation.id) }}" onsubmit='return confirm({{ ("Delete annotation “" ~ annotation.label ~ "” permanently?")|tojson }})'>
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="next" value="{{ request.full_path }}">
                   <button type="submit" class="admin-btn admin-btn-danger">Delete</button>
                 </form>
+                </div>
               </td>
             </tr>
           {% else %}
