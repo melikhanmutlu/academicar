@@ -53,7 +53,7 @@
             <tr>
               <td class="has-box">{% if job.status not in ["pending", "processing"] %}{{ bulk_box("jobs", job.id, "#" ~ job.id) }}{% endif %}
                 <strong>{{ job_type_labels.get(job.job_type, job.job_type|replace("_", " ")|capitalize) }}</strong>
-                <small>{{ job.created_at.strftime("%Y-%m-%d %H:%M") if job.created_at else "-" }}</small>
+                <small class="jobs-time-inline">{{ job.created_at.strftime("%Y-%m-%d %H:%M") if job.created_at else "-" }}</small>
                 <small class="jobs-model-inline"><a href="{{ url_for('admin_model_detail', model_id=job.model_id) }}">{{ model_name }}</a></small>
               </td>
               <td>{{ status_chip(job.status|replace("_", " ")|capitalize, admin_chip_class(job.status), job.error, model_name) }}</td>

@@ -44,7 +44,7 @@
               <td class="logs-user">{% if row.user_id %}<a href="{{ url_for('admin_user_detail', user_id=row.user_id) }}">{{ row.user_label }}</a>{% else %}{{ row.user_label }}{% endif %}</td>
               <td class="admin-hide-sm">{{ event.resource_id or "-" }}</td>
               <td class="admin-hide-sm">{{ row.ip or "-" }}</td>
-              <td class="logs-details">{% if row.details %}<details><summary>{{ row.details|truncate(60) }}</summary>{{ row.details }}</details>{% else %}-{% endif %}</td>
+              <td class="logs-details{% if not row.details %} admin-hide-sm{% endif %}">{% if row.details %}<details><summary>{{ row.details|truncate(60) }}</summary>{{ row.details }}</details>{% else %}-{% endif %}</td>
             </tr>
           {% else %}
             <tr><td colspan="6" class="admin-empty">{{ "No events match these filters." if (filters.audit_q or filters.audit_user or filters.audit_from or filters.audit_to or filters.audit_event != "actions") else "No events yet." }}</td></tr>

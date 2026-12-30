@@ -96,9 +96,9 @@
             {% set _name = model.display_name or model.original_filename or model.id %}
             <tr>
               <td class="has-box">{{ bulk_box("models", model.id, _name) }}
-                <div class="admin-model-cell">{{ model_thumb(model) }}<div>
+                <div class="admin-model-cell is-row">{{ model_thumb(model) }}<div>
                   <strong><a href="{{ url_for('admin_model_detail', model_id=model.id) }}">{{ model.display_name or model.original_filename or model.id }}</a></strong>
-                  <small>{{ model.public_id or "No public id" }}</small>
+                  <small class="admin-hide-sm">{{ model.public_id or "No public id" }}</small>
                 </div></div>
               </td>
               <td class="admin-hide-sm admin-hide-md">
@@ -110,11 +110,12 @@
               </td>
               <td class="admin-hide-sm admin-hide-md models-license">{{ get_license_plan(model.license_type).label }}</td>
               <td class="models-status-cell">
-                {{ status_chip((model.processing_status or "ready")|replace("_", " ")|capitalize, admin_chip_class(model.processing_status or 'ready'), model.processing_error, _name) }}
+                {% set _expired = model_access_status(model) == "expired" %}
+                <span{% if _expired and (model.processing_status or "ready") == "ready" %} class="admin-hide-sm"{% endif %}>{{ status_chip((model.processing_status or "ready")|replace("_", " ")|capitalize, admin_chip_class(model.processing_status or 'ready'), model.processing_error, _name) }}</span>
                 {% if model.replacement_error %}{{ status_chip("Replacement failed", "is-failed", model.replacement_error, _name) }}{% endif %}
-                {% if model_access_status(model) == "expired" %}<span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}
+                {% if _expired %}<span class="status-chip {{ admin_chip_class('expired') }}">Expired</span>{% endif %}
               </td>
-              <td title="{{ model.created_at.strftime("%Y-%m-%d %H:%M") if model.created_at else "" }}">{% if model.created_at %}<span class="admin-nowrap">{{ model.created_at.strftime("%Y-%m-%d") }}</span> <span class="admin-hide-md">{{ model.created_at.strftime("%H:%M") }}</span>{% else %}-{% endif %}</td>
+              <td title="{{ model.created_at.strftime("%Y-%m-%d %H:%M") if model.created_at else "" }}">{% if model.created_at %}<span class="admin-nowrap">{{ model.created_at.strftime("%Y-%m-%d") }}</span> <span class="admin-hide-sm admin-hide-md">{{ model.created_at.strftime("%H:%M") }}</span>{% else %}-{% endif %}</td>
               <td class="admin-hide-sm admin-hide-md admin-nowrap">{{ format_file_size(model.file_size) }}</td>
               <td>
                 <div class="admin-actions">

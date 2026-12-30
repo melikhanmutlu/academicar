@@ -122,18 +122,22 @@
     });
     sync();
   });
-  // Phones show table rows stacked (admin.css): each cell after the first gets
-  // its column heading as a label. Action cells and blank headings get none.
+  // Phones show table rows stacked (admin.css). A value that does not explain
+  // itself there (th data-phone-label) carries its column heading along.
   document.querySelectorAll('.admin-table').forEach(function (table) {
     var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
-      return th.textContent.trim();
+      return th.hasAttribute('data-phone-label') ? th.textContent.trim() : '';
     });
     table.querySelectorAll('tbody tr').forEach(function (row) {
       Array.prototype.forEach.call(row.children, function (cell, i) {
         var label = heads[i];
-        if (i === 0 || !label || cell.colSpan > 1 || /^actions?$/i.test(label) || cell.querySelector('.admin-actions')) return;
-        cell.setAttribute('data-label', label);
+        if (label && cell.colSpan === 1) cell.setAttribute('data-label', label);
       });
+      // A lone button sits beside the row's title instead of on a line of its own.
+      var last = row.lastElementChild;
+      var controls = last ? Array.from(last.querySelectorAll('.admin-btn,select,details')) : [];
+      controls = controls.filter(function (el) { return !el.closest('.admin-editor-body'); });
+      if (controls.length === 1 && !controls[0].closest('.logs-details')) row.classList.add('has-one-action');
     });
   });
 </script>
