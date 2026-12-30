@@ -4,7 +4,7 @@
 {% block meta_description %}AcademicAR tanıtım filmi, kısa videolar, katalog, el ilanları ve stant baskıları. İzleyebilir ya da indirebilirsiniz.{% endblock %}
 {% block og_title %}AcademicAR tanıtım videoları ve broşürler{% endblock %}
 {% block og_description %}Tanıtım filmi, kısa videolar, katalog ve el ilanları. İzleyebilir ya da indirebilirsiniz.{% endblock %}
-{% block og_image %}{{ public_url('static', filename='icerikler/tanitim-filmi-yatay.webp') }}{% endblock %}
+{% block og_image %}{{ public_url('static', filename='icerikler/tanitim-filmi-dna-yatay.webp') }}{% endblock %}
 
 {% macro file(name) %}{{ url_for('static', filename='icerikler/' ~ name) }}{% endmacro %}
 {% macro size(name) %}{% set mb = sizes.get(name, 0) / 1000000 %}{{ '%.0f MB'|format(mb) if mb >= 1 else '%.0f KB'|format(mb * 1000) }}{% endmacro %}
@@ -99,7 +99,7 @@
   </section>
   {% endfor %}
 
-  <p class="mt-20 pt-8 border-t border-[#e8e8e8] text-sm text-[#6b6b6b] leading-relaxed">BT görüntüleri ve modeller <a class="underline underline-offset-4" href="https://zenodo.org/records/10047292" rel="noopener" target="_blank">TotalSegmentator</a>, temporal kemik modeli <a class="underline underline-offset-4" href="https://doi.org/10.5281/zenodo.1473724" rel="noopener" target="_blank">OpenEar</a> veri setinden hazırlanmıştır; ikisi de <a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/deed.tr" rel="noopener" target="_blank">CC BY 4.0</a>. Genel tanıtım videolarındaki eser, fosil ve çiçek modelleri <a class="underline underline-offset-4" href="https://3d.si.edu" rel="noopener" target="_blank">Smithsonian 3D</a> koleksiyonundandır (CC0), DNA modeli Protein Data Bank 1BNA kaydından hazırlanmıştır. Videolardaki salon, poster ve telefon görüntüleri ile kurum panelindeki kişiler temsilidir. İletişim: <a class="underline underline-offset-4" href="mailto:info.yolmed@gmail.com">info.yolmed@gmail.com</a></p>
+  <p class="mt-20 pt-8 border-t border-[#e8e8e8] text-sm text-[#6b6b6b] leading-relaxed">BT görüntüleri ve modeller <a class="underline underline-offset-4" href="https://zenodo.org/records/10047292" rel="noopener" target="_blank">TotalSegmentator</a>, temporal kemik modeli <a class="underline underline-offset-4" href="https://doi.org/10.5281/zenodo.1473724" rel="noopener" target="_blank">OpenEar</a> veri setinden hazırlanmıştır; ikisi de <a class="underline underline-offset-4" href="https://creativecommons.org/licenses/by/4.0/deed.tr" rel="noopener" target="_blank">CC BY 4.0</a>. Genel tanıtım videolarındaki eser, fosil ve çiçek modelleri <a class="underline underline-offset-4" href="https://3d.si.edu" rel="noopener" target="_blank">Smithsonian 3D</a> koleksiyonundandır (CC0), DNA modelleri Protein Data Bank 1BNA ve 1D66 kayıtlarından hazırlanmıştır. Krater, asteroit ve Mars helikopteri modellerinin kaynağı NASA’dır. Videolardaki salon, poster ve telefon görüntüleri ile kurum panelindeki kişiler temsilidir. İletişim: <a class="underline underline-offset-4" href="mailto:info.yolmed@gmail.com">info.yolmed@gmail.com</a></p>
 </div>
 
 <dialog class="ic-dlg" id="icDlg" aria-labelledby="icTitle">
