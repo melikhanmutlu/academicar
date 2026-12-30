@@ -12032,7 +12032,7 @@ def register_routes(app: Flask) -> None:
             cleanup_file(path)
             mirror_delete(f"pdfs/{os.path.basename(path)}")
         log_audit("project_attachment_deleted", user_id=current_user.id, resource_id=str(attachment_id))
-        flash("Talk deleted." if is_talk else "Supporting material removed.", "success")
+        flash("Presentation deleted." if is_talk else "Supporting material removed.", "success")
         return redirect(back)
 
     @app.route("/papers/<slug>/delete", methods=["POST"])

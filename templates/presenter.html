@@ -328,7 +328,7 @@
     {% if back_url %}<a class="p-back" href="{{ back_url }}">{% if public %}Project{% else %}&larr; Back{% endif %}</a>{% elif public %}<a class="p-back" href="/">AcademicAR</a>{% endif %}
     <div class="p-title">
       <strong id="talk-name">{{ attachment.title or attachment.original_filename }}</strong>
-      {% if not public %}<input id="talk-title" type="text" maxlength="300" value="{{ attachment.title or attachment.original_filename }}" aria-label="Name of the talk" autocomplete="off" hidden>{% endif %}
+      {% if not public %}<input id="talk-title" type="text" maxlength="300" value="{{ attachment.title or attachment.original_filename }}" aria-label="Name of the presentation" autocomplete="off" hidden>{% endif %}
       <small>{{ paper.title }}</small>
     </div>
     <div class="p-actions">
@@ -337,10 +337,10 @@
       <details class="p-share" id="share-menu">
         <summary class="p-btn">Save and share</summary>
         <div>
-          <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the talk runs here without internet.</small></button>
-          <button type="button" id="package-btn"><strong>Download talk</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
+          <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the presentation runs here without internet.</small></button>
+          <button type="button" id="package-btn"><strong>Download presentation</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
           <button type="button" id="pdf-btn"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
-          <button type="button" id="share-btn"><strong>Viewer link</strong><small>An address where your audience can go through the talk and turn the models.</small></button>
+          <button type="button" id="share-btn"><strong>Viewer link</strong><small>An address where your audience can go through the presentation and turn the models.</small></button>
         </div>
       </details>
       <button type="button" class="p-btn" id="check-btn" title="Opens every slide, video and 3D model on this computer and tells you what needs attention">Check</button>
@@ -458,7 +458,7 @@
           <div class="p-row"><button type="button" class="p-btn" id="use-views" title="Keeps both viewers as they stand now">Use the views on screen</button></div>
         </div>
         <div class="p-form">
-          <h3>Whole talk</h3>
+          <h3>Whole presentation</h3>
           <div class="p-field">Background
             <div class="p-swatches" id="deck-theme" role="group" aria-label="Background">
               {% for value, label, bg, ink in [('light', 'White', '#ffffff', '#202020'), ('paper', 'Paper', '#f7f3ea', '#2a2620'), ('dark', 'Dark', '#141414', '#f7f7f7'), ('navy', 'Navy', '#10203c', '#f4f7fc')] %}
@@ -507,7 +507,7 @@
   <dialog class="p-dialog" id="share-dialog" aria-labelledby="share-title">
     <h2 id="share-title">Viewer link</h2>
     <p id="share-state" role="status"></p>
-    <div class="p-share-row" id="share-row" hidden><input id="share-url" type="text" readonly aria-label="Address of the talk"><button type="button" class="p-btn" id="share-copy">Copy</button></div>
+    <div class="p-share-row" id="share-row" hidden><input id="share-url" type="text" readonly aria-label="Address of the presentation"><button type="button" class="p-btn" id="share-copy">Copy</button></div>
     <p class="p-note">Speaker notes and hidden slides are not included. Turning the link off ends this address for good.</p>
     {% if private %}<p class="p-note is-error">This project is private, so visitors see the slides without its 3D models. To show them, change the project's visibility to “Review link” or “Public”.</p>{% endif %}
     <div class="p-dialog-actions">{% if share_url %}<button type="button" class="p-btn" id="share-toggle"></button>{% endif %}<button type="button" class="p-btn is-primary" id="share-close">Close</button></div>
@@ -570,7 +570,7 @@
   "editor_js": url_for('static', filename='js/presenter-edit.js', v=asset_version),
   "package_js": url_for('static', filename='js/present-package.js', v=asset_version),
   "fonts": fonts_url,
-  "title": attachment.title or attachment.original_filename or 'Talk',
+  "title": attachment.title or attachment.original_filename or 'Presentation',
   "studio_environment": url_for('static', filename='environments/studio.webp'),
 } | tojson }}</script>
 <script type="module" src="{{ url_for('static', filename='js/presenter.js', v=asset_version) }}"></script>

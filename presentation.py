@@ -632,7 +632,7 @@ def create_talk(slug):
             )
             # The outline's own words, in the editor's language.
             slides = [{key: translate_shown(value) for key, value in slide.items()} for slide in slides]
-            untitled = translate("Untitled talk")
+            untitled = translate("Untitled presentation")
             title = title or (untitled if start == "blank" else project.title or untitled)
             talk = ProjectAttachment(
                 project_id=project.id, title=title[:300], original_filename=TALK_TYPE, file_type=TALK_TYPE, source_path="",
@@ -647,7 +647,7 @@ def create_talk(slug):
             cleanup_file(path)
         if not isinstance(exc, ValueError):
             logger.exception("Could not create a talk")
-        flash(str(exc) if isinstance(exc, ValueError) else "The talk could not be created. Please try again.", "danger")
+        flash(str(exc) if isinstance(exc, ValueError) else "The presentation could not be created. Please try again.", "danger")
         return back
     for path in new_paths:
         mirror_file(path, f"pdfs/{os.path.basename(path)}")
@@ -666,7 +666,7 @@ def copy_talk(slug, attachment_id):
     if talk.file_type != TALK_TYPE:
         abort(404)
     if talk.source_path and not talk.preview_pdf_path:
-        flash("The slides are still being prepared. Copy the talk when they are ready.", "danger")
+        flash("The slides are still being prepared. Copy the presentation when they are ready.", "danger")
         return back
     folder = current_app.config["PDF_FOLDER"]
     new_paths = []
@@ -680,7 +680,7 @@ def copy_talk(slug, attachment_id):
 
     try:
         copy = ProjectAttachment(
-            project_id=project.id, title=f"{(talk.title or 'Talk')[:290]} (copy)", original_filename=talk.original_filename,
+            project_id=project.id, title=f"{(talk.title or 'Presentation')[:290]} (copy)", original_filename=talk.original_filename,
             file_type=TALK_TYPE, source_path="", preview_status=talk.preview_status, order_index=len(project.attachments),
         )
         if talk.source_path:
@@ -708,7 +708,7 @@ def copy_talk(slug, attachment_id):
         for path in new_paths:
             cleanup_file(path)
         logger.exception("Could not copy talk %s", attachment_id)
-        flash("The talk could not be copied. Please try again.", "danger")
+        flash("The presentation could not be copied. Please try again.", "danger")
         return back
     for path in new_paths:
         mirror_file(path, f"pdfs/{os.path.basename(path)}")
@@ -827,7 +827,7 @@ def upload_talk_media(slug, attachment_id):
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             return jsonify({"ok": False, "error": "This picture could not be read."}), 400
     if sum(os.path.getsize(path) for path in talk_media_paths(attachment.id)) + len(data) > MAX_TALK_MEDIA_BYTES:
-        return jsonify({"ok": False, "error": f"A talk holds at most {MAX_TALK_MEDIA_BYTES // (1024 * 1024)} MB of pictures and videos."}), 400
+        return jsonify({"ok": False, "error": f"A presentation holds at most {MAX_TALK_MEDIA_BYTES // (1024 * 1024)} MB of pictures and videos."}), 400
     name = f"talk_{attachment.id}_{uuid.uuid4().hex}.{ext}"
     path = os.path.join(current_app.config["PDF_FOLDER"], name)
     try:

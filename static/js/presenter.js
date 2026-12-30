@@ -919,7 +919,7 @@ async function cachedBytes(cache) {
 
 async function makeOffline() {
   if (!('serviceWorker' in navigator) || !window.caches) {
-    setOffline('', 'This browser cannot save the talk offline');
+    setOffline('', 'This browser cannot save the presentation offline');
     return;
   }
   offlineBtn.disabled = true;
@@ -984,13 +984,13 @@ async function downloadTalk() {
     });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
-    link.download = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Talk'}.html`;
+    link.download = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Presentation'}.html`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    setOffline('ready', `Talk downloaded · ${(file.size / 1048576).toFixed(0)} MB`);
+    setOffline('ready', `Presentation downloaded · ${(file.size / 1048576).toFixed(0)} MB`);
   } catch (error) {
     console.warn('Talk download failed', error);
-    setOffline('', navigator.onLine ? 'The talk could not be downloaded. Try again.' : 'Connect to the internet to download the talk');
+    setOffline('', navigator.onLine ? 'The presentation could not be downloaded. Try again.' : 'Connect to the internet to download the presentation');
   } finally {
     packageBtn.disabled = false;
     offlineBtn.disabled = false;
@@ -1047,7 +1047,7 @@ if (shareDialog) {
   const draw = () => {
     const on = Boolean(data.links.talk);
     state.textContent = on ? 'The link is on. Anyone who has it can go through the slides and turn the 3D models.'
-      : data.share_url ? 'The link is off. Turn it on to give your audience the talk.'
+      : data.share_url ? 'The link is off. Turn it on to give your audience the presentation.'
         : 'The link is off. Only the owner of the project can turn it on.';
     document.getElementById('share-row').hidden = !on;
     field.value = data.links.talk || '';
@@ -1159,7 +1159,7 @@ async function start() {
     console.error(error);
     const msg = slidePane.querySelector('#loading-msg');
     if (msg) msg.innerHTML = '<strong>The slides could not be loaded.</strong>' +
-      (navigator.onLine ? 'Reload the page to try again.' : 'You are offline and this talk was not saved for offline use.');
+      (navigator.onLine ? 'Reload the page to try again.' : 'You are offline and this presentation was not saved for offline use.');
   }
   checkOffline();
 }

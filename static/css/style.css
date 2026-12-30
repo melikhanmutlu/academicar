@@ -9256,7 +9256,7 @@ body.nav-menu-open {
 .topic-document-actions button:hover { color: #c1361b; }
 .talk-library { scroll-margin-top: 90px; }
 .talk-empty { margin: 0; max-width: 62ch; color: var(--color-silver-ash); font-size: 13px; line-height: 1.5; }
-.talk-dialog { width: min(100% - 32px, 520px); }
+.paper-detail-layout > .confirm-dialog.talk-dialog { width: min(100% - 32px, 520px); margin: auto; }
 .talk-starts { display: grid; gap: 8px; margin: 16px 0; padding: 0; border: 0; }
 .talk-starts legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 600; }
 .talk-starts label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--color-light-pearl); border-radius: 8px; cursor: pointer; }

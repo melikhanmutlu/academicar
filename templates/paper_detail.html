@@ -193,7 +193,7 @@
 
   {% if presentation_enabled %}
   <section class="topic-library talk-library surface rounded-xl p-5 sm:p-6 mb-5" id="talks">
-    <div class="section-heading-row"><div><p class="project-section-kicker">Talks</p><h2>Present with your 3D models</h2></div><button type="button" class="detail-action detail-action-primary" data-new-talk>New talk</button></div>
+    <div class="section-heading-row"><div><p class="project-section-kicker">Presentations</p><h2>Present with your 3D models</h2></div><button type="button" class="detail-action detail-action-primary" data-new-talk>New Presentation</button></div>
     {% if talks %}
       <div class="topic-document-list">
         {% for talk in talks %}
@@ -205,19 +205,19 @@
               <a href="{{ talk_url }}" class="is-primary">Present</a>
               <a href="{{ talk_url }}?edit=1">Edit</a>
               <form method="POST" action="{{ url_for('presentation.copy_talk', slug=paper.slug, attachment_id=talk.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Copy</button></form>
-              {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the talk “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
+              {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the presentation “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
             </div>
           </article>
         {% endfor %}
       </div>
     {% else %}
-      <p class="talk-empty">Make slides here with text, pictures, videos and live 3D models, or bring a PowerPoint or PDF. Only people who can edit this project see its talks.</p>
+      <p class="talk-empty">Make slides here with text, pictures, videos and live 3D models, or bring a PowerPoint or PDF. Only people who can edit this project see its presentations.</p>
     {% endif %}
   </section>
   <dialog class="confirm-dialog talk-dialog" data-new-talk-dialog aria-labelledby="new-talk-title">
     <form class="confirm-dialog-card" method="POST" action="{{ url_for('presentation.create_talk', slug=paper.slug) }}" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <h2 id="new-talk-title">New talk</h2>
+      <h2 id="new-talk-title">New Presentation</h2>
       <fieldset class="talk-starts">
         <legend>Start with</legend>
         <label><input type="radio" name="start" value="draft" checked><span><strong>A draft from this project</strong><small>Title, abstract, a slide for each saved scene and the references. You edit it from there.</small></span></label>
@@ -226,7 +226,7 @@
           ('thesis', 'A thesis defence', 'Background, aim, methods, 3D model, results, discussion, conclusion.'),
           ('lecture', 'A lecture', 'Learning goals, a slide for each 3D view, a question for the class, summary.'),
         ] %}<label><input type="radio" name="start" value="{{ value }}"><span><strong>{{ label }}</strong><small>{{ about }}</small></span></label>
-        {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty talk</strong><small>One title slide.</small></span></label>
+        {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty presentation</strong><small>One title slide.</small></span></label>
         <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
       </fieldset>
       <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>

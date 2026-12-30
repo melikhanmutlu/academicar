@@ -564,10 +564,10 @@ export function createEditor(p) {
       const own = modelsById[slide.target];
       fill($('qr-target'), [
         ...models.map((model) => new Option(model.name, model.id)), new Option('The project page', 'project'),
-        ...(data.links.talk || slide.target === 'talk' ? [new Option('This talk (viewer link)', 'talk')] : []),
+        ...(data.links.talk || slide.target === 'talk' ? [new Option('This presentation (viewer link)', 'talk')] : []),
       ], slide.target);
       $('qr-note').textContent = slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so this slide is left out. Turn it on under Save and share.'
-        : slide.target !== 'talk' && (own ? own.private : data.private) ? 'This project is private: phones that scan the code cannot open it. Change its visibility before the talk.' : '';
+        : slide.target !== 'talk' && (own ? own.private : data.private) ? 'This project is private: phones that scan the code cannot open it. Change its visibility before the presentation.' : '';
     }
     const media = ['text_media', 'media'].includes(layout);
     show('form-media', media);

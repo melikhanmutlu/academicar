@@ -130,21 +130,21 @@ export function createCheck(p) {
       const set = row('Without internet');
       const saved = await p.offlineReady().catch(() => false);
       if (old()) return;
-      if (saved) settle(set, 'ok', 'This browser holds a current copy of the talk');
+      if (saved) settle(set, 'ok', 'This browser holds a current copy of the presentation');
       else {
-        settle(set, 'warn', 'The current talk is not saved on this computer.', {
+        settle(set, 'warn', 'The current presentation is not saved on this computer.', {
           label: 'Save now',
           run: async () => {
             set('busy', 'Saving…');
             const done = await p.makeOffline().then(p.offlineReady).catch(() => false);
-            set(done ? 'ok' : 'bad', done ? 'This browser holds a current copy of the talk' : 'The talk could not be saved. Check the connection and try again.');
+            set(done ? 'ok' : 'bad', done ? 'This browser holds a current copy of the presentation' : 'The presentation could not be saved. Check the connection and try again.');
           },
         });
       }
     }
 
     $('check-again').disabled = false;
-    $('check-result').textContent = found.bad ? `${plural(found.bad, 'problem')} to fix before the talk.`
+    $('check-result').textContent = found.bad ? `${plural(found.bad, 'problem')} to fix before the presentation.`
       : found.warn ? `Everything opens. ${plural(found.warn, 'thing')} to look at.` : 'Ready to present on this computer.';
   }
 
