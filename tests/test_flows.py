@@ -224,10 +224,10 @@ def test_paper_detail_uses_clear_actions_without_publication_expiry(client):
     html = detail.get_data(as_text=True)
     assert "detail-action detail-action-primary" in html
     assert "meta-link-button" in html
-    assert "Abstract" in html
+    assert 'class="abstract-copy' in html
     assert "Description / Abstract" not in html
-    assert "Preview as visitor" in html
-    assert "Print or download QR" in html
+    assert "View as a visitor" in html
+    assert "Download QR" in html
     assert "Availability" not in html
     assert "Active until" not in html
 
@@ -627,10 +627,10 @@ def test_valid_stl_upload_creates_model_and_qr(client, monkeypatch):
     )
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    # Model card v2 meta rows: "Format" carries the conversion + file size,
+    # Model card v2 meta rows: "File" carries the source format + file size,
     # "Size" carries the physical dimensions.
-    assert "Format" in html
-    assert "STL → GLB" in html
+    assert "<dt>File</dt>" in html
+    assert "STL · " in html
     assert "Size" in html
     assert "File limit" not in html
     assert "Version" not in html

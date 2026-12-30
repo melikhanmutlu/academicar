@@ -46,7 +46,7 @@ def test_private_project_page_warns_and_hides_share_links(client, app):
     slug, _, _ = _project(app)
     html = client.get(f"/projects/{slug}").data.decode()
     assert "Not shared yet" in html and "Only you can open this project and its models." in html
-    assert "Preview as visitor" not in html
+    assert "View as a visitor" not in html
     assert "/qr-image/paper/" not in html  # no printable project QR while private
 
 
@@ -123,7 +123,10 @@ def test_project_without_models_offers_add_first_model(client, app):
     register(client)
     slug, _, _ = _project(app, with_model=False)
     html = client.get(f"/projects/{slug}").data.decode()
-    assert html.count('href="#add-model"') >= 2  # share panel + empty state
+    # The upload form itself is open on the page, no link has to lead to it.
+    assert "Add the first model" in html
+    assert "Add another model" not in html
+    assert 'name="model_file"' in html
 
 
 def test_free_project_with_a_model_still_offers_another_upload(client, app):
@@ -204,3 +207,13 @@ def test_project_page_puts_models_beside_the_share_panel(client, app):
     assert "Add article or material" in toolbar
     assert 'class="section-heading-count">1 model<' in html
     assert "project-detail-page" in html  # body class the page's layout hangs on
+
+
+def test_project_page_lists_models_in_rows_with_their_media_beside_them(client, app):
+    register(client)
+    slug, _, _ = _project(app)
+    html = client.get(f"/projects/{slug}").data.decode()
+    # A model without saved media says so instead of leaving a hole.
+    assert "model-media-empty" in html
+    # Sharing sits above the models, presentations and the team below.
+    assert html.index("project-share-title") < html.index("data-model-registry>") < html.index('id="collaborators"')
