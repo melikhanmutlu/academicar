@@ -105,6 +105,15 @@ def main() -> None:
                 app.logger.exception("Unexpected error in R2 mirror failure alert")
             try:
                 with app.app_context():
+                    from ops_alerts import send_admin_activity_digest
+
+                    digest = send_admin_activity_digest()
+                    if digest:
+                        app.logger.info("Admin activity digest sent for %d new item(s).", digest)
+            except Exception:
+                app.logger.exception("Unexpected error in admin activity digest")
+            try:
+                with app.app_context():
                     from lifecycle import send_monthly_impact_reports
 
                     impact = send_monthly_impact_reports()

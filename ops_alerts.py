@@ -170,3 +170,115 @@ def send_backup_mirror_failure_alert(now: datetime | None = None) -> int:
         except Exception:
             logger.exception("Backup mirror alert email failed for %s", recipient)
     return len(pending)
+
+
+ADMIN_DIGEST_EVENT = "admin_activity_digest_sent"
+_DIGEST_LIST_LIMIT = 25
+
+
+def _digest_disabled() -> bool:
+    return os.environ.get("ADMIN_ACTIVITY_EMAILS", "1").strip().lower() in {"0", "false", "no", "off"}
+
+
+def send_admin_activity_digest(now: datetime | None = None) -> int:
+    """Email admins a summary of new sign-ups and model uploads.
+
+    Bundled into one mail at most every ``ADMIN_DIGEST_INTERVAL_MINUTES``
+    (default 60) so a bot sign-up wave cannot flood the inbox. The first run
+    only sets the starting point (no mail about older history). Uploads by
+    admins are left out. Returns the number of new items mailed, else 0.
+    """
+    from url_helpers import public_url
+    from utils.email import send_email
+
+    if _digest_disabled():
+        return 0
+    now_naive = (now or datetime.now(UTC)).replace(tzinfo=None)
+    interval = max(1, int(os.environ.get("ADMIN_DIGEST_INTERVAL_MINUTES", "60") or 60))
+
+    last = (
+        AuditLog.query.filter(AuditLog.event_type == ADMIN_DIGEST_EVENT)
+        .order_by(AuditLog.timestamp.desc())
+        .first()
+    )
+    if last is None:
+        db.session.add(AuditLog(event_type=ADMIN_DIGEST_EVENT, details={"until": now_naive.isoformat(), "items": 0}))
+        db.session.commit()
+        return 0
+    if last.timestamp and now_naive - last.timestamp < timedelta(minutes=interval):
+        return 0
+    try:
+        since = datetime.fromisoformat((last.details or {}).get("until") or "")
+    except ValueError:
+        since = last.timestamp
+
+    users = (
+        User.query.filter(User.created_at > since, User.created_at <= now_naive)
+        .order_by(User.created_at.asc())
+        .all()
+    )
+    models = (
+        db.session.query(Model3D, User.email)
+        .join(User, Model3D.user_id == User.id)
+        .filter(
+            Model3D.created_at > since,
+            Model3D.created_at <= now_naive,
+            User.is_admin.isnot(True),
+        )
+        .order_by(Model3D.created_at.asc())
+        .all()
+    )
+    if not users and not models:
+        return 0
+
+    recipients = _admin_recipients()
+    db.session.add(
+        AuditLog(
+            event_type=ADMIN_DIGEST_EVENT,
+            details={"until": now_naive.isoformat(), "users": len(users), "models": len(models), "recipients": len(recipients)},
+        )
+    )
+    db.session.commit()
+    if not recipients:
+        logger.warning("Admin activity digest: no admin recipients configured")
+        return len(users) + len(models)
+
+    unverified = sum(1 for u in users if not u.email_verified_at)
+    parts = []
+    if users:
+        parts.append(f"{len(users)} yeni üye")
+    if models:
+        parts.append(f"{len(models)} yeni model")
+    subject = "AcademicAR: " + ", ".join(parts)
+
+    lines: list[str] = []
+    if users:
+        lines.append(f"YENİ ÜYELER ({len(users)}, {unverified} tanesi e-postasını henüz onaylamadı)")
+        for u in users[:_DIGEST_LIST_LIMIT]:
+            mark = "" if u.email_verified_at else "  [onaysız]"
+            lines.append(f"- {u.created_at:%d.%m %H:%M} UTC  {u.email}  ({u.username}){mark}")
+        if len(users) > _DIGEST_LIST_LIMIT:
+            lines.append(f"... ve {len(users) - _DIGEST_LIST_LIMIT} üye daha")
+        lines.append(f"Üyeler: {public_url('admin_dashboard', admin_page='users')}")
+        lines.append("")
+    if models:
+        lines.append(f"YENİ MODELLER ({len(models)})")
+        for m, owner in models[:_DIGEST_LIST_LIMIT]:
+            name = m.display_name or m.original_filename or m.id
+            fmt = (m.source_format or "").upper()
+            lines.append(f"- {m.created_at:%d.%m %H:%M} UTC  {name} [{fmt}]  {owner}  ({m.processing_status})")
+        if len(models) > _DIGEST_LIST_LIMIT:
+            lines.append(f"... ve {len(models) - _DIGEST_LIST_LIMIT} model daha")
+        lines.append(f"Modeller: {public_url('admin_dashboard', admin_page='models')}")
+        lines.append("")
+    lines.append(
+        f"Bu özet en fazla {interval} dakikada bir gönderilir. "
+        "Kapatmak için Railway'de ADMIN_ACTIVITY_EMAILS=0 ayarlayın."
+    )
+    body = "\n".join(lines)
+    for recipient in recipients:
+        try:
+            send_email(recipient, subject, body)
+        except Exception:
+            logger.exception("Admin activity digest email failed for %s", recipient)
+    return len(users) + len(models)
