@@ -204,7 +204,7 @@
  "A coupon used by an open checkout stays.": "Açık bir ödemede kullanılan kupon silinmez.",
  "A custom threshold is not included in the {0} plan. Choose a preset instead.": "Özel eşik {0} planında bulunmuyor. Bunun yerine hazır bir ayar seçin.",
  "A draft from this project": "Bu projeden bir taslak",
- "A frame from the AcademicAR showreel: a phone scanning a QR code, with the words No app. Just scan.": "AcademicAR tanıtım videosundan bir kare: karekod okutan bir telefon ve \"No app. Just scan.\" yazısı.",
+ "A frame from the AcademicAR showreel: a phone scanning a QR code, with the words No app. Just scan.": "AcademicAR tanıtım videosundan bir kare: karekod okutan bir telefon ve \"Uygulama gerekmez. Okutun.\" yazısı.",
  "A mirror retry for this model is already queued.": "Bu model için sırada bir yansıtma denemesi zaten var.",
  "A model can have at most {0} scenes. Delete one to save another.": "Bir modelde en fazla {0} sahne olabilir. Yenisini kaydetmek için birini silin.",
  "A model count and storage pool for all members.": "Tüm üyelerin birlikte kullandığı model sayısı ve depolama alanı.",

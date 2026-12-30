@@ -7,6 +7,10 @@
   [
    "{{ tool.title | lower }}",
    "{{ tool.title }}"
+  ],
+  [
+   "filename=tool.image",
+   "filename=tool.image | replace('images/home/', 'images/home/tr/')"
   ]
  ],
  "viewer.html": [
@@ -101,6 +105,24 @@
   [
    "images/institutional/",
    "images/institutional/tr/"
+  ]
+ ],
+ "home_designs/a.html": [
+  [
+   "filename='videos/home/'",
+   "filename='videos/home/tr/'"
+  ],
+  [
+   "filename='images/home/')",
+   "filename='images/home/tr/')"
+  ],
+  [
+   "images/home/reel/poster-scan.webp",
+   "images/home/tr/poster-scan.webp"
+  ],
+  [
+   "videos/academicar-showreel.mp4",
+   "videos/academicar-showreel-tr.mp4"
   ]
  ]
 }

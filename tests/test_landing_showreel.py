@@ -33,3 +33,15 @@ def test_landing_hero_model_loads_after_the_page(client):
     loader = re.search(r"window\.addEventListener\('load'.*?\}\);", body, re.S).group(0)
     assert "model-viewer@4.3.0" in loader
     assert re.search(r'<model-viewer[^>]*loading="lazy"', body, re.S)
+
+
+def test_turkish_home_plays_the_turkish_videos(client):
+    """/tr has its own renders of the showreel, the tool clips and their stills; English stays as it is."""
+    for page in ("/tr/", "/tr/ar-for-anatomy"):
+        body = client.get(page).get_data(as_text=True)
+        media = set(re.findall(r"/static/((?:videos|images/home)/[\w./-]+\.(?:mp4|webp))", body))
+        clips = {m for m in media if m.startswith(("videos/", "images/home/tr/"))}
+        assert clips and all("/tr/" in m or m.endswith("-tr.mp4") for m in clips), clips
+        assert all((STATIC / m).is_file() for m in media)
+        assert not re.search(r"images/home/(?:layers|slice|measure|scenes|figure|section|reel)", body)
+    assert "/tr/" not in "".join(re.findall(r"/static/[^\"' ]+\.mp4", client.get("/").get_data(as_text=True)))

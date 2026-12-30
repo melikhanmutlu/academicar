@@ -4,6 +4,29 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const DUR = 60;
 const BEAT = 0.5;
+/* ?lang=tr renders the Turkish cut; _('…') looks a line up and falls back to the English one. */
+const TR = new URLSearchParams(location.search).get('lang') === 'tr';
+const TRTX = {
+  'Interactive 3D &amp; AR for research.': 'Akademik içerikli 3 boyutlu modellerin yayın ve sunum platformu', '· stable QR': '· karekodunuz hiç değişmez',
+  VIEWER: 'GÖRÜNTÜLEYİCİ', 'Orbit.': 'Döndürün.', '360° in any browser. No login, no app.': 'Tarayıcıda açılır. Üyelik de uygulama da gerekmez.', 'ORBIT ORBIT': '360° 360°',
+  'Layers.': 'Katmanlar.', 'Explode, X-ray, recolour — every part, its own layer.': 'Parçaları ayırın, saydamlaştırın, renklendirin.',
+  Calcaneus: 'Kalkaneus', 'Lateral plate': 'Lateral plak', 'Screws ×4': 'Vidalar ×4', on: 'açık',
+  '03 — FINISHES': '03 · YÜZEYLER', Matte: 'Mat', Plastic: 'Plastik', Ceramic: 'Seramik', Glossy: 'Parlak', Gold: 'Altın', Chrome: 'Krom', Glass: 'Cam',
+  CUT: 'KESİT', 'Section.': 'Kesit.', 'Slice through any axis and see inside.': 'Modeli kesin, içini görün.',
+  'Measure<br>&amp; label.': 'Ölçün,<br>etiketleyin.', 'Posterior facet': 'Posterior faset', 'Screw 3 · 42 mm': 'Vida 3 · 42 mm',
+  '06 — LIGHTING &amp; BACKGROUND': '06 · IŞIK VE ARKA PLAN', Studio: 'Stüdyo', Soft: 'Yumuşak', Dramatic: 'Dramatik', Bright: 'Parlak', Flat: 'Düz', Dim: 'Loş',
+  'White bg': 'Beyaz fon', 'Dark bg': 'Koyu fon', 'Flat · Light bg': 'Düz · Açık fon',
+  'Scenes<br>&amp; tours.': 'Sahneler<br>ve turlar.', Scene: 'Sahne', Overview: 'Genel görünüm', Inferior: 'İnferior', Superior: 'Süperior', 'Plate fixation': 'Plak tespiti',
+  'Each scene: its own link, QR &amp; AR file.': 'Her sahnenin bağlantısı ve karekodu ayrı.',
+  'Slice view.': '2D dilimler.', '2D cross-sections, with a snapping measure.': 'Kesitin şeklini görün, üzerinde ölçüm yapın.', SLICE: 'DİLİM',
+  Figure: 'Şekil', 'Calcaneus with lateral plate fixation — exported from AcademicAR.': 'Lateral plakla tespit edilmiş kalkaneus.',
+  'Figure<br>export.': 'Makaleye<br>hazır şekil.', 'PNG · any angle · publication-ready': 'PNG · istediğiniz açıdan',
+  'NO APP.': 'UYGULAMA', JUST: 'GEREKMEZ.', 'SCAN.': 'OKUTUN.', 'Place it on any desk —<br>': 'Modeli masanıza yerleştirin.<br>', 'WebXR &amp; iOS Quick Look.': "iPhone ve Android'de çalışır.",
+  'Make every 3D project explorable.': '3D modelinizi bir karekodla paylaşın.',
+};
+const _ = (s) => (TR && TRTX[s]) || s;
+const mm1 = (v) => (TR ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
+const TS = TR ? 118 : 150; // title size: the Turkish titles are longer
 const $ = (id) => document.getElementById(id);
 const cl = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const P = (t, a, b) => cl((t - a) / (b - a));
@@ -191,16 +214,16 @@ const ctx = () => ({ bg: C.w, text: '', ui: '', fx: '', g: default3D(), slice: n
 function bigWord(txt, { size, color = C.g, style = '', cls = 'big' }) {
   return `<div class="L cen"><div class="${cls}" style="font-size:${size}px;color:${color};${style}">${txt}</div></div>`;
 }
-const fit = (txt, max = 560, w = 1700) => Math.min(max, w / (txt.length * 0.66));
+const fit = (txt, max = 560, w = 1700) => Math.min(max, (TR ? 1500 : w) / (txt.length * 0.66));
 function toolbar(active, dark = true) {
   return `<div class="tbar" style="${dark ? '' : 'background:rgba(255,255,255,.9);border-color:#e8e8e8'}">${TOOLS.map((k, i) =>
     `<span class="tb ${i === active ? 'on' : ''}" style="${!dark && i !== active ? 'color:#6b6b6b' : ''}">${icon(ICON[k], 26)}</span>`).join('')}</div>`;
 }
 function head(l, n, title, sub, color = '#fff') {
   const k = E.out5(P(l, 0, 0.35));
-  return `<div class="eb" style="${tr({ o: k, x: (1 - k) * -40 })}">VIEWER · ${String(n).padStart(2, '0')}</div>
-    <div class="ttl" style="color:${color};clip-path:inset(0 0 ${(1 - k) * 100}% 0);${tr({ y: (1 - k) * 60 })}">${title}</div>
-    ${sub ? `<div class="sub" style="top:${title.includes('<br>') ? 420 : 300}px;color:${color === '#fff' ? 'rgba(255,255,255,.7)' : '#4d4d4d'};${tr(inn(l, 0.3))}">${sub}</div>` : ''}`;
+  return `<div class="eb" style="${tr({ o: k, x: (1 - k) * -40 })}">${_('VIEWER')} · ${String(n).padStart(2, '0')}</div>
+    <div class="ttl" style="font-size:${TS}px;line-height:${TR ? 1.02 : .9};color:${color};clip-path:inset(0 0 ${(1 - k) * 120 - 20}% 0);${tr({ y: (1 - k) * 60 })}">${_(title)}</div>
+    ${sub ? `<div class="sub" style="top:${title.includes('<br>') ? 420 : 300}px;color:${color === '#fff' ? 'rgba(255,255,255,.7)' : '#4d4d4d'};${tr(inn(l, 0.3))}">${_(sub)}</div>` : ''}`;
 }
 const inn = (l, a, d = 0.4, dy = 30) => { const k = E.out(P(l, a, a + d)); return { o: k, y: (1 - k) * dy }; };
 const ring = (x, y, k, color = C.o, maxR = 700, w = 6) => k > 0 && k < 1 ?
@@ -208,6 +231,13 @@ const ring = (x, y, k, color = C.o, maxR = 700, w = 6) => k > 0 && k < 1 ?
 
 /* ---- A: hook 0–2 */
 sec(0, 2, (l, c) => {
+  if (TR && l < 1.5) { // three slams in one sentence, then the model
+    const [t0, w, size, bg, fg] = l < 0.5 ? [0, '3D<br>MODELİNİZ', 300, C.w, C.g] : l < 0.75 ? [0.5, 'ARTIK', 500, C.g, C.w] : [0.75, 'HERKESİN<br>CEBİNDE.', 300, C.o, C.w];
+    c.bg = bg;
+    c.text = bigWord(w, { size, color: fg, style: `text-align:center;line-height:1.08;${tr({ s: t0 ? lerp(1.5, 1, E.out5(P(l, t0, t0 + 0.18))) : 1 + 0.06 * pulse(l, 0, 6) })}` });
+    return;
+  }
+  if (TR) l = 1 + (l - 1.5) * 1.6;
   if (l < 0.5) {
     c.bg = C.w;
     const k = pulse(l, 0, 6);
@@ -230,16 +260,18 @@ sec(0, 2, (l, c) => {
 const WORDS = [[2.0, 'UPLOAD', 'w', 'g', 'slam'], [2.5, 'ANY', 'g', 'w', 'up'], [3.0, '3D', 'o', 'w', 'stretch'], [3.5, 'MODEL.', 'w', 'g', 'slam'],
   [4.0, 'STL', 'g', 'o', 'cut'], [4.25, 'OBJ', 'w', 'g', 'cut'], [4.5, 'FBX', 'o', 'w', 'cut'], [4.75, 'STEP', 'g', 'w', 'cut'], [5.0, 'DICOM', 'w', 'o', 'cut'], [5.25, 'NIfTI', 'g', 'w', 'cut'],
   [5.5, 'GET', 'w', 'g', 'up'], [6.0, 'A LIVE', 'g', 'w', 'slam'], [6.5, '3D VIEWER', 'w', 'g', 'stretch'], [7.0, '+ AR', 'o', 'w', 'spin'], [7.5, '+ QR', 'g', 'o', 'slam']];
+if (TR) ['ELİNİZDEKİ', '3D', 'MODELİ', 'YÜKLEYİN.', , , , , , , 'TARAYICIDA', 'HEMEN', 'AÇILSIN.', '+ ARTIRILMIŞ<br>GERÇEKLİK', '+ KAREKOD'].forEach((w, i) => { WORDS[i][1] = w; });
 sec(2, 8, (l, c, t) => {
   let i = 0; for (let j = 0; j < WORDS.length; j++) if (t >= WORDS[j][0]) i = j;
-  const [t0, w, bg, fg, an] = WORDS[i], k = t - t0, size = fit(w);
+  const [t0, w, bg, fg, an] = WORDS[i], k = t - t0, two = w.includes('<br>'), size = two ? 230 : fit(w);
   c.bg = C[bg];
   let st = '';
-  if (an === 'slam') { const e = E.out5(P(k, 0, 0.18)); st = tr({ s: lerp(1.7, 1, e) }); }
+  if (an === 'slam' || two) { const e = E.out5(P(k, 0, 0.18)); st = tr({ s: lerp(1.7, 1, e) }); }
   if (an === 'up') { const e = E.out5(P(k, 0, 0.2)); st = tr({ y: (1 - e) * 500 }) + ';clip-path:inset(0 0 0 0)'; }
   if (an === 'stretch') { const e = E.out5(P(k, 0, 0.25)); st = tr({ sx: lerp(2.8, 1, e), sy: lerp(0.4, 1, e) }); }
   if (an === 'cut') st = tr({ x: (i % 2 ? 1 : -1) * 18 * pulse(k, 0, 20), r: (i % 2 ? 2 : -2) });
-  if (an === 'spin') { const e = E.back(P(k, 0, 0.3)); st = tr({ r: (1 - e) * -120, s: Math.max(0.01, e) }); }
+  if (an === 'spin' && !two) { const e = E.back(P(k, 0, 0.3)); st = tr({ r: (1 - e) * -120, s: Math.max(0.01, e) }); }
+  if (two) st += ';text-align:center;line-height:1.08';
   c.text = `<div class="L cen" style="overflow:hidden">${bigWord(w, { size, color: C[fg], style: st })}</div>`;
   // decorative accent shapes
   const acc = fg === 'o' || bg === 'o' ? (bg === 'o' ? C.w : C.o) : C.o;
@@ -274,7 +306,7 @@ sec(8, 14, (l, c) => {
       return `<span style="display:inline-block;color:${i >= 8 ? C.o : C.g};${tr({ y: (1 - k) * -260, o: P(l, 1.6 + i * 0.125, 1.65 + i * 0.125) })}">${ch}</span>`;
     }).join('');
     h += `<div class="big" style="position:absolute;left:${sx + tw + 50}px;top:${ty + 52}px;font-size:${fs}px;line-height:1">${letters}</div>`;
-    h += `<div style="position:absolute;left:0;right:0;top:${ty + tw + 70}px;text-align:center;font:500 40px/1 Int;color:#4d4d4d;${tr(inn(l, 2.4, 0.4))}">Interactive 3D &amp; AR for research.</div>`;
+    h += `<div style="position:absolute;left:0;right:0;top:${ty + tw + 70}px;text-align:center;font:500 40px/1 Int;color:#4d4d4d;${tr(inn(l, TR ? 1.9 : 2.4, 0.4))}">${_('Interactive 3D &amp; AR for research.')}</div>`;
     c.ui = h + ring(960, 540, P(l, 1.0, 1.7), C.o, 600);
   } else {
     if (!QR) return;
@@ -294,7 +326,7 @@ sec(8, 14, (l, c) => {
     }
     c.ui = `<div class="L" style="transform-origin:${cx}px ${cy}px;transform:perspective(1600px) translate(${(960 - cx) * zk}px,${(540 - cy) * zk}px) scale(${zs}) rotateY(${rotY}deg) rotateX(${rotX}deg)">
       <svg width="1920" height="1080" style="position:absolute;left:0;top:0">${h}</svg></div>
-      <div style="position:absolute;left:0;right:0;top:${y0 + size + 40}px;text-align:center;font:500 34px/1 Int;color:#202020;${tr({ o: P(zl, 0.9, 1.1) * (1 - P(zl, 1.9, 2.1)) })}">academicar.com/m/7Q2KX9 <span style="color:#ff682c">· stable QR</span></div>`;
+      <div style="position:absolute;left:0;right:0;top:${y0 + size + 40}px;text-align:center;font:500 34px/1 Int;color:#202020;${tr({ o: P(zl, 0.9, 1.1) * (1 - P(zl, 1.9, 2.1)) })}">academicar.com/m/7Q2KX9 <span style="color:#ff682c">${_('· stable QR')}</span></div>`;
     if (zk > 0.85) c.bg = C.d;
   }
 });
@@ -309,7 +341,7 @@ sec(14, 18, (l, c) => {
   viewerBase(c, l);
   const sw = E.out5(P(l, 0, 1.2));
   Object.assign(c.g, { az: lerp(-3.4, 0.4, sw) + l * 0.25, r: lerp(10, 4.8, sw) - 0.25 * pulse(l % 1, 0, 6), el: lerp(1.0, 0.32, sw) + 0.08 * Math.sin(l * 2) });
-  c.text = `<div class="big outline" style="position:absolute;top:300px;left:${600 - l * 160}px;font-size:520px">ORBIT ORBIT</div>`;
+  c.text = `<div class="big outline" style="position:absolute;top:300px;left:${600 - l * 160}px;font-size:520px">${_('ORBIT ORBIT')}</div>`;
   c.ui = head(l, 1, 'Orbit.', '360° in any browser. No login, no app.') + toolbar(0);
 });
 /* E layers 18–22 */
@@ -323,7 +355,7 @@ sec(18, 22, (l, c) => {
   const rows = [['Calcaneus', '#e6dfd0', l > 1.5 && l < 2.5 ? '22%' : '100%'], ['Lateral plate', '#5a5a5a', 'on'], ['Screws ×4', '#ff682c', 'on']];
   c.ui = head(l, 2, 'Layers.', 'Explode, X-ray, recolour — every part, its own layer.') +
     `<div style="position:absolute;left:84px;top:520px;width:520px">${rows.map(([n, col, v], i) =>
-      `<div style="display:flex;align-items:center;gap:18px;padding:20px 0;border-top:1px solid rgba(255,255,255,.12);color:#fff;font:500 28px/1 Int;${tr(inn(l, 0.3 + i * 0.12))}"><span style="width:26px;height:26px;border-radius:7px;background:${col}"></span><span style="flex:1">${n}</span><span style="color:${i === 0 && v !== '100%' ? '#ff682c' : 'rgba(255,255,255,.5)'}">${v}</span></div>`).join('')}</div>` + toolbar(1);
+      `<div style="display:flex;align-items:center;gap:18px;padding:20px 0;border-top:1px solid rgba(255,255,255,.12);color:#fff;font:500 28px/1 Int;${tr(inn(l, 0.3 + i * 0.12))}"><span style="width:26px;height:26px;border-radius:7px;background:${col}"></span><span style="flex:1">${_(n)}</span><span style="color:${i === 0 && v !== '100%' ? '#ff682c' : 'rgba(255,255,255,.5)'}">${_(v)}</span></div>`).join('')}</div>` + toolbar(1);
   c.fx = l > 1.5 && l < 1.6 ? `<div class="L" style="background:#fff;opacity:${1 - P(l, 1.5, 1.6)}"></div>` : '';
 });
 /* F finishes 22–26 */
@@ -332,11 +364,11 @@ sec(22, 26, (l, c) => {
   viewerBase(c, l);
   const i = Math.min(7, Math.floor(l / BEAT)), name = FNAMES[i], k = pulse(l - i * BEAT, 0, 14);
   Object.assign(c.g, { fin: name, implants: false, az: 0.9 + l * 0.35, el: 0.4, r: 4.3 - 0.2 * k, offx: -200 });
-  c.text = `<div class="big outline" style="position:absolute;top:340px;left:${700 - l * 60}px;font-size:420px;-webkit-text-stroke-color:${name === 'Gold' ? 'rgba(231,182,90,.35)' : 'rgba(255,255,255,.18)'}">${name.toUpperCase()}</div>`;
-  c.ui = `<div class="eb">VIEWER · 03 — FINISHES</div>
-    <div class="ttl" style="${tr({ s: 1 + 0.08 * k, x: -6 * k })};transform-origin:0 50%">${name}.</div>
+  c.text = `<div class="big outline" style="position:absolute;top:340px;left:${700 - l * 60}px;font-size:420px;-webkit-text-stroke-color:${name === 'Gold' ? 'rgba(231,182,90,.35)' : 'rgba(255,255,255,.18)'}">${TR ? _(name).toLocaleUpperCase('tr') : name.toUpperCase()}</div>`;
+  c.ui = `<div class="eb">${_('VIEWER')} · ${_('03 — FINISHES')}</div>
+    <div class="ttl" style="${tr({ s: 1 + 0.08 * k, x: -6 * k })};transform-origin:0 50%;font-size:${TS}px">${_(name)}.</div>
     <div style="position:absolute;left:84px;top:330px;display:flex;flex-wrap:wrap;gap:12px;width:640px">${FNAMES.map((f, j) =>
-      `<span class="chipd" style="${j === i ? 'background:#ff682c;border-color:#ff682c' : j < i ? 'opacity:.8' : 'opacity:.35'}">${f}</span>`).join('')}</div>` + toolbar(2);
+      `<span class="chipd" style="${j === i ? 'background:#ff682c;border-color:#ff682c' : j < i ? 'opacity:.8' : 'opacity:.35'}">${_(f)}</span>`).join('')}</div>` + toolbar(2);
 });
 /* G section 26–30 */
 sec(26, 30, (l, c) => {
@@ -348,7 +380,7 @@ sec(26, 30, (l, c) => {
   else { axis = 'x'; clip = lerp(1.15, 0.15, E.out5(P(l, 3.0, 3.3))); guide = 1 - P(l, 3.7, 4); }
   const az = l < 1 ? 1.5 : l < 2 ? 0.9 : l < 3 ? 0.5 : 1.5 + (l - 3) * 1.6;
   Object.assign(c.g, { clipAxis: axis, clip, cap: true, guide, az, el: axis === 'y' ? 0.75 : 0.32, r: 5.2 - 0.3 * pulse(l % 1, 0, 8) });
-  c.text = `<div class="big outline" style="position:absolute;top:330px;left:520px;font-size:440px;clip-path:inset(0 0 ${50 + 50 * Math.sin(l * 3)}% 0)">CUT</div>`;
+  c.text = `<div class="big outline" style="position:absolute;top:330px;left:520px;font-size:${TR ? 340 : 440}px;clip-path:inset(0 0 ${50 + 50 * Math.sin(l * 3)}% 0)">${_('CUT')}</div>`;
   c.ui = head(l, 4, 'Section.', 'Slice through any axis and see inside.') +
     `<div style="position:absolute;left:84px;top:470px;display:flex;gap:14px">${['X', 'Y', 'Z'].map((a) => `<span class="chipd" style="width:84px;justify-content:center;${a.toLowerCase() === axis ? 'background:#ff682c;border-color:#ff682c' : ''}">${a}</span>`).join('')}</div>` + toolbar(3);
   c.fx = [1, 2, 3].map((b) => (l > b && l < b + 0.08 ? `<div class="L" style="background:#ff682c;opacity:${0.5 * (1 - P(l, b, b + 0.08))}"></div>` : '')).join('');
@@ -366,13 +398,13 @@ sec(30, 34, (l, c) => {
     const d = pts[0].distanceTo(pts[1]) * mm;
     h += `<svg width="1920" height="1080" style="position:absolute;left:0;top:0"><line x1="${a.x}" y1="${a.y}" x2="${lerp(a.x, b.x, kl)}" y2="${lerp(a.y, b.y, kl)}" stroke="#fff" stroke-width="4" stroke-dasharray="12 9" opacity="${kl > 0 ? 1 : 0}"/></svg>`;
     if (k1 > 0) h += dot(a, k1); if (k2 > 0) h += dot(b, k2);
-    if (kl > 0) h += `<div style="position:absolute;left:${(a.x + b.x) / 2 - 80}px;top:${Math.min(a.y, b.y) - 90}px;padding:14px 20px;border-radius:12px;background:#ff682c;color:#fff;font:600 30px/1 Int;${tr({ s: 0.8 + 0.2 * E.back(kl) })}">${(d * kl).toFixed(1)} mm</div>`;
+    if (kl > 0) h += `<div style="position:absolute;left:${(a.x + b.x) / 2 - 80}px;top:${Math.min(a.y, b.y) - 90}px;padding:14px 20px;border-radius:12px;background:#ff682c;color:#fff;font:600 30px/1 Int;${tr({ s: 0.8 + 0.2 * E.back(kl) })}">${mm1(d * kl)} mm</div>`;
   };
   meas(G.m1, 0, 41); if (l > 1.5) meas(G.m2, 1.5, 41);
   G.pins.forEach(([name, p], i) => {
     const t0 = 2.0 + i * 0.5, k = E.back(P(l, t0, t0 + 0.3)); if (k <= 0) return;
     const q = proj(p);
-    h += `<div class="pin" style="left:${q.x - 14}px;top:${q.y - 20}px;${tr({ s: Math.max(0.001, k) })}"><i></i><span>${i + 1} · ${name}</span></div>`;
+    h += `<div class="pin" style="left:${q.x - 14}px;top:${q.y - 20}px;${tr({ s: Math.max(0.001, k) })}"><i></i><span>${i + 1} · ${_(name)}</span></div>`;
   });
   c.ui = head(l, 5, 'Measure<br>&amp; label.', '') + h + toolbar(l < 2 ? 4 : 5);
 });
@@ -385,9 +417,9 @@ sec(34, 38, (l, c) => {
   const dark = bgk === 'd', fg = dark ? '#fff' : '#202020';
   Object.assign(c.g, { light: name, az: 0.6 + l * 0.3, el: 0.35, r: 5.0 - 0.15 * k });
   const label = i >= 6 ? (bgk === 'w' ? 'White bg' : 'Dark bg') : i === 4 ? 'Flat · Light bg' : name;
-  c.ui = `<div class="eb">VIEWER · 06 — LIGHTING &amp; BACKGROUND</div><div class="ttl" style="color:${fg};${tr({ s: 1 + 0.06 * k })};transform-origin:0 50%">${label}.</div>
+  c.ui = `<div class="eb">${_('VIEWER')} · ${_('06 — LIGHTING &amp; BACKGROUND')}</div><div class="ttl" style="color:${fg};${tr({ s: 1 + 0.06 * k })};transform-origin:0 50%;font-size:${TS}px">${_(label)}.</div>
     <div style="position:absolute;left:84px;top:330px;display:flex;flex-wrap:wrap;gap:12px;width:700px">${Object.keys(LIGHT).map((n) =>
-      `<span class="chipd" style="${n === name && i < 6 ? 'background:#ff682c;border-color:#ff682c;color:#fff' : dark ? '' : 'color:#202020;background:#fff;border-color:#ddd'}">${n}</span>`).join('')}</div>` + toolbar(6, dark);
+      `<span class="chipd" style="${n === name && i < 6 ? 'background:#ff682c;border-color:#ff682c;color:#fff' : dark ? '' : 'color:#202020;background:#fff;border-color:#ddd'}">${_(n)}</span>`).join('')}</div>` + toolbar(6, dark);
   c.fx = `<div class="L" style="background:#fff;opacity:${0.25 * k}"></div>`;
 });
 /* J scenes 38–41 */
@@ -398,9 +430,9 @@ sec(38, 41, (l, c) => {
   const [paz, pel, pr] = VIEWS[Math.max(0, i - 1)];
   Object.assign(c.g, { az: lerp(paz, az, k), el: lerp(pel, el, k), r: lerp(pr, r, k) });
   c.ui = head(l, 7, 'Scenes<br>&amp; tours.', '') +
-    `<div style="position:absolute;left:84px;top:470px"><span class="chipd" style="background:#fff;color:#202020;font-size:30px;padding:18px 28px"><span class="dotx"></span>Scene ${i + 1}/12 · ${nm}</span>
+    `<div style="position:absolute;left:84px;top:470px"><span class="chipd" style="background:#fff;color:#202020;font-size:30px;padding:18px 28px"><span class="dotx"></span>${_('Scene')} ${i + 1}/12 · ${_(nm)}</span>
     <div style="display:flex;gap:10px;margin-top:26px">${VIEWS.map((_, j) => `<span style="width:${j === i ? 60 : 22}px;height:10px;border-radius:5px;background:${j === i ? '#ff682c' : j < i ? '#fff' : 'rgba(255,255,255,.25)'}"></span>`).join('')}</div>
-    <div style="margin-top:26px;font:400 26px/1.4 Int;color:rgba(255,255,255,.65)">Each scene: its own link, QR &amp; AR file.</div></div>` + toolbar(7);
+    <div style="margin-top:26px;font:400 26px/1.4 Int;color:rgba(255,255,255,.65)">${_('Each scene: its own link, QR &amp; AR file.')}</div></div>` + toolbar(7);
   c.fx = `<div class="L" style="background:#000;opacity:${0.5 * pulse(l - i * BEAT, 0, 30)}"></div>`;
 });
 /* K slice 41–45 */
@@ -421,10 +453,10 @@ sec(45, 47.5, (l, c) => {
     const kk = E.out5(P(l, 0.15 + j * 0.12, 0.6 + j * 0.12)), fan = E.io(P(l, 1.0, 1.4));
     h += `<div style="position:absolute;left:560px;top:150px;width:800px;padding:30px 30px 36px;background:#fff;border-radius:6px;box-shadow:0 40px 90px -40px rgba(0,0,0,.4);${tr({ o: kk, y: (1 - kk) * 700 + y * fan, x: x * fan, r: r * fan + (1 - kk) * 20 })}">
       <div style="height:520px;background:#fafafa;display:flex;align-items:center;justify-content:center;overflow:hidden"><img src="${PD.figsrc || ''}" style="width:860px;margin:-60px"></div>
-      <div style="margin-top:22px;font:600 22px/1.3 Int;color:#202020">Figure ${3 - j}. <span style="font-weight:400;color:#4d4d4d">Calcaneus with lateral plate fixation — exported from AcademicAR.</span></div></div>`;
+      <div style="margin-top:22px;font:600 22px/1.3 Int;color:#202020">${_('Figure')} ${3 - j}. <span style="font-weight:400;color:#4d4d4d">${_('Calcaneus with lateral plate fixation — exported from AcademicAR.')}</span></div></div>`;
   });
-  c.ui = h + `<div class="eb" style="color:#ff682c">VIEWER · 09</div><div class="ttl" style="color:#202020;font-size:120px;${tr(inn(l, 0.2))}">Figure<br>export.</div>
-    <div style="position:absolute;right:90px;bottom:80px;${tr(inn(l, 0.8))}"><span class="chipd" style="background:#202020">PNG · any angle · publication-ready</span></div>`;
+  c.ui = h + `<div class="eb" style="color:#ff682c">${_('VIEWER')} · 09</div><div class="ttl" style="color:#202020;font-size:${TR ? 82 : 120}px;line-height:${TR ? 1.02 : .9};${tr(inn(l, 0.2))}">${_('Figure<br>export.')}</div>
+    <div style="position:absolute;right:90px;bottom:80px;${tr(inn(l, 0.8))}"><span class="chipd" style="background:#202020">${_('PNG · any angle · publication-ready')}</span></div>`;
   c.fx = `<div class="L" style="background:#fff;opacity:${1 - P(l, 0, 0.25)}"></div>`;
 });
 /* M AR 47.5–52 */
@@ -436,6 +468,7 @@ sec(47.5, 52, (l, c) => {
   PD.phLine = 220 + 220 * (0.5 - 0.5 * Math.cos(l * 5));
   const W = (txt, x, y, t0, col = C.g, sz = 200) => { const kk = E.out5(P(l, t0, t0 + 0.2)); return `<div class="big" style="position:absolute;left:${x}px;top:${y}px;font-size:${sz}px;color:${col};${tr({ s: lerp(1.6, 1, kk), o: P(l, t0, t0 + 0.05) })}">${txt}</div>`; };
   let qr = '';
+  const AS = TR ? 122 : 165;
   if (QR) {
     const n = QR.n, cs = 220 / n; let r = '';
     for (let i = 0; i < n * n; i++) if (QR.d[i]) r += `<rect x="${(i % n) * cs}" y="${Math.floor(i / n) * cs}" width="${cs + 0.4}" height="${cs + 0.4}" fill="#202020"/>`;
@@ -444,12 +477,13 @@ sec(47.5, 52, (l, c) => {
     const kb = P(l, 2.4, 2.6) * (1 - P(l, 3.3, 3.5));
     if (kb > 0) qr += `<svg width="1920" height="1080" style="position:absolute;left:0;top:0"><polygon points="1190,420 1190,560 1520,860 1520,640" fill="rgba(255,104,44,.14)" stroke="rgba(255,104,44,.6)" stroke-width="2" opacity="${kb}"/><rect x="1512" y="632" width="236" height="236" rx="10" fill="none" stroke="#ff682c" stroke-width="5" opacity="${kb}"/></svg>`;
   }
-  c.ui = W('NO APP.', 90, 220, 1.0, C.g, 165) + W('JUST', 90, 420, 1.5, C.g, 165) + W('SCAN.', 90, 620, 2.0, C.o, 165) + qr +
-    `<div style="position:absolute;left:1430px;top:250px;font:500 32px/1.4 Int;color:#4d4d4d;width:440px;${tr(inn(l, 3.6))}">Place it on any desk —<br><b style="color:#202020">WebXR &amp; iOS Quick Look.</b></div>`;
+  c.ui = W(_('NO APP.'), 90, 220, 1.0, C.g, AS) + W(_('JUST'), 90, TR ? 380 : 420, 1.5, C.g, AS) + W(_('SCAN.'), 90, TR ? 540 : 620, 2.0, C.o, AS) + qr +
+    `<div style="position:absolute;left:1430px;top:250px;font:500 32px/1.4 Int;color:#4d4d4d;width:440px;${tr(inn(l, 3.6))}">${_('Place it on any desk —<br>')}<b style="color:#202020">${_('WebXR &amp; iOS Quick Look.')}</b></div>`;
   c.fx = `<div class="L" style="background:#ff682c;opacity:${1 - P(l, 0, 0.18)}"></div>`;
 });
 /* N montage 52–56 */
 const MONT = ['LAYERS', 'FINISHES', 'SECTION', 'SLICE', 'MEASURE', 'LABELS', 'SCENES', 'TOURS', 'LIGHTING', 'FIGURES', 'COMPARE', 'MEDIA', 'METRICS', 'AR', 'QR', 'VERSIONS'];
+if (TR) MONT.splice(0, 16, 'KATMAN', 'YÜZEY', 'KESİT', 'DİLİM', 'ÖLÇÜM', 'ETİKET', 'SAHNE', 'TUR', 'IŞIK', 'ŞEKİL', 'KIYAS', 'MEDYA', 'HACİM', 'AR', 'KAREKOD', 'SÜRÜM');
 sec(52, 56, (l, c) => {
   const i = Math.min(15, Math.floor(l / 0.25)), w = MONT[i], k = pulse(l - i * 0.25, 0, 18);
   const bgs = [C.g, C.o, C.w, C.d], bg = bgs[i % 4], fg = bg === C.w ? C.g : C.w;
@@ -458,7 +492,7 @@ sec(52, 56, (l, c) => {
   const zoom = E.io(P(l, 3.5, 4.0));
   Object.assign(c.g, { on: true, fin: FNAMES[i % 8], implants: i % 3 !== 0, rotY: l * 3.2, az: 0.4, el: 0.3 + 0.3 * Math.sin(l * 2), r: lerp(5.6, 0.9, zoom), spinX: 0.2 * Math.sin(l * 5) });
   c.ui = `<div style="position:absolute;left:80px;bottom:70px;font:600 24px/1 Int;letter-spacing:.2em;color:${fg};opacity:.7">${String(i + 1).padStart(2, '0')} / 16</div>
-    <div style="position:absolute;right:80px;top:80px;font:600 24px/1 Int;letter-spacing:.2em;color:${bg === C.o ? '#fff' : '#ff682c'}">ACADEMICAR VIEWER</div>`;
+    <div style="position:absolute;right:80px;top:80px;font:600 24px/1 Int;letter-spacing:.2em;color:${bg === C.o ? '#fff' : '#ff682c'}">${TR ? 'ACADEMICAR GÖRÜNTÜLEYİCİ' : 'ACADEMICAR VIEWER'}</div>`;
   c.fx = `<div class="L" style="background:#fff;opacity:${zoom}"></div>`;
 });
 /* O end 56–60 */
@@ -472,7 +506,7 @@ sec(56, 60, (l, c) => {
     `<div class="tile" style="position:absolute;left:${tx}px;top:${ty}px;width:${tw}px;height:${tw}px;border-radius:44px;font-size:128px;${tr({ s: Math.max(0.001, lerp(2.2, 1, Math.min(1, kt)) * (kt > 0 ? 1 : 0)) })}">A</div>
     <div style="position:absolute;left:${sx + tw + 40}px;top:${ty + 34}px;width:${(wordW + 20) * kw}px;overflow:hidden;height:150px"><div class="big" style="font-size:132px;line-height:1.05;${tr({ x: (1 - kw) * -120 })}">Academic<span style="color:#ff682c">AR</span></div></div>
     <div style="position:absolute;left:0;right:0;top:680px;display:flex;justify-content:center;${tr(inn(l, 1.1, 0.5))}"><div style="display:flex;align-items:center;gap:18px;padding:22px 40px;border-radius:999px;border:2px solid #202020;font:500 44px/1 Int;color:#202020"><span class="dotx" style="width:16px;height:16px;opacity:${blink}"></span>academicar.com</div></div>
-    <div style="position:absolute;left:0;right:0;top:830px;text-align:center;font:400 30px/1 Int;color:#6b6b6b;${tr(inn(l, 1.5, 0.5))}">Make every 3D project explorable.</div>`;
+    <div style="position:absolute;left:0;right:0;top:830px;text-align:center;font:400 30px/1 Int;color:#6b6b6b;${tr(inn(l, 1.5, 0.5))}">${_('Make every 3D project explorable.')}</div>`;
   c.fx = `<div class="L" style="background:#fff;opacity:${1 - P(l, 0, 0.12)}"></div>`;
 });
 
@@ -506,13 +540,13 @@ function drawSlice(cp) {
     g.setLineDash([10, 8]); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(...pmin); g.lineTo(...pmax); g.stroke(); g.setLineDash([]);
     for (const p of [pmin, pmax]) { g.fillStyle = '#ff682c'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke(); }
     const mm = ((ymax - ymin) / sc) * 41;
-    g.fillStyle = '#fff'; g.font = '600 28px Int, sans-serif'; g.fillText(`${mm.toFixed(1)} mm`, Math.max(pmin[0], pmax[0]) + 24, (ymin + ymax) / 2);
+    g.fillStyle = '#fff'; g.font = '600 28px Int, sans-serif'; g.fillText(`${mm1(mm)} mm`, Math.max(pmin[0], pmax[0]) + 24, (ymin + ymax) / 2);
   }
-  g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '500 22px Int, sans-serif'; g.fillText(`SLICE · X = ${(cp * 41).toFixed(1)} mm`, 28, 44);
+  g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '500 22px Int, sans-serif'; g.fillText(`${_('SLICE')} · X = ${mm1(cp * 41)} mm`, 28, 44);
 }
 
 /* ================================================================ render */
-const IMPACTS = [0, 0.5, 1.0, 8.0, 9.0, 14, 18, 22, 26, 30, 34, 38, 41, 45, 47.5, 52, 56];
+const IMPACTS = [0, 0.5, TR ? 0.75 : 1.0, ...(TR ? [1.5] : []), 8.0, 9.0, 14, 18, 22, 26, 30, 34, 38, 41, 45, 47.5, 52, 56];
 function shake(t) {
   let a = 0; for (const i of IMPACTS) a += pulse(t, i, 9) * 16;
   return a < 0.3 ? '' : `translate(${Math.sin(t * 91) * a}px,${Math.cos(t * 77) * a}px)`;
@@ -526,12 +560,23 @@ function wipe(t) {
   });
   return h;
 }
+// The Turkish cut opens with the logo (8-11 s, held for two more) and skips one beat in four scenes. Same map in music2.py.
+const SKIP = [23.5, 28.5, 35.5, 54.5];
+function source(t) {
+  if (t < 5) return 8 + Math.min(t, 2.999);
+  if (t < 13) return t - 5;
+  t -= 2;
+  for (const a of SKIP) if (t >= a - 1e-6) t += 0.5;
+  return t;
+}
 async function update(t) {
+  const drift = TR && t < 5 ? 1 + 0.03 * E.io(P(t, 2.6, 5)) : 1;
+  if (TR) t = source(t);
   const c = ctx();
   for (const s of SEC) if (t >= s.a && t < s.b) { s.fn(t - s.a, c, t); break; }
   if (t >= DUR) SEC[SEC.length - 1].fn(t - 56, c, t);
   $('stage').style.background = c.bg;
-  $('bgtext').innerHTML = c.text; $('ui').innerHTML = c.ui; $('fx').innerHTML = c.fx + wipe(t);
+  $('bgtext').innerHTML = c.text; $('ui').innerHTML = c.ui; $('ui').style.transform = drift > 1 ? `scale(${drift})` : ''; $('fx').innerHTML = c.fx + wipe(t);
   $('stage').style.transform = shake(t);
   PD.slice.style.display = c.slice != null ? 'block' : 'none';
   PD.phone.style.display = c.phone ? 'block' : 'none';
@@ -557,7 +602,7 @@ window.renderAt = async (t) => {
 window.ready = (async () => {
   setupPersistent();
   QR = await (await fetch('assets/qr.json')).json();
-  await Promise.all(['600 28px Int', '500 22px Int', '600 100px Mont', '500 30px Int', '400 30px Int'].map((f) => document.fonts.load(f)));
+  await Promise.all(['600 28px Int', '500 22px Int', '600 100px Mont', '500 30px Int', '400 30px Int'].map((f) => document.fonts.load(f, 'aşığİ')));
   await document.fonts.ready;
   await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
   await init3D();

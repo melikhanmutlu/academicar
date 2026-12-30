@@ -1,4 +1,5 @@
 """120 BPM soundtrack for the AcademicAR showreel (60 s), cut to the reel's beat grid."""
+import os
 import wave
 import numpy as np
 
@@ -6,6 +7,17 @@ SR, DUR, B = 44100, 60.0, 0.5
 N = int(SR * (DUR + 3))
 L = np.zeros(N); R = np.zeros(N)
 rng = np.random.default_rng(9)
+TR = os.environ.get('CUT') == 'tr'  # the Turkish cut opens with the logo (8-11 s), has its own hook
+SKIP = [23.5, 28.5, 35.5, 54.5]  # and skips these beats; same map as source() in reel.js
+
+
+def out(t):
+    """Where a moment of the English cut lands in this one; None when it is skipped."""
+    if not TR: return t
+    if t < 8: return t + 5
+    if t < 11: return t - 8
+    if any(a <= t < a + B for a in SKIP): return None
+    return t + 2 - B * sum(t >= a + B for a in SKIP)
 
 
 def hz(m): return 440.0 * 2 ** ((m - 69) / 12)
@@ -13,6 +25,10 @@ def tt(d): return np.arange(int(d * SR)) / SR
 
 
 def add(t0, sig, gain=1.0, pan=0.0):
+    if out(t0) is not None: put(out(t0), sig, gain, pan)
+
+
+def put(t0, sig, gain=1.0, pan=0.0):
     i = int(round(t0 * SR))
     if i < 0: sig, i = sig[-i:], 0
     j = min(N, i + len(sig)); sig = sig[: j - i]
@@ -54,23 +70,28 @@ def pad(ms, d, a=0.02):
 
 PROG = [[57, 60, 64], [53, 57, 60], [48, 55, 64], [55, 59, 62]]
 ROOT = [33, 29, 36, 31]
-def chord(t): return int(t // 2) % 4
+def chord_at(t): return int(t // 2) % 4
+def chord(t): return chord_at(out(t) or 0)
 
 # ---- hook 0–2
 add(0.0, boom(0.7)); add(0.0, stab([69, 72, 76], 0.08))
 add(0.5, boom(0.5, 0.6)); add(0.5, stab([65, 69, 72], 0.08)); add(0.5, zap())
-add(1.0, boom(0.8, 2.0)); add(1.0, chime([81, 88, 93], 0.05)); add(1.0, riser(1.0, 0.06), pan=0)
+if TR: add(0.75, boom(0.4, 0.6)); add(0.75, stab([72, 76, 81], 0.08))
+m = 1.5 if TR else 1.0  # the model appears
+add(m, boom(0.8, 2.0)); add(m, chime([81, 88, 93], 0.05)); add(m, riser(2 - m, 0.06), pan=0)
 # ---- grooves
 def groove(a, b, hats16=False, clapOn=True, kickAll=True, bassOn=True):
+    a, b = out(a), out(b - 0.01) + 0.01
+    if a < 3 and TR: b = 5.0  # the logo is held
     t = a
-    while t < b - 1e-6:
+    while t < b - 1e-3:
         bi = int(round((t - a) / B))
-        if kickAll or bi % 2 == 0: add(t, kick())
-        if clapOn and bi % 2 == 1: add(t, clap())
+        if kickAll or bi % 2 == 0: put(t, kick())
+        if clapOn and bi % 2 == 1: put(t, clap())
         for s in (range(4) if hats16 else range(2)):
-            add(t + s * (B / (4 if hats16 else 2)), hat(0.05 if s % 2 else 0.03), pan=0.3)
+            put(t + s * (B / (4 if hats16 else 2)), hat(0.05 if s % 2 else 0.03), pan=0.3)
         if bassOn:
-            for s in range(2): add(t + B / 2 * s + (B / 2 if s == 0 else 0) * 0, bass(ROOT[chord(t)] + (12 if s else 0), B / 2 - 0.02))
+            for s in range(2): put(t + B / 2 * s + (B / 2 if s == 0 else 0) * 0, bass(ROOT[chord_at(t)] + (12 if s else 0), B / 2 - 0.02))
         t += B
 groove(2.0, 8.0)
 for t0 in [2.0, 2.5, 3.0, 3.5, 4.0, 4.25, 4.5, 4.75, 5.0, 5.25, 5.5, 6.0, 6.5, 7.0, 7.5]:
@@ -82,7 +103,8 @@ for i in range(16): add(8.0 + 0.04 * i + 0.4, pluck(69 + [0, 3, 7, 10, 12][i % 5
 add(9.0, boom(0.6, 1.5)); add(9.0, chime([76, 81, 88], 0.05))
 for i in range(10): add(9.6 + i * 0.125, pluck([81, 84, 88, 91, 93, 96, 93, 91, 88, 93][i], 0.04))
 groove(9.0, 11.0, clapOn=False, kickAll=False)
-add(10.0, pad([57, 64, 69], 4.0, 0.015))
+add(10.0, pad([57, 64, 69], 3.0 if TR else 4.0, 0.015))
+if TR: put(4.0, riser(1.0, 0.08))
 # ---- QR 11–14
 groove(11.0, 13.0, hats16=True)
 for i in range(16): add(13.0 + i * (1 / 16), clap(0.05 + 0.012 * i))
@@ -91,12 +113,12 @@ for i in range(12): add(11.0 + i * 0.07, zap(0.03))
 # ---- viewer 14–41 (drop)
 for s in [14, 18, 22, 26, 30, 34, 38]: add(s, boom(0.55, 1.6)); add(s - 0.2, riser(0.2, 0.08))
 groove(14.0, 41.0, hats16=True)
-t = 14.0
-while t < 41.0:
-    add(t, pad(PROG[chord(t)], 2.0, 0.012)); t += 2.0
-t = 14.0
-while t < 41.0:
-    for s, off in enumerate([0, 7, 12, 7]): add(t + s * B / 4 * 2, pluck(PROG[chord(t)][0] + 12 + off, 0.03), pan=0.4 if s % 2 else -0.4)
+t, end = out(14.0), out(41.0)
+while t < end:
+    put(t, pad(PROG[chord_at(t)], 2.0, 0.012)); t += 2.0
+t = out(14.0)
+while t < end:
+    for s, off in enumerate([0, 7, 12, 7]): put(t + s * B / 4 * 2, pluck(PROG[chord_at(t)][0] + 12 + off, 0.03), pan=0.4 if s % 2 else -0.4)
     t += B * 2
 for i in range(8): add(22.0 + i * B, chime([84 + [0, 2, 4, 7, 9, 12, 14, 16][i]], 0.04, 0.6))   # finishes
 for b in [27, 28, 29]: add(b, zap(0.1))                                                       # section axes
@@ -125,7 +147,7 @@ add(51.0, riser(1.0, 0.1))
 # ---- montage 52–56
 groove(52.0, 56.0, hats16=True)
 for i in range(16): add(52.0 + i * 0.25, stab([m + 12 for m in PROG[chord(52 + i * 0.25)]], 0.045), pan=0.3 if i % 2 else -0.3)
-add(54.0, riser(2.0, 0.16))
+add(54.0, riser(1.5 if TR else 2.0, 0.16))
 # ---- end 56–60
 add(56.0, boom(0.85, 3.5)); add(56.0, pad([45, 57, 60, 64, 71], 3.0, 0.022)); add(56.0, chime([69, 76, 81, 88], 0.05, 3.5))
 add(57.0, pluck(93, 0.04, 1.0)); add(58.0, pluck(88, 0.03, 1.0))
@@ -135,6 +157,6 @@ t = np.arange(len(mix)) / SR
 mix *= np.clip((DUR - t) / 1.2, 0, 1)[:, None]
 mix = np.tanh(mix * 1.6) / np.tanh(1.6)
 mix /= np.abs(mix).max() / 0.9
-with wave.open('music2.wav', 'wb') as w:
+with wave.open('music2-tr.wav' if TR else 'music2.wav', 'wb') as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype('<i2').tobytes())
 print('ok')
