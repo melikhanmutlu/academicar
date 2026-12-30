@@ -296,6 +296,7 @@ export function createStage(p) {
       frame.contentWindow.addEventListener('click', p.wakeNav, true);
     },
     get busy() { return drawing || laser; },
+    get clock() { return { elapsed: elapsed(), running: Boolean(began) }; },
     key(key) {
       if (key === 'l' || key === 'L') setTool(laser ? null : 'laser');
       else if (key === 'd' || key === 'D') setTool(drawing ? null : 'draw');

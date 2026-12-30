@@ -66,10 +66,12 @@ export function createCheck(p) {
     const shown = p.slides.filter((slide) => !slide.skip);
     const empty = shown.filter(p.hasNothing);
     const bare = shown.filter((slide) => ['text', 'text_media'].includes(slide.layout) && !slide.text?.trim() && !slide.media && !p.itemsOf(slide).length && !p.has3D(slide));
+    const open = shown.filter((slide) => p.itemsOf(slide).some((item) => item.type === 'media' && !item.media));
     const lost = shown.filter((slide) => p.lostModel(slide));
     if (shown.length === empty.length) settle(slidesRow, 'bad', 'There is nothing to show yet.');
     else if (lost.length) settle(slidesRow, 'bad', `A model is missing on slide ${numbers(lost)}. It was deleted, or its access has ended.`, goTo(lost[0]));
     else if (empty.length) settle(slidesRow, 'warn', `Slide ${numbers(empty)} is empty and will be left out.`, goTo(empty[0]));
+    else if (open.length) settle(slidesRow, 'warn', `Slide ${numbers(open)} has an empty picture frame. The audience does not see the frame.`, goTo(open[0]));
     else if (bare.length) settle(slidesRow, 'warn', `Slide ${numbers(bare)} has only a title.`, goTo(bare[0]));
     else {
       const hidden = p.slides.length - shown.length;

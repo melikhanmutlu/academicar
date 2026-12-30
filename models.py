@@ -214,6 +214,23 @@ class ProjectAttachment(db.Model):
     created_at = db.Column(db.DateTime, default=utc_now)
 
 
+class TalkLive(db.Model):
+    """One talk while it is given with internet (talk_live.py): the phone
+    remote's key, screen and taps, and the 3D views behind the audience's QR code."""
+
+    __tablename__ = "talk_live"
+
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("project_attachments.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    remote_key = db.Column(db.String(40), nullable=True, unique=True, index=True)
+    remote_since = db.Column(db.DateTime, nullable=True)
+    phone_at = db.Column(db.DateTime, nullable=True)
+    screen = db.Column(db.JSON, nullable=True)
+    commands = db.Column(db.JSON, nullable=True)
+    view_key = db.Column(db.String(40), nullable=True, unique=True, index=True)
+    views = db.Column(db.JSON, nullable=True)
+
+
 class Model3D(db.Model):
     __tablename__ = "models"
 

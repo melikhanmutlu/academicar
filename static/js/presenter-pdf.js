@@ -13,7 +13,13 @@ const CSS = `
   .t-page:last-child { break-after:auto; }
   .t-page > * { flex:1 1 0; min-width:0; height:100%; }
   .t-page canvas { object-fit:contain; }
-  .t-page img.t-view { object-fit:cover; background:#fff; }
+  .t-page img { display:block; width:100%; height:100%; object-fit:cover; }
+  .t-page .t-view { position:relative; background:#fff; overflow:hidden; }
+  .t-page .t-view.is-placed { position:absolute; background:none; z-index:0; }
+  .t-pin { position:absolute; width:0; height:0; font:600 15px/1.2 Inter, system-ui, sans-serif; }
+  .t-pin i { position:absolute; width:12px; height:12px; margin:-6px; box-sizing:border-box; border:2.5px solid #fff; border-radius:50%; background:#ff682c; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
+  .t-pin span { position:absolute; left:13px; top:0; transform:translateY(-50%); width:max-content; max-width:220px; padding:4px 9px; border-radius:7px; background:#1e1e1e; color:#fff; }
+  .t-pin.is-left span { left:auto; right:13px; }
   .t-page .p-slide { box-shadow:none; }
   .t-page .is-waiting { opacity:1 !important; visibility:visible !important; }
   @media print {
@@ -38,9 +44,16 @@ export async function printTalk(p) {
     else if (source) pages.push({ slide, shots: [{ model: p.ownModel(source), view: p.viewsOf(source).at(-1) || source.b || {} }] });
     else pages.push({ slide, shots: [] });
   }
+  // A model on the slide itself: its picture has the shape of its box there.
+  const sheetOf = (slide) => (slide.layout === 'page' ? Math.min(WIDTH, HEIGHT * p.aspect) : WIDTH);
   pages.forEach(({ slide, shots: views }) => {
     const width = WIDTH / (views.length + (p.isOnly3D(slide) ? 0 : 1));
-    views.forEach((shot) => { shot.width = width; });
+    const sheet = p.onSlide(slide) ? sheetOf(slide) : 0;
+    views.forEach((shot, n) => {
+      shot.width = sheet ? (sheet * slide.box.w) / 100 : width;
+      shot.height = sheet ? ((sheet / (slide.layout === 'page' ? p.aspect : WIDTH / HEIGHT)) * slide.box.h) / 100 : HEIGHT;
+      shot.pins = n ? [] : p.pinsOf(slide, shot.model);
+    });
   });
   const shots = pages.flatMap((page) => page.shots);
   const wanted = [...new Set(shots.map((shot) => shot.model))];
@@ -50,12 +63,13 @@ export async function printTalk(p) {
       const opening = win.viewerView.getState();
       for (const shot of shots.filter((item) => item.model === id)) {
         // The window takes the shape the picture has on its page.
-        const scale = Math.min(window.innerWidth / shot.width, window.innerHeight / HEIGHT);
-        Object.assign(win.frameElement.style, { width: `${Math.floor(shot.width * scale)}px`, height: `${Math.floor(HEIGHT * scale)}px` });
+        const scale = Math.min(window.innerWidth / shot.width, window.innerHeight / shot.height);
+        Object.assign(win.frameElement.style, { width: `${Math.floor(shot.width * scale)}px`, height: `${Math.floor(shot.height * scale)}px` });
         const scene = win.viewerScenes?.list().find((item) => item.id === shot.view.scene_id);
         await win.viewerMotion.go(shot.view.view || scene?.state || opening, { duration: 0 });
         await new Promise((resolve) => setTimeout(resolve, 400));
         shot.url = await win.viewerMotion.picture();
+        shot.spots = win.viewerMotion.spots(shot.pins).filter((spot) => spot.facing && spot.x > 0 && spot.x < 100 && spot.y > 0 && spot.y < 100);
         if (!shot.url) throw new Error('No picture of the 3D view');
       }
     });
@@ -70,10 +84,30 @@ export async function printTalk(p) {
   root.append(style);
   document.body.append(root);
   const ready = [];
+  function pictureOf(shot, slide = null) {
+    const picture = document.createElement('div');
+    picture.className = `t-view${slide ? ' is-placed' : ''}`;
+    if (slide) Object.assign(picture.style, { left: `${slide.box.x}%`, top: `${slide.box.y}%`, width: `${slide.box.w}%`, height: `${slide.box.h}%` });
+    const image = new Image();
+    image.alt = p.modelsById[shot.model].name;
+    image.src = shot.url;
+    ready.push(image.decode().catch(() => {}));
+    picture.append(image, ...shot.spots.map((spot) => {
+      const pin = document.createElement('div');
+      pin.className = `t-pin${spot.x > 60 ? ' is-left' : ''}`;
+      Object.assign(pin.style, { left: `${spot.x}%`, top: `${spot.y}%` });
+      const words = document.createElement('span');
+      words.textContent = spot.text;
+      pin.append(document.createElement('i'), words);
+      return pin;
+    }));
+    return picture;
+  }
   for (const { slide, shots: views } of pages) {
     const page = document.createElement('section');
     page.className = 't-page';
     root.append(page);
+    const placed = p.onSlide(slide) && views.length > 0;
     if (!p.isOnly3D(slide)) {
       if (slide.layout === 'page') {
         const el = document.createElement('div');
@@ -81,8 +115,9 @@ export async function printTalk(p) {
         const canvas = document.createElement('canvas');
         el.append(canvas);
         page.append(el);
-        ready.push(p.renderPage(slide.page, canvas, views.length ? WIDTH / 2 : WIDTH, HEIGHT).then(() => {
+        ready.push(p.renderPage(slide.page, canvas, views.length && !placed ? WIDTH / 2 : WIDTH, HEIGHT).then(() => {
           const over = p.pageOver(slide, canvas);
+          if (placed) over.firstElementChild.prepend(pictureOf(views[0], slide));
           el.append(over);
           return stillPictures(over);
         }));
@@ -90,18 +125,15 @@ export async function printTalk(p) {
         const el = document.createElement('div');
         page.append(el);
         p.drawMade(slide, el, { final: true });
+        if (placed) el.querySelector('.p-canvas').prepend(pictureOf(views[0], slide));
         ready.push(stillPictures(el));
       }
     }
-    for (const shot of views) {
-      const image = new Image();
-      image.className = 't-view';
-      image.alt = p.modelsById[shot.model].name;
-      image.src = shot.url;
+    for (const shot of placed ? [] : views) {
+      const picture = pictureOf(shot);
       // The model stands on the slide's own background, which also prints well.
-      if (slide.layout !== 'page') image.style.backgroundColor = BACKGROUNDS[p.theme];
-      page.append(image);
-      ready.push(image.decode().catch(() => {}));
+      if (slide.layout !== 'page') picture.style.backgroundColor = BACKGROUNDS[p.theme];
+      page.append(picture);
     }
   }
   await Promise.all(ready);

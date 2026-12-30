@@ -33,6 +33,7 @@ let shownKey = null;
 let editor = null; // presenter-edit.js, once opened
 let renderToken = 0;
 let stageTools = null; // presenter-stage.js: laser, drawing, speaker window
+let live = null; // presenter-live.js: phone remote and the audience's code (internet only)
 
 let lastKey = 0;
 const withKey = (slide) => { lastKey += 1; slide._k = lastKey; return slide; };
@@ -106,6 +107,7 @@ function goToStep(n) {
   showCount();
   editor?.stepped(step);
   stageTools?.changed();
+  live?.changed();
 }
 
 // ---- layout --------------------------------------------------------------
@@ -583,6 +585,7 @@ async function show(i, atStep) {
   preloadAround(index);
   editor?.shown(slide);
   stageTools?.changed();
+  live?.changed();
 }
 
 const filesOf = (slide) => [slide.media || qrName(slide), ...itemsOf(slide).map((item) => item.media)].filter(Boolean);
@@ -949,6 +952,7 @@ function setPresenting(on) {
   shell.classList.toggle('is-presenting', on);
   buildSequence(); // hidden and empty slides leave the talk while presenting
   stageTools?.presenting(on);
+  live?.refresh();
   requestAnimationFrame(() => { fitSlide(); show(index); });
 }
 function togglePresenting() {
@@ -979,7 +983,7 @@ slidePane.addEventListener('click', (event) => {
   }
 });
 
-const toggleBlack = () => blackEl.classList.toggle('is-on');
+const toggleBlack = () => { blackEl.classList.toggle('is-on'); live?.refresh(); };
 blackEl.addEventListener('click', toggleBlack);
 
 // A finger swipes to the next slide; the 3D viewer keeps its own gestures.
@@ -1004,6 +1008,8 @@ function handleKey(key) {
   else if (key === 'Home') show(0, 0);
   else if (key === 'End') show(sequence.length - 1);
   else if (key === 'f' || key === 'F') togglePresenting();
+  else if (key === 'Escape' && live?.showing) live.hideCodes();
+  else if ((key === 'q' || key === 'Q') && audienceBtn) withLive((tools) => tools.toggleCodes());
   else if (key === 'Escape' && presenting && !document.fullscreenElement) togglePresenting();
   else if (key === 'b' || key === 'B' || key === '.') toggleBlack();
   else if (key === 'r' || key === 'R') resetView();
@@ -1407,7 +1413,7 @@ pdfBtn?.addEventListener('click', async () => {
     const { printTalk } = await import(data.pdf_js);
     await printTalk({
       slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)),
-      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, theme: deck.theme,
+      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, theme: deck.theme,
       progress: (text) => setOffline('busy', text),
     });
   } catch (error) {
@@ -1447,6 +1453,28 @@ async function openPdf() {
   aspect = first.width / first.height;
 }
 
+// The phone remote and the audience's code need the site: a downloaded talk and
+// a visitor's page do not have them.
+let stageKit = null;
+let loadingLive = null;
+const remoteBtn = document.getElementById('remote-btn');
+const audienceBtn = data.live_url ? document.getElementById('audience-btn') : null;
+async function withLive(then) {
+  try {
+    loadingLive ||= import(data.live_js).then(({ createLive }) => createLive(stageKit));
+    live = await loadingLive;
+  } catch {
+    loadingLive = null;
+    notify('This needs internet. Check the connection and try again.');
+    return;
+  }
+  then(live);
+}
+if (data.live_url) {
+  remoteBtn?.addEventListener('click', () => withLive((tools) => tools.openRemote()));
+  audienceBtn?.addEventListener('click', () => withLive((tools) => tools.toggleCodes()));
+} else [remoteBtn, document.getElementById('audience-btn')].forEach((el) => el?.remove());
+
 async function start() {
   if (!data.ready) return;
   const wantsEditor = new URLSearchParams(location.search).get('edit') === '1' && Boolean(editBtn);
@@ -1454,8 +1482,11 @@ async function start() {
   if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {
     const { createStage } = await import(data.stage_js);
-    stageTools = createStage({
-      stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify,
+    stageTools = createStage(stageKit = {
+      stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify, resetView,
+      modelsById, liveUrl: data.live_url, csrf: data.csrf,
+      get isBlack() { return blackEl.classList.contains('is-on'); },
+      get clock() { return stageTools.clock; },
       get deck() { return deck; },
       get sequence() { return sequence; },
       get current() { return sequence[index]; },
@@ -1463,7 +1494,7 @@ async function start() {
       get step() { return step; },
       get mode() { return split.dataset.mode; },
       // The viewers on screen, for drawing on the model itself.
-      get viewers() { return split.dataset.mode === 'slide' ? [] : active.map((frame) => ({ el: frame.el, model: frame.id, motion: frame.loaded ? frame.el.contentWindow.viewerMotion : null })).filter((viewer) => viewer.motion?.surface); },
+      get viewers() { return split.dataset.mode === 'slide' ? [] : active.map((frame) => ({ el: frame.el, model: frame.id, win: frame.el.contentWindow, motion: frame.loaded ? frame.el.contentWindow.viewerMotion : null })).filter((viewer) => viewer.motion?.surface); },
       get presenting() { return presenting; },
     });
     if (data.pdf_url) await openPdf();
@@ -1472,6 +1503,10 @@ async function start() {
     if (!sequence.length && !data.package) await toggleEditor(true);
     else await show(0);
     if (wantsEditor && !editor?.open) await toggleEditor(true);
+    // The page was reloaded in the middle of a talk: the phone stays connected.
+    let resume = false;
+    try { resume = Boolean(data.live_url && sessionStorage.getItem(`academicar-remote:${location.pathname}`)); } catch { /* private mode */ }
+    if (resume) withLive((tools) => tools.resume());
   } catch (error) {
     console.error(error);
     const msg = slidePane.querySelector('#loading-msg');

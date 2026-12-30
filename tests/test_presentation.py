@@ -653,3 +653,133 @@ def test_viewer_link_serves_pictures_placed_on_a_slide(app, client):
     path = "/t/" + client.post(f"{base}/share", json={"on": True}).get_json()["url"].split("/t/")[1]
     visitor = app.test_client()
     assert [visitor.get(f"{path}/media/{name}").status_code for name in names] == [200, 404]
+
+
+def test_model_on_the_slide_with_labels_and_tied_lines():
+    spot = {"p": [0.1, 0.2, 0.3], "n": [0, 1, 0], "text": "Posterior facet"}
+    talk = clean_talk({"deck": {}, "slides": [
+        {"layout": "text", "title": "A", "text": "one\ntwo", "model_id": "m1", "tap": True,
+         "box": {"x": 80, "y": 10, "w": 50, "h": 60}, "pins": [spot, {"p": ["x", 0, 0], "n": [0, 1, 0], "text": "bad"}, "bad"]},
+        {"layout": "text", "title": "No model", "box": {"x": 0, "y": 0, "w": 50, "h": 50}},
+        {"layout": "model", "model_id": "m1", "box": {"x": 0, "y": 0, "w": 50, "h": 50}},
+    ]}, None, {"m1"})
+    placed, bare, only = talk["slides"]
+    assert placed["tap"] is True and [pin["text"] for pin in placed["pins"]] == ["Posterior facet"]
+    assert placed["box"]["x"] + placed["box"]["w"] <= 100  # kept inside the slide
+    assert "box" not in bare and "box" not in only
+
+
+def test_elements_that_appear_turn_and_hold_tables_or_layers():
+    talk = clean_talk({"deck": {}, "slides": [{"layout": "text", "title": "A", "items": [
+        {"type": "text", "x": 5, "y": 5, "w": 30, "text": "Hi", "size": 5, "at": 2, "enter": "rise", "go": 1, "r": 30},
+        {"type": "text", "x": 5, "y": 5, "w": 30, "text": "Hi", "size": 5, "at": 9999, "enter": "<b>", "r": "x"},
+        {"type": "table", "x": 5, "y": 5, "w": 60, "size": 4, "head": True, "rows": [["a", "b"], ["c", 5]] + [["x"] * 40] * 40},
+        {"type": "layer", "x": 5, "y": 80, "layer": "Bone", "text": "Kemik", "size": 4},
+        {"type": "layer", "x": 5, "y": 80, "text": "no layer"},
+        {"type": "media", "media": None, "x": 5, "y": 20, "w": 40, "h": 40},
+    ]}]}, None, set())
+    items = talk["slides"][0]["items"]
+    assert (items[0]["at"], items[0]["enter"], items[0]["go"], items[0]["r"]) == (2, "rise", 1, 30)
+    assert "enter" not in items[1] and "r" not in items[1] and items[1].get("at", 0) <= 30
+    table = next(item for item in items if item["type"] == "table")
+    assert len(table["rows"]) <= 12 and all(len(row) <= 8 and all(isinstance(cell, str) for cell in row) for row in table["rows"])
+    assert [item["layer"] for item in items if item["type"] == "layer"] == ["Bone"]
+    assert any(item["type"] == "media" and item["media"] is None for item in items)  # a frame waiting for its picture
+
+
+# --- phone remote and the audience's view (talk_live.py) ---------------------
+
+def test_phone_remote_shows_the_notes_and_moves_the_talk(app, client):
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    attachment = _attachment(app, paper_id)
+    base = f"/p/{slug}/materials/{attachment}/present"
+    _login(client)
+    data = client.post(f"{base}/remote", json={"on": True}).get_json()
+    path = "/r/" + data["url"].rsplit("/r/", 1)[1]
+    assert data["qr"].startswith("data:image/png")
+    first = client.post(f"{base}/remote/sync", json={"seen": 0, "screen": {"title": "Heart", "notes": "Say hello", "index": 1, "count": 3, "secret": "x"}}).get_json()
+    assert first["on"] and not first["phone"] and first["do"] == []
+
+    phone = app.test_client()  # not signed in
+    page = phone.get(path)
+    assert page.status_code == 200 and "noindex" in page.headers["X-Robots-Tag"]
+    screen = phone.get(f"{path}/state").get_json()["screen"]
+    assert screen["title"] == "Heart" and screen["notes"] == "Say hello" and "secret" not in screen
+    assert phone.post(f"{path}/do", json={"do": "next"}).status_code == 200
+    assert phone.post(f"{path}/do", json={"do": "prev"}).status_code == 200
+    assert phone.post(f"{path}/do", json={"do": "delete"}).status_code == 400
+
+    got = client.post(f"{base}/remote/sync", json={"seen": 0}).get_json()
+    assert got["phone"] and got["do"] == ["next", "prev"]
+    assert client.post(f"{base}/remote/sync", json={"seen": got["seen"]}).get_json()["do"] == []  # each tap once
+
+    # A tap from before a lost connection does not move the talk later.
+    from models import TalkLive
+
+    phone.post(f"{path}/do", json={"do": "next"})
+    with app.app_context():
+        row = TalkLive.query.one()
+        row.commands = {**row.commands, "list": [{**item, "t": item["t"] - 60} for item in row.commands["list"]]}
+        db.session.commit()
+    assert client.post(f"{base}/remote/sync", json={"seen": got["seen"]}).get_json()["do"] == []
+
+    client.post(f"{base}/remote", json={"on": False})
+    assert phone.get(f"{path}/state").status_code == 404 and phone.post(f"{path}/do", json={"do": "next"}).status_code == 404
+    assert "The remote was turned off" in phone.get(path).get_data(as_text=True)
+
+
+def test_phone_remote_ends_by_itself_and_is_for_editors(app, client):
+    from models import TalkLive
+
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    base = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present"
+    with app.app_context():
+        create_user(email="other@example.com", username="Other")
+    stranger = app.test_client()
+    _login(stranger, "other@example.com")
+    assert stranger.post(f"{base}/remote", json={"on": True}).status_code in {403, 404}
+    assert stranger.post(f"{base}/audience", json={"views": []}).status_code in {403, 404}
+    _login(client)
+    path = "/r/" + client.post(f"{base}/remote", json={"on": True}).get_json()["url"].rsplit("/r/", 1)[1]
+    with app.app_context():
+        TalkLive.query.one().remote_since -= timedelta(hours=13)
+        db.session.commit()
+    assert app.test_client().get(f"{path}/state").status_code == 404
+    assert client.post(f"{base}/remote/sync", json={"seen": 0}).get_json()["on"] is False
+
+
+def test_audience_opens_the_view_on_the_screen(app, client):
+    model_id, paper_id, slug = _make_model(app)
+    base = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present"
+    _login(client)
+    state = {"camera": {"orbit": "12deg 70deg 3m"}, "layers": {"Bone": {"visible": False}, "Nope": {}}, "evil": "</script>"}
+    data = client.post(f"{base}/audience", json={"views": [{"model_id": model_id, "state": state}, {"model_id": "unknown"}]}).get_json()
+    assert len(data["codes"]) == 1 and data["codes"][0]["private"] is False
+    path = "/l/" + data["codes"][0]["url"].rsplit("/l/", 1)[1]
+    phone = app.test_client()
+    opened = phone.get(path, follow_redirects=True)
+    html = opened.get_data(as_text=True)
+    opening = re.search(r"const openingView = (.*);", html).group(1)
+    assert opened.status_code == 200 and "12deg 70deg 3m" in opening and "Nope" not in opening and "evil" not in opening
+    assert phone.get("/l/nothing").status_code == 404 and phone.get(f"{path}/5").status_code == 404
+    assert "const openingView = null;" in phone.get(f"/view/{model_id}?live=nothing.0").get_data(as_text=True)
+
+    # The code does not open a private project.
+    with app.app_context():
+        paper = db.session.get(Paper, paper_id)
+        paper.visibility, paper.is_public = "private", False
+        db.session.commit()
+    assert "openingView" not in phone.get(path, follow_redirects=True).get_data(as_text=True)
+
+
+def test_saved_copy_of_the_presenter_keeps_the_language_of_the_open_page(app, client):
+    """An account set to Turkish on the English page: the script's own request
+    for that page must bring the English one, whose files were saved."""
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    base = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present"
+    _login(client)
+    with app.app_context():
+        User.query.filter_by(email="owner@example.com").one().locale = "tr"
+        db.session.commit()
+    html = client.get(base, headers={"Sec-Fetch-Dest": "empty", "Referer": f"http://localhost{base}"}).get_data(as_text=True)
+    assert '"/static/js/presenter.js' in html and "/tr/static" not in html

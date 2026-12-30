@@ -190,6 +190,8 @@ export async function buildTalk({ data, talk, models, media, fetchFile, fontFile
     save_url: '',
     check_js: '',
     pdf_js: '',
+    live_url: '',
+    live_js: '',
     share_url: null,
     other_models_url: null,
     stage_js: await download(data.stage_js),

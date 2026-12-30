@@ -375,6 +375,23 @@
     .p-toast { position:absolute; left:50%; top:20px; transform:translateX(-50%); z-index:40; max-width:min(440px, calc(100% - 32px)); padding:12px 18px; border-radius:12px; background:#202020; color:#fff; box-shadow:0 12px 40px rgba(0,0,0,.25); }
     .p-pane-slide { touch-action:pan-y pinch-zoom; }
     .p-stage.is-dropping::after { content:"Drop to add it to the slide"; position:absolute; inset:12px; z-index:19; display:flex; align-items:center; justify-content:center; border:2px dashed var(--accent); border-radius:12px; background:rgba(255,255,255,.9); font-weight:600; }
+    .p-remote-qr { display:block; width:min(260px, 60vw); margin:0 auto 12px; }
+    #remote-state { display:flex; align-items:center; justify-content:center; gap:8px; min-height:1.5em; margin-bottom:12px; color:var(--ink); text-align:center; }
+    #remote-state[data-state]:not([data-state=""])::before { content:""; flex:none; width:9px; height:9px; border-radius:50%; background:#b5b5b5; }
+    #remote-state[data-state="on"]::before { background:#2f9e57; }
+    #remote-state[data-state="lost"]::before { background:#d64a2e; }
+    #remote-btn { position:relative; }
+    #remote-btn[data-state="on"]::after, #remote-btn[data-state="lost"]::after { content:""; position:absolute; right:-1px; top:-1px; width:9px; height:9px; border-radius:50%; background:#2f9e57; }
+    #remote-btn[data-state="lost"]::after { background:#d64a2e; }
+    .p-audience { position:absolute; inset:0; z-index:18; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2.5vh; padding:24px; box-sizing:border-box; background:#fff; color:#202020; text-align:center; cursor:pointer; }
+    .p-audience[hidden], .p-audience [hidden] { display:none; }
+    .p-audience h2 { margin:0; font-size:clamp(22px, 4.4vh, 52px); font-weight:600; letter-spacing:-.02em; }
+    .p-audience p { margin:0; color:#5b5b5b; font-size:clamp(15px, 2.2vh, 26px); }
+    .p-audience > div { display:flex; flex-wrap:wrap; justify-content:center; gap:4vw; }
+    .p-audience figure { margin:0; display:flex; flex-direction:column; align-items:center; gap:.6vh; }
+    .p-audience img { width:min(54vh, 38vw, 560px); min-width:200px; }
+    .p-audience figcaption { font-size:clamp(16px, 2.6vh, 30px); font-weight:500; }
+    .p-audience small { color:#5b5b5b; font-size:clamp(13px, 2vh, 22px); overflow-wrap:anywhere; }
     .p-black { position:absolute; inset:0; background:#000; z-index:20; display:none; }
     .p-black.is-on { display:block; }
     /* Presenting (full screen): only the slide on black, controls on hover. */
@@ -512,7 +529,13 @@
           <div class="p-pane-3d" id="viewer-pane"></div>
         </div>
       {% endif %}
-      <div class="p-black" id="black" aria-hidden="true"></div>
+      {% if not public %}<section class="p-audience" id="audience" aria-label="Code for the audience" hidden>
+      <h2>Open this view on your phone</h2>
+      <p>Turn the 3D model yourself, from the angle on the screen.</p>
+      <div id="audience-codes"></div>
+      <p id="audience-private" hidden>This project is private, so visitors cannot open the model.</p>
+    </section>{% endif %}
+    <div class="p-black" id="black" aria-hidden="true"></div>
       <div class="p-toast" id="toast" role="alert" hidden></div>
     </main>
 
@@ -701,6 +724,14 @@
   {% endif %}
 
   {% if ready and not public %}
+  <dialog class="p-dialog" id="remote-dialog" aria-labelledby="remote-title">
+    <h2 id="remote-title">Phone remote</h2>
+    <p>Scan the code with your phone. It shows your notes, the next slide and the clock, and changes the slides.</p>
+    <img class="p-remote-qr" id="remote-qr" alt="QR code for the phone remote" hidden>
+    <p id="remote-state" role="status"></p>
+    <p class="p-note">Both devices need internet. If it is lost, the presentation goes on from this computer. Do not show this code to the audience: whoever scans it can change your slides.</p>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="remote-stop" hidden>Turn off the remote</button><button type="button" class="p-btn is-primary" id="remote-close">Close</button></div>
+  </dialog>
   <dialog class="p-dialog" id="share-dialog" aria-labelledby="share-title">
     <h2 id="share-title">Viewer link</h2>
     <p id="share-state" role="status"></p>
@@ -740,7 +771,9 @@
         <button type="button" class="p-btn" id="ink-undo" disabled>Undo</button>
         <button type="button" class="p-btn" id="ink-clear" title="Clear (C)" disabled>Clear</button>
       </span>
-      {% if not public %}<button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>{% endif %}
+      {% if not public %}<button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
+      <button type="button" class="p-icon" id="remote-btn" aria-label="Phone remote" title="Use your phone as the remote" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 12.4h2"/></svg></button>
+      <button type="button" class="p-icon" id="audience-btn" aria-label="Show the audience a code" title="Code that opens this 3D view on the audience's phones (Q)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h2v2h-2zM12.5 12.5H14V14M14 9.5v1M9.5 14h1"/></svg></button>{% endif %}
       <button type="button" class="p-icon" id="exit-btn" aria-label="Stop presenting" title="Stop presenting (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </span>
   </nav>
@@ -764,6 +797,8 @@
   "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
   "check_js": url_for('static', filename='js/presenter-check.js', v=asset_version),
   "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
+  "live_url": '' if public else url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id),
+  "live_js": url_for('static', filename='js/presenter-live.js', v=asset_version),
   "links": links,
   "private": private,
   "public": public,

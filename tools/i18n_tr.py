@@ -26,7 +26,7 @@ SKIP = ("home_designs/b", "home_designs/c", "home_designs/d", "home_designs/e", 
         "landing.html", "tanitim.html", "icerikler.html", "blog_list.html", "blog_post.html", "demo_dashboard_admin")
 SCRIPTS = ("js/chunked-upload.js", "js/powerpoint-download.js", "js/present-package.js", "js/presenter-check.js",
            "js/presenter-edit.js", "js/presenter-items.js",
-           "js/presenter-pdf.js", "js/presenter-stage.js", "js/presenter.js")
+           "js/presenter-live.js", "js/presenter-pdf.js", "js/presenter-stage.js", "js/presenter.js")
 # Modules whose messages reach visitors (flashes, JSON errors, emails, job errors).
 MESSAGE_FILES = (
     "app.py", "auth.py", "collaborators.py", "comparisons.py", "embed_config.py", "institution_panel.py",

@@ -119,11 +119,18 @@
   "Delete",
   "Enter",
   "Escape",
+  "Tab",
   "img, video",
   "input, textarea, select, [contenteditable], dialog",
-  "p-guide is-{0}"
+  "p-guide is-{0}",
+  "p-select is-many",
+  "td, th"
+ ],
+ "js/presenter-live.js": [
+  "Content-Type"
  ],
  "js/presenter-pdf.js": [
+  "#talk-print { position:fixed; left:0; top:0; width:{0}px; z-index:-5; visibility:hidden; pointer-events:none; } .t-page { position:relative; box-sizing:border-box; width:{1}px; height:{2}px; overflow:hidden; background:#fff; display:flex; break-after:page; break-inside:avoid; } .t-page:last-child { break-after:auto; } .t-page > * { flex:1 1 0; min-width:0; height:100%; } .t-page canvas { object-fit:contain; } .t-page img { display:block; width:100%; height:100%; object-fit:cover; } .t-page .t-view { position:relative; background:#fff; overflow:hidden; } .t-page .t-view.is-placed { position:absolute; background:none; z-index:0; } .t-pin { position:absolute; width:0; height:0; font:600 15px/1.2 Inter, system-ui, sans-serif; } .t-pin i { position:absolute; width:12px; height:12px; margin:-6px; box-sizing:border-box; border:2.5px solid #fff; border-radius:50%; background:#ff682c; box-shadow:0 0 0 1px rgba(0,0,0,.35); } .t-pin span { position:absolute; left:13px; top:0; transform:translateY(-50%); width:max-content; max-width:220px; padding:4px 9px; border-radius:7px; background:#1e1e1e; color:#fff; } .t-pin.is-left span { left:auto; right:13px; } .t-page .p-slide { box-shadow:none; } .t-page .is-waiting { opacity:1 !important; visibility:visible !important; } @media print { @page { size:{3}px {4}px; margin:0; } html, body { height:auto !important; overflow:visible !important; background:#fff !important; } body > :not(#talk-print) { display:none !important; } #talk-print { position:static; visibility:visible; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }",
   "#talk-print { position:fixed; left:0; top:0; width:{0}px; z-index:-5; visibility:hidden; pointer-events:none; } .t-page { position:relative; box-sizing:border-box; width:{1}px; height:{2}px; overflow:hidden; background:#fff; display:flex; break-after:page; break-inside:avoid; } .t-page:last-child { break-after:auto; } .t-page > * { flex:1 1 0; min-width:0; height:100%; } .t-page canvas { object-fit:contain; } .t-page img.t-view { object-fit:cover; background:#fff; } .t-page .p-slide { box-shadow:none; } .t-page .is-waiting { opacity:1 !important; visibility:visible !important; } @media print { @page { size:{3}px {4}px; margin:0; } html, body { height:auto !important; overflow:visible !important; background:#fff !important; } body > :not(#talk-print) { display:none !important; } #talk-print { position:static; visibility:visible; -webkit-print-color-adjust:exact; print-color-adjust:exact; } }"
  ],
  "js/presenter-stage.js": [
@@ -139,6 +146,8 @@
   "(pointer: coarse)",
   ".p-edit, .p-rail",
   ".p-text li, .p-text p",
+  ".p-text li, .p-text p:not(.p-address)",
+  ":scope > canvas",
   "Arrow",
   "ArrowDown",
   "ArrowLeft",
@@ -158,14 +167,20 @@
   "button, a, [role=\"button\"]",
   "dialog, .p-share",
   "fullscreen; xr-spatial-tracking",
+  "img, video",
+  "li, p",
   "p-canvas is-fixed",
+  "p-ground is-made",
   "p-media is-3d",
+  "p-media is-boxed",
   "p-offline {0}",
   "p-over is-made",
   "p-slide is-made is-{0}",
   "p-text is-placed{0}",
   "select, input, textarea",
-  "select, input, textarea, [contenteditable]"
+  "select, input, textarea, [contenteditable]",
+  "translate({0}px, {1}px) scale({2})",
+  "video, .p-divider"
  ],
  "messages": [
   "(GLB {0} at {1}; it could not be rewritten)",
@@ -395,6 +410,9 @@
   "{{ config.SITE_URL }}",
   "{{ plan.label }}"
  ],
+ "talk_remote.html": [
+  "Content-Type"
+ ],
  "viewer.html": [
   "\" alt=\"\" loading=\"lazy\">",
   "#layersPanel [data-layers-close]",
@@ -406,6 +424,7 @@
   "-35deg 65deg auto",
   "-90deg 90deg auto",
   ".layer-name span:last-child",
+  ".userInput { outline:none !important; }",
   ".viewer-color-tools, [data-bg-tools], [data-light-tools]",
   ".viewer-shot-tools [data-shot-bg]",
   ".viewer-shot-tools, [data-video-tools], [data-media-tools]",

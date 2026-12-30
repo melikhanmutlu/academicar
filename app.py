@@ -91,6 +91,7 @@ from model_media import model_media_bp
 from comparisons import comparisons_bp
 from promo_contents import SECTIONS as PROMO_SECTIONS
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
+from talk_live import opening_view, talk_live_bp
 from scenes import (
     remove_scene_ar_files,
     scene_ar_enabled,
@@ -284,6 +285,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(scenes_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(presentation_bp)
+    app.register_blueprint(talk_live_bp)
 
     @app.context_processor
     def inject_globals():
@@ -7090,6 +7092,7 @@ def register_routes(app: Flask) -> None:
             embed_cfg=embed_cfg,
             scenes=scenes,
             active_scene_id=active_scene_id,
+            opening_view=opening_view(model.id),
             viewer_metrics=viewer_layer_metrics(model, can_edit),
             default_ar_url=default_ar_url,
             usdz_version=usdz_version,

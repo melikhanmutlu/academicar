@@ -37,6 +37,7 @@ PREFIX = "/tr"
 NEUTRAL_ENDPOINTS = {
     "auth.google_callback", "payment_webhook", "robots_txt", "sitemap_xml", "health", "health_worker",
     "model_resolver", "scenes.scene_resolver", "comparisons.view", "project_share", "presentation.shared_talk",
+    "talk_live.remote_page", "talk_live.audience_view",
     "serve_glb", "serve_poster", "serve_collage", "serve_blog_image", "serve_institution_logo",
     "qr_image", "qr_image_paper", "presentation.presenter_service_worker",
 }
@@ -44,6 +45,7 @@ NEUTRAL_ENDPOINTS = {
 VISITOR_ENDPOINTS = {
     "model_resolver", "view_model", "paper_public", "project_share", "scenes.scene_resolver",
     "comparisons.view", "institution_showcase", "presentation.shared_talk", "presentation.shared_talk_viewer",
+    "talk_live.remote_page", "talk_live.audience_view",
 }
 # Pages search engines should list in both languages.
 INDEXED_ENDPOINTS = {
@@ -94,7 +96,9 @@ def _request_language() -> str:
 
 
 def _is_visitor_path(path: str) -> bool:
-    return path.startswith(("/m/", "/s/", "/c/", "/t/", "/view/", "/p/", "/i/", "/share/"))
+    if path.startswith("/p/") and path.endswith("/present"):
+        return False  # presenter mode has its own /tr address; what it saves offline must match the open page
+    return path.startswith(("/m/", "/s/", "/c/", "/t/", "/r/", "/l/", "/view/", "/p/", "/i/", "/share/"))
 
 
 def language() -> str:

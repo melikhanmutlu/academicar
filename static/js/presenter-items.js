@@ -646,7 +646,7 @@ export function createItems(p, change, upload) {
       const used = (slide().items || []).map((item) => item.layer);
       const names = p.layerNames();
       const layer = names.find((name) => !used.includes(name)) || names[0];
-      return { type: 'layer', x: 6, y: 86, layer, text: '', size: 3.4, color: 'ink' };
+      return { type: 'layer', x: 6, y: 80, layer, text: '', size: 3.4, color: 'ink' };
     },
   };
   $('form-add').addEventListener('click', (event) => {

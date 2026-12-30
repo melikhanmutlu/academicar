@@ -1694,9 +1694,12 @@
       .talk-ink polyline { fill:none; stroke-width:4px; stroke-linecap:round; stroke-linejoin:round; }
       .is-picking model-viewer { cursor:crosshair !important; }
       /* Labels set on this slide: a dot on the spot, its words beside it. */
-      .talk-pin { display:block; width:0; height:0; padding:0; border:0; background:none; font:600 clamp(13px, 2.1vmin, 24px)/1.2 Inter, system-ui, sans-serif; transition:opacity .3s; }
+      #viewer:focus-visible { outline:none; }
+      .talk-pin { display:block; pointer-events:none; width:0; height:0; padding:0; border:0; background:none; font:600 clamp(13px, 2.1vmin, 24px)/1.2 Inter, system-ui, sans-serif; transition:opacity .3s; }
       .talk-pin i { position:absolute; width:.8em; height:.8em; margin:-.4em; box-sizing:border-box; border:.16em solid #fff; border-radius:50%; background:#ff682c; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
       .talk-pin span { position:absolute; left:.85em; top:0; transform:translateY(-50%); width:max-content; max-width:min(16em, 42vw); padding:.28em .6em; border-radius:.45em; background:rgba(20,20,20,.86); color:#fff; box-shadow:0 0 0 1px rgba(255,255,255,.22); overflow-wrap:anywhere; }
+      .is-on-slide .talk-pin { font-size:clamp(7px, 3.4vmin, 24px); }
+      .is-on-slide .talk-pin span { max-width:min(16em, 66vw); overflow-wrap:break-word; }
       .talk-pin.is-left span { left:auto; right:.85em; }
       .talk-pin span:empty { display:none; }
       .talk-pin:not([data-visible]) { opacity:.3; }
@@ -5933,6 +5936,16 @@
       }
     }
 
+    // The view a presenter showed the audience (?live=, talk_live.py).
+    const openingView = {{ (opening_view if opening_view is defined else none)|tojson }};
+    if (openingView && viewer) {
+      (async () => {
+        if (!viewer.loaded) await new Promise((resolve) => viewer.addEventListener('load', resolve, { once: true }));
+        for (let i = 0; i < 60 && !initialCamera; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+        await window.viewerView.applyState(openingView);
+      })();
+    }
+
     // --- Section plane (plan feature "section_plane"). One clipping plane through model-viewer's
     // three.js materials: renderer.localClippingEnabled + material.clippingPlanes
     // (a duck-typed { normal, constant } in WORLD space, because THREE.Plane is
@@ -7186,7 +7199,7 @@
       // The keys that change slides must not draw a frame around the model.
       const plain = document.createElement('style');
       plain.textContent = '.userInput { outline:none !important; }';
-      viewer.shadowRoot?.append(plain);
+      customElements.whenDefined('model-viewer').then(() => viewer.shadowRoot?.append(plain));
 
       const paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       paper.setAttribute('class', 'talk-ink');
@@ -7224,9 +7237,11 @@
         const box = viewer.getBoundingClientRect();
         pins.forEach((pin) => {
           const dot = pin.getBoundingClientRect();
-          const words = pin.lastElementChild.offsetWidth + 24;
-          if (dot.left + words > box.right && dot.left - words > box.left) pin.classList.add('is-left');
-          else if (dot.left + words * 1.15 < box.right) pin.classList.remove('is-left');
+          const words = pin.lastElementChild.offsetWidth + 1.7 * parseFloat(getComputedStyle(pin).fontSize);
+          const right = box.right - dot.left - words; // room left over on each side
+          const left = dot.left - box.left - words;
+          const isLeft = pin.classList.contains('is-left');
+          pin.classList.toggle('is-left', right < 0 ? left > 0 || left > right : isLeft && left > 0 && right < words * 0.15);
         });
       };
       const follow = () => { drawStrokes(); if (pins.length) sidePins(); };
@@ -7259,10 +7274,8 @@
         pins(list) {
           pins.forEach((pin) => pin.remove());
           pins = list.map(({ p, n, text }, i) => {
-            const pin = document.createElement('button');
+            const pin = document.createElement('div');
             const words = document.createElement('span');
-            pin.type = 'button';
-            pin.tabIndex = -1;
             pin.className = 'talk-pin';
             pin.slot = `hotspot-talk-${i}`;
             Object.assign(pin.dataset, { position: p.map((v) => `${v}m`).join(' '), normal: n.map((v) => `${v}m`).join(' '), visibilityAttribute: 'visible' });
