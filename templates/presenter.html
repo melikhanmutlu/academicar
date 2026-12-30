@@ -60,7 +60,9 @@
     .p-pane-3d iframe[data-side="b"] { left:auto; right:0; width:calc(50% - 1px); }
     .p-side { position:absolute; top:22px; left:25%; transform:translateX(-50%); max-width:26%; z-index:2; padding:6px 14px; border-radius:999px; background:rgba(255,255,255,.92); color:#202020; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
     .p-side[data-side="b"] { left:75%; }
-    .p-views { display:none; gap:4px; margin-left:8px; }
+    .p-shows, .p-arrows { display:inline-flex; align-items:center; gap:10px; }
+    .p-shows { justify-content:flex-end; }
+    .p-views { display:none; gap:4px; }
     .p-views.is-on { display:inline-flex; }
     .p-views .p-btn { padding:6px 12px; }
     .p-views .p-btn:disabled { opacity:.35; cursor:default; border-color:var(--line); }
@@ -135,7 +137,8 @@
     .is-compare .p-media.is-3d + .p-media.is-3d { left:50%; right:0; border:0; }
     .p-msg { max-width:440px; text-align:center; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px; }
     .p-msg strong { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
-    .p-nav { display:flex; align-items:center; justify-content:center; gap:10px; padding:10px 16px; background:#fff; border-top:1px solid var(--line); }
+    /* The arrows keep one place on every slide: what comes and goes sits on either side of them. */
+    .p-nav { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:18px; padding:10px 16px; background:#fff; border-top:1px solid var(--line); }
     .p-count { background:linear-gradient(var(--accent),var(--accent)) left bottom / var(--steps, 0%) 2px no-repeat; padding-bottom:3px; transition:background-size .3s; min-width:84px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted); }
     .p-edit, .p-rail { flex:none; background:#fff; display:flex; flex-direction:column; min-height:0; }
     .p-edit { width:320px; border-left:1px solid var(--line); }
@@ -241,7 +244,7 @@
     .p-models button:hover, .p-models button:focus-visible { background:var(--mist); }
     .p-models button span { flex:none; width:64px; height:44px; border-radius:6px; overflow:hidden; background:var(--mist); }
     .p-models button img { display:block; width:100%; height:100%; object-fit:cover; }
-    .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:8px; }
+    .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; }
     .p-icon[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
     #exit-btn { display:none; }
     #model-pick { max-width:170px; min-height:36px; border:1px solid var(--line); border-radius:999px; padding:6px 10px; background:#fff; color:var(--ink); font-size:14px; }
@@ -275,10 +278,17 @@
     .p-shell.is-presenting .p-count { color:#ddd; }
     .p-shell.is-presenting { position:fixed; inset:0; z-index:100; height:auto; }
     .p-shell.is-presenting #exit-btn { display:inline-flex; }
-    .p-shell.is-presenting .p-nav { width:max-content; max-width:calc(100% - 24px); flex-wrap:wrap; }
+    .p-shell.is-presenting .p-nav { width:max-content; max-width:calc(100% - 24px); }
     .p-shell.is-presenting .p-nav .p-icon { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
     .p-shell.is-presenting .p-nav .p-icon[aria-pressed="true"] { background:#fff; color:var(--ink); }
     .p-shell.is-presenting #model-pick { background:#333; color:#fff; border-color:rgba(255,255,255,.25); }
+    /* Too narrow for one row: the arrows get the last one, at the bottom edge. */
+    @media (max-width: 1080px) {
+      .p-nav { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:8px 10px; }
+      .p-arrows { order:1; flex-basis:100%; justify-content:center; }
+      .p-shows { flex-wrap:wrap; justify-content:center; gap:8px; }
+      .p-shows:not(:has(.p-views.is-on)) { display:none; }
+    }
     @media (max-width: 760px) {
       .p-main { flex-direction:column; }
       .p-edit { width:auto; border-left:0; border-top:1px solid var(--line); height:42vh; }
@@ -310,9 +320,6 @@
       .p-bar { position:relative; }
       .p-share { position:static; }
       .p-share > div { top:auto; left:12px; right:12px; width:auto; margin-top:8px; }
-      .p-nav { flex-wrap:wrap; gap:8px; padding:8px 10px; }
-      .p-count { min-width:52px; }
-      .p-views, .p-tools { margin-left:0; }
       .p-nav .p-btn { padding:6px 11px; }
       #speaker-btn { display:none; }
       /* Drawing on a small screen: only what drawing needs, so the slide stays in view. */
@@ -521,15 +528,19 @@
   {% endif %}
 
   <nav class="p-nav" id="nav" aria-label="Slides">
-    <button type="button" class="p-btn" id="prev-btn" aria-label="Previous slide">&larr;</button>
-    <span class="p-count" id="count">–</span>
-    <button type="button" class="p-btn" id="next-btn" aria-label="Next slide">&rarr;</button>
-    <span class="p-views" id="views" role="group" aria-label="Layout">
-      <button type="button" class="p-btn" data-mode="slide" aria-pressed="false" title="Slide only (1)">Slide</button>
-      <button type="button" class="p-btn" data-mode="split" aria-pressed="true" title="Slide and 3D side by side (2)">Split</button>
-      <button type="button" class="p-btn" data-mode="model" aria-pressed="false" title="3D only (3)">3D</button>
+    <span class="p-shows">
+      <span class="p-views" id="views" role="group" aria-label="Layout">
+        <button type="button" class="p-btn" data-mode="slide" aria-pressed="false" title="Slide only (1)">Slide</button>
+        <button type="button" class="p-btn" data-mode="split" aria-pressed="true" title="Slide and 3D side by side (2)">Split</button>
+        <button type="button" class="p-btn" data-mode="model" aria-pressed="false" title="3D only (3)">3D</button>
+      </span>
+      <select id="model-pick" aria-label="Show another model" title="Show another model" hidden></select>
     </span>
-    <select id="model-pick" aria-label="Show another model" title="Show another model" hidden></select>
+    <span class="p-arrows">
+      <button type="button" class="p-btn" id="prev-btn" aria-label="Previous slide">&larr;</button>
+      <span class="p-count" id="count">–</span>
+      <button type="button" class="p-btn" id="next-btn" aria-label="Next slide">&rarr;</button>
+    </span>
     <span class="p-tools" role="group" aria-label="Presenting tools">
       <button type="button" class="p-icon" id="laser-btn" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="currentColor"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/></svg></button>
       <button type="button" class="p-icon" id="draw-btn" aria-label="Draw" title="Draw on the slide or the model (D)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.8-3.2 7.6-7.6 2.4 2.4-7.6 7.6zM9.5 4.1l2.4 2.4"/></svg></button>

@@ -1675,6 +1675,8 @@
       #controlPanel .viewer-panel-header p { display:none; }
       #controlPanel .viewer-panel-header h1 { font-size:1rem; line-height:1.4rem; margin-top:0; }
       .slice-toolbar { flex-wrap:wrap; }
+      /* Full screen, the presenter's controls float over the bottom edge. */
+      #controlPanel, .viewer-inline-qr, .tour-bar { margin-bottom:var(--present-bar, 0px); }
       /* Other models are chosen per slide; these would leave the presenter's viewer. */
       #galleryBtn, #splitBtn { display:none !important; }
     </style>

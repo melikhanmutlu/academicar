@@ -431,7 +431,7 @@ function frameFor(modelId, id = modelId, keep = []) {
   el.setAttribute('allow', 'fullscreen; xr-spatial-tracking');
   el.title = `3D viewer: ${modelsById[modelId].name}`;
   el.addEventListener('load', () => {
-    try { forwardKeys(el.contentWindow); stageTools?.watch(el); } catch { /* not same-origin */ }
+    try { forwardKeys(el.contentWindow); stageTools?.watch(el); placeNav(); } catch { /* not same-origin */ }
     frame.loaded = true;
     playView(frame, false).catch(() => {});
   });
@@ -567,19 +567,14 @@ function setLayout(slide) {
   placeNav();
 }
 
-// Full screen, the controls float over the slide and stay clear of the viewer's own buttons.
+// Full screen, the controls float over the bottom edge, always in one place.
+// A viewer that reaches down there lifts its own buttons above them.
 function placeNav() {
-  const nav = document.getElementById('nav');
-  nav.removeAttribute('style');
-  if (!presenting) return;
-  const { mode } = split.dataset;
-  if (mode === 'split' && !stacked()) {
-    const width = slidePane.clientWidth;
-    nav.style.left = `${width / 2}px`;
-    nav.style.maxWidth = `${Math.max(280, width - 24)}px`;
-    if (width < 304) nav.style.left = '152px';
-  } else if (mode === 'split') nav.style.bottom = `${viewerPane.clientHeight + 12}px`;
-  else if (mode !== 'slide') nav.style.bottom = '116px';
+  const bar = presenting ? window.innerHeight - document.getElementById('nav').offsetTop : 0;
+  for (const { el } of active) {
+    const under = bar && el.getBoundingClientRect().bottom > window.innerHeight - bar;
+    try { el.contentDocument.documentElement.style.setProperty('--present-bar', `${under ? bar : 0}px`); } catch { /* not loaded yet */ }
+  }
 }
 
 function setMode(mode) {
