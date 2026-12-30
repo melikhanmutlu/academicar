@@ -56,6 +56,9 @@
   .ic-pages img { display: block; width: 760px; max-width: 100%; height: auto; margin: 0 auto 14px; background: #fff; }
   .ic-pages.ic-slides img { width: 1072px; }
   .ic-pages img:last-child { margin-bottom: 0; }
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    .ic-tall { display: flex; gap: 28px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -40px; padding: 2px 40px 14px; scroll-padding: 40px; } .ic-tall > * { flex: 0 0 230px; scroll-snap-align: start; }
+  }
   @media (max-width: 1023px) {
     .ic-wrap { padding: 40px var(--ic-pad) 56px; --ic-pad: 32px; }
     .ic-tall, .ic-four { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--ic-pad)); padding: 2px var(--ic-pad) 14px; scroll-padding: var(--ic-pad); }
@@ -74,7 +77,7 @@
     <p class="text-lg text-[#4d4d4d] leading-relaxed mb-8">Videolar izlenebilir, broşürlerin sayfaları açılabilir ve bütün dosyalar indirilebilir.</p>
   </header>
   <nav class="ic-nav" aria-label="Bölümler">
-    <a href="#film">Tanıtım filmi</a><a href="#genel">Genel tanıtım</a><a href="#urun">Ürün videoları</a><a href="#kongre">Kısa videolar</a><a href="#sunum">Kurum sunumu</a><a href="#brosur">Katalog ve el ilanları</a><a href="#stant">Stant ve LinkedIn</a>
+    <a href="#film">Tanıtım filmi</a><a href="#genel">Genel tanıtım</a><a href="#urun">Ürün videoları</a><a href="#kongre">Kısa videolar</a><a href="#sunum">Kurum sunumu</a><a href="#brosur">Kataloglar</a><a href="#stant">El ilanları ve stant</a>
   </nav>
 
   {% for section in sections %}
