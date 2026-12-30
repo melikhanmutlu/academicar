@@ -69,7 +69,7 @@
 .pr-btn {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 46px; padding: 0 22px; margin-top: auto;
-  border: 1px solid var(--pr-ink); border-radius: 200px;
+  border: 1px solid var(--pr-ink); border-radius: 8px;
   font-size: 15px; font-weight: 600; color: var(--pr-ink); text-decoration: none;
   transition: background-color .15s, color .15s;
 }

@@ -2,15 +2,15 @@
 {% block title %}{% if invite %}Join {{ institution.name }}{% else %}Invite link{% endif %} - AcademicAR{% endblock %}
 
 {% block content %}
-<div class="auth-shell">
-  <div class="max-w-md mx-auto w-full">
-    <section class="surface rounded-xl p-6 sm:p-8 lg:p-10">
+<div class="model-unavail auth-page">
+  <div class="auth-shell">
+    <section>
       {% if not invite %}
-        <h1 class="font-serif text-4xl font-bold text-[#111827] mt-5">Invite link</h1>
+        <h1 class="auth-title">Invite link</h1>
         <p class="text-[#5c6473] mt-2 mb-7">This invite link is invalid or has expired. Ask your institution admin for a new one.</p>
         <a href="{{ url_for('landing') }}" class="btn-secondary w-full">Back to AcademicAR</a>
       {% else %}
-        <h1 class="font-serif text-4xl font-bold text-[#111827] mt-5">Join {{ institution.name }}</h1>
+        <h1 class="auth-title">Join {{ institution.name }}</h1>
         <p class="text-[#5c6473] mt-2 mb-4">
           Members' 3D model uploads are covered by {{ institution.name }}'s institutional license
           while the contract is active.
@@ -67,6 +67,21 @@
         {% endif %}
       {% endif %}
     </section>
+  </div>
+  <div class="model-unavail-desk" aria-hidden="true">
+    <div class="model-unavail-label">
+      <div class="model-unavail-label-head">
+        {% if invite %}<p class="model-unavail-label-title">{{ institution.name }}</p>
+        {% else %}<i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i>{% endif %}
+      </div>
+      <div class="model-unavail-label-body">
+        <div class="model-unavail-code">
+          {% if invite %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11M2.5 20h19M8 20v-7M12 20v-7M16 20v-7"/></svg>
+          {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{% endif %}
+        </div>
+        <div class="model-unavail-facts"><i class="model-unavail-bar"></i><i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i></div>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

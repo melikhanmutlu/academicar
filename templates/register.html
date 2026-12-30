@@ -2,10 +2,10 @@
 {% block title %}Sign up - AcademicAR{% endblock %}
 
 {% block content %}
-<div class="auth-shell">
-  <div class="max-w-md mx-auto w-full">
-    <section class="surface rounded-xl p-6 sm:p-8 lg:p-10">
-      <h1 class="font-serif text-4xl font-bold text-[#111827] mt-5">Create an account</h1>
+<div class="model-unavail auth-page">
+  <div class="auth-shell">
+    <section>
+      <h1 class="auth-title">Create an account</h1>
       <p class="text-[#5c6473] mt-2 mb-7">Start turning academic 3D models into publication-ready viewer and AR links.</p>
       {% set _joining = join_invite_institution() %}
       {% if _joining %}
@@ -73,5 +73,6 @@
       </p>
     </section>
   </div>
+  {% include "_auth_desk.html" %}
 </div>
 {% endblock %}

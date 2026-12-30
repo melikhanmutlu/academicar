@@ -5,14 +5,14 @@
 {# A collaborator (editor) edits content only: visibility and deleting stay with the owner. #}
 {% set is_project_owner = not is_edit or project_role(paper) != 'editor' %}
 {% block title %}{{ 'Edit Project' if is_edit else 'New Project' }} - AcademicAR{% endblock %}
-{# Drop body's overflow-x clip so the sticky decorative aside has a single
+{# Drop body's overflow-x clip so the sticky preview has a single
    scroll container (see body.project-form-page in style.css). #}
 {% block body_class %}project-form-page{% endblock %}
 {% block head %}{% if not is_edit %}{% include "_upload_progress_styles.html" %}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="app-shell py-10">
-  <a href="{{ url_for('project_detail', slug=paper.slug) if is_edit else url_for('dashboard') }}" class="nav-link inline-flex mb-5">&larr; {{ 'Back to project' if is_edit else 'Back to dashboard' }}</a>
+  <a href="{{ url_for('project_detail', slug=paper.slug) if is_edit else url_for('dashboard') }}" class="detail-back-button">&larr; {{ 'Back to project' if is_edit else 'Back to dashboard' }}</a>
 
   <h1 class="font-serif text-3xl lg:text-4xl font-bold text-[#111827]">{{ 'Edit your project.' if is_edit else 'Create a project for your 3D work.' }}</h1>
   <p class="text-[#5c6473] mt-2 mb-6">{{ 'Update the project details, sharing and related articles. Models are managed on the project page.' if is_edit else 'Add a title and your 3D model. Everything else is optional and can be added later.' }}</p>
@@ -20,7 +20,7 @@
   <div class="project-new-layout">
     <div class="project-new-main">
     <form method="POST" enctype="multipart/form-data" class="surface rounded-xl p-4 sm:p-8 space-y-6" data-upload-form{% if not is_edit %} data-chunked-upload='{"new_project": true}'{% endif %}>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" hidden>
 
       <div>
         <label class="field-label" for="project_title">Project title <span class="text-red-500">*</span></label>
@@ -353,37 +353,50 @@
     {% endif %}
     </div>
 
+    {# What a visitor will see, filled in while the form is typed. #}
     <aside class="project-new-aside" aria-hidden="true">
-      <div class="project-new-aside-card dark-surface">
-        <span class="volumetric-grid project-new-aside-grid"></span>
-        <div class="project-new-aside-body">
-          <span class="project-new-aside-eyebrow" lang="en">AcademicAR</span>
-          <h2 class="project-new-aside-title">One scan, an interactive model.</h2>
-          <svg class="project-new-aside-art" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3D model, augmented reality, and QR code">
-            <!-- AR framing brackets -->
-            <g stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linecap="round">
-              <path d="M40 58V44a4 4 0 0 1 4-4h14"/>
-              <path d="M182 40h14a4 4 0 0 1 4 4v14"/>
-              <path d="M200 182v14a4 4 0 0 1-4 4h-14"/>
-              <path d="M58 200H44a4 4 0 0 1-4-4v-14"/>
-            </g>
-            <!-- orbit -->
-            <ellipse cx="120" cy="126" rx="86" ry="30" transform="rotate(-18 120 126)" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
-            <!-- isometric cube -->
-            <g stroke="rgba(255,255,255,0.85)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-              <path d="M120 66 172 96V156L120 186 68 156V96Z"/>
-              <path d="M120 66V126"/>
-              <path d="M120 126 172 96"/>
-              <path d="M120 126 68 96"/>
-              <path d="M120 126V186"/>
-            </g>
-            <!-- accent node -->
-            <circle cx="120" cy="66" r="5" fill="#ff682c"/>
-          </svg>
-          <p class="project-new-aside-note">Every model you add gets a web viewer, mobile AR, and a QR code that keeps working after you replace or recolor it.</p>
+      <div class="project-preview" data-project-preview>
+        {% set preview_model = paper.models|selectattr('poster_path')|first if is_edit else none %}
+        <p class="project-preview-note">What visitors will see</p>
+        <div class="project-preview-page">
+          <div class="project-preview-bar"><span class="site-brand-mark">A</span><span>AcademicAR</span></div>
+          <div class="project-preview-body">
+            <p class="project-preview-chips"><span class="detail-chip dark" data-preview="project_type"></span><span class="detail-chip" data-preview="field"></span></p>
+            <p class="project-preview-title" data-preview="title">Your project title</p>
+            <p class="project-preview-org" data-preview="institution"></p>
+            <p class="project-preview-text" data-preview="abstract"></p>
+            <div class="project-preview-model">
+              {% if preview_model %}<img src="{{ url_for('serve_poster', unique_id=preview_model.id) }}" alt="">
+              {% else %}<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M60 22 94 42v38L60 100 26 80V42Z"/><path d="M60 62v38M60 62l34-20M60 62 26 42"/></svg>{% endif %}
+            </div>
+            <div class="project-preview-foot">
+              <span class="project-preview-open">Open 3D / AR</span>
+              {% if is_edit %}<img class="project-preview-qr" src="{{ url_for('qr_image_paper', paper_id=paper.id) }}" alt="">
+              {% else %}<span class="project-preview-qrnote">QR code ready after you save</span>{% endif %}
+            </div>
+          </div>
         </div>
+        <p class="project-preview-help">Every model you add gets a web viewer, mobile AR, and a QR code that keeps working after you replace or recolor it.</p>
       </div>
     </aside>
+    <script>
+      (() => {
+        const preview = document.querySelector('[data-project-preview]');
+        const form = document.querySelector('form[data-upload-form]');
+        const fill = () => preview.querySelectorAll('[data-preview]').forEach((el) => {
+          const input = form.elements[el.dataset.preview];
+          const value = !input ? '' : (input.tagName === 'SELECT' ? (input.value && input.selectedOptions[0].textContent) : input.value);
+          if (el.dataset.empty === undefined) el.dataset.empty = el.textContent;
+          el.textContent = (value || '').trim() || el.dataset.empty;
+          el.hidden = !el.textContent;
+          el.classList.toggle('is-empty', !(value || '').trim());
+        });
+        form.addEventListener('input', fill);
+        form.addEventListener('change', fill);
+        window.addEventListener('pageshow', fill);
+        fill();
+      })();
+    </script>
   </div>
 </div>
 {% endblock %}

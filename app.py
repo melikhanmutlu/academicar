@@ -6764,6 +6764,7 @@ def register_routes(app: Flask) -> None:
             options=model_upgrade_options(model),
             current_plan=get_license_plan(model.license_type),
             access_state=model_access_status(model),
+            plan_features=PLAN_FEATURES,
         )
 
     @app.route("/payment/webhook/<provider_name>", methods=["POST"])

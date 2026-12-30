@@ -6,8 +6,8 @@
   <a href="{{ url_for('project_detail', slug=paper.slug) }}" class="detail-back-button">&larr; Back to project</a>
 
   <div class="upgrade-header reveal-up">
-    <p class="upgrade-eyebrow">Model licensing</p>
-    <h1>Upgrade access for “{{ model.display_name or model.original_filename }}”</h1>
+    <h1>Upgrade model access</h1>
+    <p class="upgrade-model">{{ model.display_name or model.original_filename }}</p>
     <p class="upgrade-subtitle">
       Currently on <strong>{{ current_plan.label }}</strong>{% if access_state == 'expired' %} · <span class="upgrade-expired">access expired</span>{% elif model.access_expires_at %} · active until {{ model.access_expires_at.strftime('%b %d, %Y') }}{% endif %}.
       The QR code and viewer link stay exactly the same after you upgrade.
@@ -15,6 +15,14 @@
   </div>
 
   {% if options %}
+    {% set free_features = license_plans['free'].features if 'free' in license_plans else [] %}
+    {% set paid_names = {
+      'layer_metrics': 'Structure volumes, areas and distances',
+      'figure_export': 'Publication-ready figure export',
+      'comparison': 'Before / after comparison links',
+      'embed_full_layout': 'Embed the full viewer layout',
+      'embed_white_label': 'Embed without AcademicAR branding',
+    } %}
     {% set requested_plan = request.args.get('plan') %}
     {% set selected_plan = requested_plan if requested_plan in options|map(attribute='key')|list else options[0].key %}
     <form id="upgradeForm" method="POST" data-ga-checkout=""
@@ -38,7 +46,9 @@
               </span>
               <span class="upgrade-plan-meta">{{ (o.plan.duration_days // 365) ~ '-year' if o.plan.duration_days is not none else 'Unlimited' }} AR &amp; QR access · up to {{ format_file_size(o.plan.storage_limit_bytes) }}</span>
               <span class="upgrade-plan-features">
-                {% for feat in o.plan.feature_summary[:4] %}<span>{{ feat }}</span>{% endfor %}
+                {# Only what the free plan lacks (same source as the pricing page). #}
+                <span>No watermark</span>
+                {% for key, label in plan_features if key in o.plan.features and key not in free_features %}<span>{{ paid_names.get(key, label) }}</span>{% endfor %}
               </span>
             </span>
             <span class="upgrade-plan-check" aria-hidden="true"></span>

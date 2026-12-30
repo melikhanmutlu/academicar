@@ -27,6 +27,18 @@ def _project(app, visibility="private", email="user@example.com", with_model=Tru
         return paper.slug, model_id, public_id
 
 
+def test_expired_model_keeps_its_picture_on_the_project_page(client, app):
+    from datetime import datetime, timedelta
+    register(client)
+    slug, model_id, _ = _project(app, visibility="public")
+    with app.app_context():
+        db.session.get(Model3D, model_id).access_expires_at = datetime.utcnow() - timedelta(days=1)
+        db.session.commit()
+    html = client.get(f"/projects/{slug}").data.decode()
+    assert "model-preview-poster" in html
+    assert f"/files/{model_id}/model.glb" not in html  # closed: it would leave an empty box
+
+
 # --- Private projects -----------------------------------------------------------
 
 def test_private_project_page_warns_and_hides_share_links(client, app):
@@ -177,9 +189,9 @@ def test_narrowing_visibility_asks_for_confirmation(client, app):
 
 
 def test_project_page_puts_models_beside_the_share_panel(client, app):
-    """v37 layout: the model registry follows the project card in the left
-    column (no empty gap under a short description); the share panel holds
-    only sharing, and "Add article or material" lives in the card toolbar."""
+    """The project card and library sit beside the share panel, which holds only
+    sharing; the model registry follows at full width in the same layout, and
+    "Add article or material" lives in the card toolbar."""
     register(client)
     slug, _, _ = _project(app, visibility="public")
     html = client.get(f"/projects/{slug}").data.decode()
@@ -191,4 +203,4 @@ def test_project_page_puts_models_beside_the_share_panel(client, app):
     toolbar = html[html.index('class="paper-actions"'):html.index('class="paper-actions"') + 600]
     assert "Add article or material" in toolbar
     assert 'class="section-heading-count">1 model<' in html
-    assert "project-detail-page" in html  # body class that keeps the panel sticky
+    assert "project-detail-page" in html  # body class the page's layout hangs on

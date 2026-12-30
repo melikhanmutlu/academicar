@@ -56,5 +56,5 @@ def test_public_page_without_details_has_no_empty_meta_block(client, app):
     register(client)
     slug = _paper(app, visibility="public", is_public=True)
     html = client.get(f"/p/{slug}").data.decode()
-    assert "public-hero-grid" in html
-    assert '<div class="paper-meta mt-5">' not in html
+    assert "public-hero-copy" in html
+    assert "public-hero-org" not in html and "public-hero-actions" not in html

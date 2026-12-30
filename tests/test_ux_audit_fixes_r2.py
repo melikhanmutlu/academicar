@@ -203,14 +203,14 @@ def test_disabled_qr_link_shows_explanation_not_generic_404(client, app):
 
 # --- Public counts ----------------------------------------------------------------------
 
-def test_public_page_counts_only_viewable_models(client, app):
+def test_public_page_shows_only_viewable_models(client, app):
     register(client)
     paper_id, slug = _make_paper(app)
     _make_model(app, paper_id)
     _make_model(app, paper_id, status="failed")
     client.post("/auth/logout")
     html = client.get(f"/p/{slug}").data.decode()
-    assert "1 model available" in html
+    assert html.count('class="public-model surface') == 1
 
 
 # --- Accounts -------------------------------------------------------------------------------

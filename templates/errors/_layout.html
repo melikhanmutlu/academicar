@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{# Error pages share the link-expired page's layout (model_access_unavailable.html):
+   copy on white, a printed label on the gray desk. #}
+{% block content %}
+<div class="model-unavail">
+  <div class="model-unavail-copy">
+    <h1 class="model-unavail-title">{% block error_title %}{% endblock %}</h1>
+    {% block error_text %}{% endblock %}
+    <div class="model-unavail-actions">{% block error_actions %}{% endblock %}</div>
+  </div>
+  <div class="model-unavail-desk" aria-hidden="true">
+    <div class="model-unavail-label">
+      <div class="model-unavail-label-head"><i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i></div>
+      <div class="model-unavail-label-body">
+        <div class="model-unavail-code is-number">{% block error_code %}{% endblock %}</div>
+        <div class="model-unavail-facts"><i class="model-unavail-bar"></i><i class="model-unavail-bar"></i><i class="model-unavail-bar is-short"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

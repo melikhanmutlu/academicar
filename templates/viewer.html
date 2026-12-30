@@ -2321,10 +2321,13 @@
           .map((el) => el.getBoundingClientRect().bottom));
         freeBadge.style.top = '';
         const natural = freeBadge.getBoundingClientRect().top;
-        if (bottom + 8 > natural) freeBadge.style.top = `${Math.round(bottom + 8)}px`;
+        if (bottom + 8 > natural) freeBadge.style.setProperty('top', `${Math.round(bottom + 8)}px`, '{% if is_embed %}important{% endif %}');
       };
       placeBadge();
       window.addEventListener('resize', placeBadge);
+      // Buttons that appear later (Slice, AR) move the toolbar's edge too.
+      const toolbar = viewerHeader.lastElementChild;
+      if (window.ResizeObserver && toolbar) new ResizeObserver(placeBadge).observe(toolbar);
     }
 
     // Overlays (publication info drawer, QR / AR hand-off modal) behave as

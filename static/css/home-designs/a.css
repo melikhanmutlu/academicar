@@ -170,9 +170,10 @@ body.hd-a { overflow-x: visible; }
 .a-cta-title {
   font-family: var(--a-display); font-weight: 600;
   font-size: clamp(40px, 6.4vw, 96px); line-height: .98; letter-spacing: -0.04em;
-  margin: 0 auto; max-width: 900px; text-wrap: balance;
+  margin: 0 auto; max-width: 1080px; text-wrap: balance;
 }
-.a-cta-sub { margin: 20px auto 0; max-width: 560px; font-size: 17px; line-height: 1.5; color: rgba(255,255,255,.72); }
+@media (max-width: 480px) { .a-cta-title { font-size: 9vw; line-height: 1.05; } }
+.a-cta-sub { margin: 20px auto 0; max-width: 760px; text-wrap: balance; font-size: 17px; line-height: 1.5; color: rgba(255,255,255,.72); }
 .a-actions-center { margin-top: 32px; }
 
 /* =====================================================================

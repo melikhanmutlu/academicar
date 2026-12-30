@@ -37,7 +37,51 @@
   </div>
   {% endif %}
 
+  {# The team card sits where it keeps the two top columns level: under the
+     project card, or below the models when the library already fills that column. #}
+  {% set team_below = paper.articles or materials %}
+  {% set team_section %}
+  <section id="collaborators" class="surface rounded-xl p-5 sm:p-6 reveal-up" data-collaborators>
+    <div class="section-heading-row">
+      <div>
+        <h2>Collaborators{% if paper.collaborators %} <span class="section-heading-count">{{ paper.collaborators|length }}</span>{% endif %}</h2>
+      </div>
+    </div>
+    <p class="text-sm text-[#5c6473]">Editors can update the project details, upload and replace models, edit labels and appearance, and add PDFs and materials. Deleting, visibility, upgrades and the team stay with the owner{% if not is_project_owner %} ({{ paper.author.username or paper.author.email }}){% endif %}. Models count toward the owner's plan.</p>
+    <ul class="collaborator-list mt-4">
+      <li class="collaborator-row">
+        <span class="collaborator-name">{{ paper.author.email }}</span>
+        <span class="detail-chip dark">Owner</span>
+      </li>
+      {% for c in paper.collaborators|sort(attribute='id') %}
+        <li class="collaborator-row" data-collaborator-row>
+          <span class="collaborator-name">{{ c.email }}</span>
+          {% if c.user_id %}<span class="detail-chip">Editor</span>{% else %}<span class="detail-chip status" title="Joins once they sign up and confirm this email address">Invited</span>{% endif %}
+          {% if is_project_owner or c.user_id == current_user.id %}
+            <form method="POST" action="{{ url_for('project_collaborator_remove', slug=paper.slug, collaborator_id=c.id) }}" class="collaborator-remove"
+                  onsubmit="return confirm('{{ 'Leave this project? You will lose access to it.' if c.user_id == current_user.id else 'Remove this collaborator from the project?' }}');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="model-link-action model-link-danger">{{ 'Leave project' if c.user_id == current_user.id else ('Cancel invite' if not c.user_id else 'Remove') }}</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if is_project_owner %}
+      <form method="POST" action="{{ url_for('project_collaborator_add', slug=paper.slug) }}" class="collaborator-add mt-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field-label" for="collaboratorEmail">Invite an editor by email</label>
+        <div class="collaborator-add-row">
+          <input id="collaboratorEmail" type="email" name="email" required maxlength="120" placeholder="colleague@university.edu" class="field-input" autocomplete="off">
+          <button type="submit" class="detail-action detail-action-primary">Invite</button>
+        </div>
+        <p class="text-xs text-[#5c6473] mt-2">An existing AcademicAR account is added right away. Anyone else gets an email and joins after signing up with that address.</p>
+      </form>
+    {% endif %}
+  </section>
+  {% endset %}
   <section class="paper-detail-layout mb-5">
+    <div class="paper-detail-main">
     <div class="surface paper-hero rounded-xl p-6 sm:p-7 reveal-up">
       <div class="paper-hero-toolbar">
           <div class="paper-chip-row">
@@ -75,6 +119,95 @@
           <button type="button" class="abstract-toggle" data-abstract-toggle>Read more</button>
         </div>
       {% endif %}
+    </div>
+
+
+  {% if paper.articles or materials %}
+  <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-5">
+    <div class="section-heading-row"><div><h2>Related articles &amp; supporting materials</h2></div><a href="{{ url_for('project_edit', slug=paper.slug) }}" class="detail-action">Manage library</a></div>
+    {% if paper.articles %}
+      <div class="topic-document-list">
+        {% for article in paper.articles %}
+          <article class="topic-document-row">
+            <span class="topic-document-avatar">{{ loop.index }}</span>
+            <div class="topic-document-main"><h3>{{ article.title or 'Untitled related article' }}</h3><p>{{ article.authors or 'No authors added' }}{% if article.year %}<span class="publication-year">{{ article.year }}</span>{% endif %}</p>{% if article.created_at %}<p>Added {{ article.created_at.strftime('%b %d, %Y') }}</p>{% endif %}</div>
+            <div class="topic-document-actions">{% if article.doi %}<a href="https://doi.org/{{ article.doi }}" target="_blank" rel="noopener noreferrer">DOI</a>{% endif %}{% if article.pdf_path %}<a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=article.id) }}" target="_blank" class="is-primary">Present PDF</a>{% endif %}</div>
+          </article>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if materials %}<div class="topic-material-list">{% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}" target="_blank"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else 'Original download only' }}{% if material.created_at %} · <span style="white-space: nowrap">Added {{ material.created_at.strftime('%b %d, %Y') }}</span>{% endif %}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}</div>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if presentation_enabled %}
+  <section class="topic-library talk-library surface rounded-xl p-5 sm:p-6 mb-5" id="talks">
+    <div class="section-heading-row"><div><p class="project-section-kicker">Presentations</p><h2>Present with your 3D models</h2></div><button type="button" class="detail-action detail-action-primary" data-new-talk>New Presentation</button></div>
+    {% if talks %}
+      <div class="topic-document-list">
+        {% for talk in talks %}
+          {% set talk_url = url_for('presentation.present_material', slug=paper.slug, attachment_id=talk.id) %}
+          <article class="topic-document-row">
+            <span class="topic-document-avatar">{{ loop.index }}</span>
+            <div class="topic-document-main"><h3>{{ talk.title }}</h3><p>{% if talk.preview_status in ('pending', 'processing') %}Preparing the slides{% elif talk.source_path and not talk.preview_pdf_path %}The file could not be read{% else %}Added {{ talk.created_at.strftime('%b %d, %Y') }}{% endif %}</p></div>
+            <div class="topic-document-actions">
+              <a href="{{ talk_url }}" class="is-primary">Present</a>
+              <a href="{{ talk_url }}?edit=1">Edit</a>
+              <form method="POST" action="{{ url_for('presentation.copy_talk', slug=paper.slug, attachment_id=talk.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Copy</button></form>
+              {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the presentation “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="talk-empty">Make slides here with text, pictures, videos and live 3D models, or bring a PowerPoint or PDF. Only people who can edit this project see its presentations.</p>
+    {% endif %}
+  </section>
+  <dialog class="confirm-dialog talk-dialog" data-new-talk-dialog aria-labelledby="new-talk-title">
+    <form class="confirm-dialog-card" method="POST" action="{{ url_for('presentation.create_talk', slug=paper.slug) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h2 id="new-talk-title">New Presentation</h2>
+      <fieldset class="talk-starts">
+        <legend>Start with</legend>
+        <label><input type="radio" name="start" value="draft" checked><span><strong>A draft from this project</strong><small>Title, abstract, a slide for each saved scene and the references. You edit it from there.</small></span></label>
+        {% for value, label, about in [
+          ('case', 'A case presentation', 'Patient, imaging, 3D model, findings, management, outcome.'),
+          ('thesis', 'A thesis defence', 'Background, aim, methods, 3D model, results, discussion, conclusion.'),
+          ('lecture', 'A lecture', 'Learning goals, a slide for each 3D view, a question for the class, summary.'),
+        ] %}<label><input type="radio" name="start" value="{{ value }}"><span><strong>{{ label }}</strong><small>{{ about }}</small></span></label>
+        {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty presentation</strong><small>One title slide.</small></span></label>
+        <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
+      </fieldset>
+      <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>
+      <label class="talk-field"><span>Name (optional)</span><input type="text" name="title" maxlength="300" autocomplete="off"></label>
+      <div class="confirm-dialog-actions">
+        <button type="button" class="detail-action" data-talk-cancel>Cancel</button>
+        <button type="submit" class="detail-action detail-action-primary" data-talk-create>Create</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    (() => {
+      const dialog = document.querySelector('[data-new-talk-dialog]');
+      const file = dialog.querySelector('[type="file"]');
+      const create = dialog.querySelector('[data-talk-create]');
+      document.querySelector('[data-new-talk]').addEventListener('click', () => dialog.showModal());
+      dialog.querySelector('[data-talk-cancel]').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('change', () => {
+        const upload = dialog.querySelector('[name="start"]:checked').value === 'upload';
+        dialog.querySelector('[data-talk-file]').hidden = !upload;
+        file.disabled = !upload;
+      });
+      dialog.querySelector('form').addEventListener('submit', () => {
+        create.disabled = true;
+        create.textContent = file.disabled ? 'Creating…' : 'Uploading…';
+      });
+      window.addEventListener('pageshow', () => { create.disabled = false; create.textContent = 'Create'; });
+    })();
+  </script>
+  {% endif %}
+
+  {% if not team_below %}{{ team_section }}{% endif %}
     </div>
 
     <aside class="share-panel surface rounded-xl p-5 reveal-up delay-1">
@@ -166,99 +299,10 @@
 
       {% if not paper.models %}
         <div class="share-actions mt-5"><a href="#add-model" class="detail-action detail-action-primary">Add the first model</a></div>
-      {% elif paper.articles and paper.articles[0].pdf_path %}
-        <div class="share-actions mt-5"><a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=paper.articles[0].id) }}" target="_blank" rel="noopener noreferrer" class="detail-action detail-action-primary">Present first article</a></div>
-      {% elif materials %}
-        <div class="share-actions mt-5"><a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=materials[0].id) }}" target="_blank" rel="noopener noreferrer" class="detail-action detail-action-primary">Open materials</a></div>
       {% endif %}
     </aside>
 
-  {% if paper.articles or materials %}
-  <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-5">
-    <div class="section-heading-row"><div><p class="project-section-kicker">Project library</p><h2>Related articles &amp; supporting materials</h2></div><a href="{{ url_for('project_edit', slug=paper.slug) }}" class="detail-action">Manage library</a></div>
-    {% if paper.articles %}
-      <div class="topic-document-list">
-        {% for article in paper.articles %}
-          <article class="topic-document-row">
-            <span class="topic-document-avatar">{{ loop.index }}</span>
-            <div class="topic-document-main"><h3>{{ article.title or 'Untitled related article' }}</h3><p>{{ article.authors or 'No authors added' }}{% if article.year %}<span class="publication-year">{{ article.year }}</span>{% endif %}</p>{% if article.created_at %}<p>Added {{ article.created_at.strftime('%b %d, %Y') }}</p>{% endif %}</div>
-            <div class="topic-document-actions">{% if article.doi %}<a href="https://doi.org/{{ article.doi }}" target="_blank" rel="noopener noreferrer">DOI</a>{% endif %}{% if article.pdf_path %}<a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=article.id) }}" target="_blank" class="is-primary">Present PDF</a>{% endif %}</div>
-          </article>
-        {% endfor %}
-      </div>
-    {% endif %}
-    {% if materials %}<div class="topic-material-list">{% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}" target="_blank"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else 'Original download only' }}{% if material.created_at %} · <span style="white-space: nowrap">Added {{ material.created_at.strftime('%b %d, %Y') }}</span>{% endif %}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}</div>{% endif %}
-  </section>
-  {% endif %}
-
-  {% if presentation_enabled %}
-  <section class="topic-library talk-library surface rounded-xl p-5 sm:p-6 mb-5" id="talks">
-    <div class="section-heading-row"><div><p class="project-section-kicker">Presentations</p><h2>Present with your 3D models</h2></div><button type="button" class="detail-action detail-action-primary" data-new-talk>New Presentation</button></div>
-    {% if talks %}
-      <div class="topic-document-list">
-        {% for talk in talks %}
-          {% set talk_url = url_for('presentation.present_material', slug=paper.slug, attachment_id=talk.id) %}
-          <article class="topic-document-row">
-            <span class="topic-document-avatar">{{ loop.index }}</span>
-            <div class="topic-document-main"><h3>{{ talk.title }}</h3><p>{% if talk.preview_status in ('pending', 'processing') %}Preparing the slides{% elif talk.source_path and not talk.preview_pdf_path %}The file could not be read{% else %}Added {{ talk.created_at.strftime('%b %d, %Y') }}{% endif %}</p></div>
-            <div class="topic-document-actions">
-              <a href="{{ talk_url }}" class="is-primary">Present</a>
-              <a href="{{ talk_url }}?edit=1">Edit</a>
-              <form method="POST" action="{{ url_for('presentation.copy_talk', slug=paper.slug, attachment_id=talk.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Copy</button></form>
-              {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the presentation “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
-            </div>
-          </article>
-        {% endfor %}
-      </div>
-    {% else %}
-      <p class="talk-empty">Make slides here with text, pictures, videos and live 3D models, or bring a PowerPoint or PDF. Only people who can edit this project see its presentations.</p>
-    {% endif %}
-  </section>
-  <dialog class="confirm-dialog talk-dialog" data-new-talk-dialog aria-labelledby="new-talk-title">
-    <form class="confirm-dialog-card" method="POST" action="{{ url_for('presentation.create_talk', slug=paper.slug) }}" enctype="multipart/form-data">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <h2 id="new-talk-title">New Presentation</h2>
-      <fieldset class="talk-starts">
-        <legend>Start with</legend>
-        <label><input type="radio" name="start" value="draft" checked><span><strong>A draft from this project</strong><small>Title, abstract, a slide for each saved scene and the references. You edit it from there.</small></span></label>
-        {% for value, label, about in [
-          ('case', 'A case presentation', 'Patient, imaging, 3D model, findings, management, outcome.'),
-          ('thesis', 'A thesis defence', 'Background, aim, methods, 3D model, results, discussion, conclusion.'),
-          ('lecture', 'A lecture', 'Learning goals, a slide for each 3D view, a question for the class, summary.'),
-        ] %}<label><input type="radio" name="start" value="{{ value }}"><span><strong>{{ label }}</strong><small>{{ about }}</small></span></label>
-        {% endfor %}<label><input type="radio" name="start" value="blank"><span><strong>An empty presentation</strong><small>One title slide.</small></span></label>
-        <label><input type="radio" name="start" value="upload"><span><strong>A PowerPoint or PDF file</strong><small>PPT, PPTX or PDF. Every page becomes a slide; PowerPoint's own animations are not kept.</small></span></label>
-      </fieldset>
-      <label class="talk-field" data-talk-file hidden><span>File</span><input type="file" name="materials[]" accept=".pdf,.ppt,.pptx" disabled required></label>
-      <label class="talk-field"><span>Name (optional)</span><input type="text" name="title" maxlength="300" autocomplete="off"></label>
-      <div class="confirm-dialog-actions">
-        <button type="button" class="detail-action" data-talk-cancel>Cancel</button>
-        <button type="submit" class="detail-action detail-action-primary" data-talk-create>Create</button>
-      </div>
-    </form>
-  </dialog>
-  <script>
-    (() => {
-      const dialog = document.querySelector('[data-new-talk-dialog]');
-      const file = dialog.querySelector('[type="file"]');
-      const create = dialog.querySelector('[data-talk-create]');
-      document.querySelector('[data-new-talk]').addEventListener('click', () => dialog.showModal());
-      dialog.querySelector('[data-talk-cancel]').addEventListener('click', () => dialog.close());
-      dialog.addEventListener('change', () => {
-        const upload = dialog.querySelector('[name="start"]:checked').value === 'upload';
-        dialog.querySelector('[data-talk-file]').hidden = !upload;
-        file.disabled = !upload;
-      });
-      dialog.querySelector('form').addEventListener('submit', () => {
-        create.disabled = true;
-        create.textContent = file.disabled ? 'Creating…' : 'Uploading…';
-      });
-      window.addEventListener('pageshow', () => { create.disabled = false; create.textContent = 'Create'; });
-    })();
-  </script>
-  {% endif %}
-
-  <section class="mb-5" data-model-registry>
+  <section class="paper-detail-wide" data-model-registry>
     <div class="section-heading-row">
       <div>
         <h2>Model registry{% if paper.models %} <span class="section-heading-count">{{ paper.models|length }} model{{ '' if paper.models|length == 1 else 's' }}</span>{% endif %}</h2>
@@ -330,6 +374,10 @@
             <div class="model-card-body">
               {% if model_status == 'ready' %}
                 <a href="{{ url_for('view_model', model_id=m.id) }}" target="_blank" rel="noopener noreferrer" class="model-preview" aria-label="Open 3D viewer for {{ m.display_name or m.original_filename }}">
+                  {% if model_access_status(m) == 'expired' and not current_user.is_admin %}
+                  {# An expired model's file is closed; its picture is not. #}
+                  <img src="{{ url_for('serve_poster', unique_id=m.id) }}?v={{ model_asset_token(m) }}" alt="Preview of {{ m.display_name or m.original_filename }}" loading="lazy" decoding="async" class="model-preview-poster">
+                  {% else %}
                   <model-viewer
                     src="{{ url_for('serve_glb', unique_id=m.id, filename='model.glb') }}?v={{ model_asset_token(m) }}"
                     {% if m.poster_path %}poster="{{ url_for('serve_poster', unique_id=m.id) }}"{% endif %}
@@ -347,6 +395,7 @@
                     auto-rotate-delay="1800"
                     interaction-prompt="none">
                   </model-viewer>
+                  {% endif %}
                 </a>
               {% else %}
                 <div class="model-preview model-processing">
@@ -392,28 +441,28 @@
                   <div><dt>Size</dt><dd title="{{ dimensions_label }}">{{ dimensions_label }}</dd></div>
                   {% if m.created_at %}<div><dt>Uploaded</dt><dd>{{ m.created_at.strftime('%b %d, %Y') }}</dd></div>{% endif %}
                 </dl>
-                {% if saved_media %}
-                {# Saved media (model_media.py): a row of 16:9 tiles under the
-                   meta, the shape the captures are made in, so nothing is cropped. #}
-                {% set media_videos = saved_media|selectattr('kind', 'equalto', 'video')|list %}
-                {% set media_images = saved_media|selectattr('kind', 'equalto', 'image')|list %}
-                <div class="model-media" aria-label="Saved images and videos">
-                  <div class="model-media-head">
-                    <p class="model-media-title">Media <span>{% if media_videos %}{{ media_videos|length }} video{{ 's' if media_videos|length != 1 }}{% endif %}{% if media_videos and media_images %} · {% endif %}{% if media_images %}{{ media_images|length }} image{{ 's' if media_images|length != 1 }}{% endif %}</span></p>
-                    <a class="model-media-more" href="{{ url_for('view_model', model_id=m.id) }}">All media in the viewer</a>
-                  </div>
-                  <div class="model-media-grid">
-                    {% for item in (media_videos[:2] + media_images)[:4] %}
-                      {% set item_url = url_for('model_media.serve_media', model_id=m.id, media_id=item.id) %}
-                      <a href="{{ item_url }}" target="_blank" rel="noopener" class="model-media-item" title="{{ item.label or item.kind|title }}">
-                        {% if item.kind == 'video' %}<video src="{{ item_url }}#t=2" muted preload="metadata" playsinline></video><span class="model-media-badge">Video</span>
-                        {% else %}<img src="{{ item_url }}" alt="{{ item.label or 'Saved image' }}" loading="lazy">{% endif %}
-                      </a>
-                    {% endfor %}
-                  </div>
-                </div>
-                {% endif %}
               </div>
+              {% if saved_media %}
+              {# Saved media (model_media.py): a row of 16:9 tiles under the
+                 meta, captures of another shape are fitted, never cropped. #}
+              {% set media_videos = saved_media|selectattr('kind', 'equalto', 'video')|list %}
+              {% set media_images = saved_media|selectattr('kind', 'equalto', 'image')|list %}
+              <div class="model-media" aria-label="Saved images and videos">
+                <div class="model-media-head">
+                  <p class="model-media-title">Media <span>{% if media_videos %}{{ media_videos|length }} video{{ 's' if media_videos|length != 1 }}{% endif %}{% if media_videos and media_images %} · {% endif %}{% if media_images %}{{ media_images|length }} image{{ 's' if media_images|length != 1 }}{% endif %}</span></p>
+                  <a class="model-media-more" href="{{ url_for('view_model', model_id=m.id) }}">All media in the viewer</a>
+                </div>
+                <div class="model-media-grid">
+                  {% for item in (media_videos[:2] + media_images)[:4] %}
+                    {% set item_url = url_for('model_media.serve_media', model_id=m.id, media_id=item.id) %}
+                    <a href="{{ item_url }}" target="_blank" rel="noopener" class="model-media-item" title="{{ item.label or item.kind|title }}">
+                      {% if item.kind == 'video' %}<video src="{{ item_url }}#t=2" muted preload="metadata" playsinline></video><span class="model-media-badge">Video</span>
+                      {% else %}<img src="{{ item_url }}" alt="{{ item.label or 'Saved image' }}" loading="lazy">{% endif %}
+                    </a>
+                  {% endfor %}
+                </div>
+              </div>
+              {% endif %}
             </div>
 
             <div class="model-card-footer">
@@ -478,9 +527,9 @@
     {% endif %}
   </section>
 
-  <section id="add-model" class="mb-6 reveal-up">
+  <section id="add-model" class="paper-detail-wide reveal-up">
     {% if paper.models %}
-      <details class="surface rounded-xl p-0 overflow-hidden upload-panel-prominent" data-upload-panel open>
+      <details class="surface rounded-xl p-0 overflow-hidden upload-panel-prominent" data-upload-panel>
         <summary class="upload-summary upload-summary-static">
           <span class="upload-summary-main">
             <span class="upload-summary-icon" aria-hidden="true">
@@ -508,7 +557,7 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
               <div class="upload-form-header">
-                <h2 class="upload-form-title">{{ 'Add a model' if paper.models else 'Add the first model' }}</h2>
+                {% if not paper.models %}<h2 class="upload-form-title">Add the first model</h2>{% endif %}
                 <p class="upload-description">Upload an anonymized model file. The platform prepares a stable public viewer, managed QR code, and AR-ready GLB asset.</p>
               </div>
 
@@ -595,45 +644,7 @@
     {% endif %}
   </section>
 
-  <section id="collaborators" class="surface rounded-xl p-5 sm:p-6 mb-6 reveal-up" data-collaborators>
-    <div class="section-heading-row">
-      <div>
-        <p class="project-section-kicker">Team</p>
-        <h2>Collaborators{% if paper.collaborators %} <span class="section-heading-count">{{ paper.collaborators|length }}</span>{% endif %}</h2>
-      </div>
-    </div>
-    <p class="text-sm text-[#5c6473]">Editors can update the project details, upload and replace models, edit labels and appearance, and add PDFs and materials. Deleting, visibility, upgrades and the team stay with the owner{% if not is_project_owner %} ({{ paper.author.username or paper.author.email }}){% endif %}. Models count toward the owner's plan.</p>
-    <ul class="collaborator-list mt-4">
-      <li class="collaborator-row">
-        <span class="collaborator-name">{{ paper.author.email }}</span>
-        <span class="detail-chip dark">Owner</span>
-      </li>
-      {% for c in paper.collaborators|sort(attribute='id') %}
-        <li class="collaborator-row" data-collaborator-row>
-          <span class="collaborator-name">{{ c.email }}</span>
-          {% if c.user_id %}<span class="detail-chip">Editor</span>{% else %}<span class="detail-chip status" title="Joins once they sign up and confirm this email address">Invited</span>{% endif %}
-          {% if is_project_owner or c.user_id == current_user.id %}
-            <form method="POST" action="{{ url_for('project_collaborator_remove', slug=paper.slug, collaborator_id=c.id) }}" class="collaborator-remove"
-                  onsubmit="return confirm('{{ 'Leave this project? You will lose access to it.' if c.user_id == current_user.id else 'Remove this collaborator from the project?' }}');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="model-link-action model-link-danger">{{ 'Leave project' if c.user_id == current_user.id else ('Cancel invite' if not c.user_id else 'Remove') }}</button>
-            </form>
-          {% endif %}
-        </li>
-      {% endfor %}
-    </ul>
-    {% if is_project_owner %}
-      <form method="POST" action="{{ url_for('project_collaborator_add', slug=paper.slug) }}" class="collaborator-add mt-4">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label class="field-label" for="collaboratorEmail">Invite an editor by email</label>
-        <div class="collaborator-add-row">
-          <input id="collaboratorEmail" type="email" name="email" required maxlength="120" placeholder="colleague@university.edu" class="field-input" autocomplete="off">
-          <button type="submit" class="detail-action detail-action-primary">Invite</button>
-        </div>
-        <p class="text-xs text-[#5c6473] mt-2">An existing AcademicAR account is added right away. Anyone else gets an email and joins after signing up with that address.</p>
-      </form>
-    {% endif %}
-  </section>
+  {% if team_below %}{{ team_section }}{% endif %}
   </section><!-- /.paper-detail-layout -->
 </div>
 {% endblock %}
@@ -650,6 +661,13 @@
   })();
 </script>
 <script>
+  // The upload panel stays closed under a list of models; #add-model opens it.
+  const openUploadPanel = () => {
+    const panel = document.querySelector('details[data-upload-panel]');
+    if (panel && location.hash === '#add-model') panel.open = true;
+  };
+  window.addEventListener('hashchange', openUploadPanel);
+  openUploadPanel();
   const uploadForm = document.querySelector('[data-upload-form]');
   if (uploadForm) {
     const dropzone = uploadForm.querySelector('.upload-dropzone');

@@ -1,0 +1,14 @@
+{# The homepage's printed poster, beside the sign-in forms (hidden on phones). #}
+<div class="model-unavail-desk auth-desk" aria-hidden="true">
+  <div class="model-unavail-label">
+    <div class="model-unavail-label-head">
+      <p class="model-unavail-label-title">Inner-membrane cristae of a mitochondrion: a cross-section model</p>
+      <p class="model-unavail-label-authors">A. Researcher, B. Colleague</p>
+    </div>
+    <img class="auth-desk-figure" src="{{ url_for('static', filename='images/home/e/mito-print.webp') }}" alt="" width="523" height="289">
+    <div class="auth-desk-caption">
+      <p><b>Fig. 1</b> Mitochondrion, cut open to show the cristae. Scan the code for the 3D model.</p>
+      <img src="{{ url_for('demo_mitochondria_qr') }}" alt="" width="96" height="96">
+    </div>
+  </div>
+</div>

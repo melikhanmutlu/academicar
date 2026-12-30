@@ -19,49 +19,26 @@
 {% for m in paper.models if model_open_to_request(m) %}{% set viewable.models = viewable.models + [m] %}{% endfor %}
 {% set viewable_models = viewable.models %}
 <div class="app-shell py-10 pb-10">
-  <section class="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-5 mb-8 public-hero-grid">
-    <div class="surface paper-hero rounded-xl p-6 sm:p-7 reveal-up">
+  <section class="surface paper-hero public-hero mb-8">
+    <div class="public-hero-copy">
       <div class="flex flex-wrap gap-2 mb-4">
         <span class="detail-chip dark">{{ (paper.project_type or 'research_project')|replace('_', ' ')|title }}</span>
         {% if paper.field %}<span class="detail-chip">{{ paper.field }}</span>{% endif %}
         {% if paper.year %}<span class="detail-chip">{{ paper.year }}</span>{% endif %}
       </div>
-
       <h1 class="paper-title font-serif text-3xl lg:text-4xl font-bold leading-tight text-[#111827]">{{ paper.title }}</h1>
-
       {% if paper.institution or paper.department %}
-      <div class="paper-meta mt-5">
-        {% if paper.institution %}<div><span>Organization</span><strong>{{ paper.institution }}</strong></div>{% endif %}
-        {% if paper.department %}<div><span>Department</span><strong>{{ paper.department }}</strong></div>{% endif %}
-      </div>
+      <p class="public-hero-org">{{ [paper.institution, paper.department]|select|join(' · ') }}</p>
       {% endif %}
-
       {% if paper.abstract %}
-        <div class="abstract-block mt-5 pt-5 border-t border-[#141821]/10" data-collapsible-abstract>
-          <h3 class="font-semibold text-[#111827] mb-2">Project description</h3>
+        <div class="abstract-block" data-collapsible-abstract>
           <p class="abstract-copy text-[#5c6473] leading-relaxed text-sm">{{ paper.abstract }}</p>
           <button type="button" class="abstract-toggle" data-abstract-toggle>Read more</button>
         </div>
       {% endif %}
-    </div>
-
-    <aside class="share-panel surface rounded-xl p-5 reveal-up delay-1">
-      <p class="text-xs uppercase tracking-[0.12em] text-[#9ca3af] font-bold">Project information</p>
-      <h2 class="font-serif text-2xl font-semibold text-[#111827] mt-2">{{ viewable_models|length }} model{{ '' if viewable_models|length == 1 else 's' }} available</h2>
-
-      <div class="mt-5 flex gap-4 share-identity public-qr-revisit">
-        <div class="share-qr">
-          <img src="{{ url_for('qr_image_paper', paper_id=paper.id) }}" class="w-28 h-28" alt="QR code for {{ paper.title }}">
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold text-[#111827]">Scan to revisit</p>
-          <p class="text-xs text-[#64748b] mt-1">Opens this project on any device.</p>
-        </div>
-      </div>
-
       {% set first_pdf_article = (paper.articles or [])|selectattr('pdf_path')|first %}
       {% if first_pdf_article or materials or paper.pdf_path %}
-      <div class="share-actions mt-5">
+      <div class="public-hero-actions">
         {% if first_pdf_article %}
           <a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=first_pdf_article.id) }}" class="detail-action detail-action-primary">{{ 'View first article' if first_pdf_article == paper.articles[0] else 'View article PDF' }}</a>
         {% elif materials %}
@@ -71,35 +48,12 @@
         {% endif %}
       </div>
       {% endif %}
-
-      <div class="share-stats mt-5">
-        <div><span>Models</span><strong>{{ viewable_models|length }}</strong></div>
-        <div><span>Articles</span><strong>{{ paper.articles|length }}</strong></div>
-      </div>
-    </aside>
+    </div>
+    <div class="public-hero-qr public-qr-revisit">
+      <img src="{{ url_for('qr_image_paper', paper_id=paper.id) }}" alt="QR code for {{ paper.title }}" width="132" height="132">
+      <p><strong>Scan to revisit</strong>Opens this project on any device.</p>
+    </div>
   </section>
-
-  {% if paper.articles or materials %}
-  <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-8">
-    <div class="section-heading-row"><div><p class="project-section-kicker">Topic library</p><h2>Articles &amp; presentation materials</h2></div><span>{{ paper.articles|length + materials|length }} items</span></div>
-    {% if paper.articles %}
-      <div class="topic-document-list">
-        {% for article in paper.articles %}
-          <article class="topic-document-row">
-            <span class="topic-document-avatar">{{ loop.index }}</span>
-            <div class="topic-document-main"><h3>{{ article.title or 'Untitled related article' }}</h3><p>{{ article.authors or 'No authors added' }}{% if article.year %}<span class="publication-year">{{ article.year }}</span>{% endif %}</p></div>
-            <div class="topic-document-actions">{% if article.doi %}<a href="https://doi.org/{{ article.doi }}" target="_blank" rel="noopener noreferrer">DOI</a>{% endif %}{% if article.pdf_path %}<a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=article.id) }}" class="is-primary">Present PDF</a>{% endif %}</div>
-          </article>
-        {% endfor %}
-      </div>
-    {% endif %}
-    {% if materials %}
-      <div class="topic-material-list">
-        {% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else ('Preparing preview' if material.preview_status in ('pending', 'processing') else 'Download original') }}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}
-      </div>
-    {% endif %}
-  </section>
-  {% endif %}
 
   <section class="mb-8">
     {% set ns = namespace(active=[]) %}
@@ -107,7 +61,7 @@
       {% if model_open_to_request(m) %}{% set ns.active = ns.active + [m] %}{% endif %}
     {% endfor %}
     <div class="public-models-heading flex flex-wrap items-end justify-between gap-4 mb-5">
-      <h2 class="font-serif text-3xl font-semibold text-[#111827]">3D / AR models</h2>
+      <h2 class="public-section-title">3D / AR models</h2>
       {% if ns.active|length > 1 %}
       <label class="registry-select">
         <span>Sort</span>
@@ -125,10 +79,10 @@
     </div>
 
     {% if ns.active %}
-      <div class="space-y-3" data-public-models>
+      <div class="public-models" data-public-models>
         {% for m in ns.active %}
-          <div class="model-row surface rounded-xl p-4 group reveal-up" data-name="{{ (m.display_name or m.original_filename or '')|lower }}" data-size="{{ m.file_size or 0 }}" data-order="{{ loop.index0 }}" data-created="{{ m.created_at.timestamp()|int if m.created_at else 0 }}">
-            <div class="model-row-grid">
+          <div class="public-model surface group" data-name="{{ (m.display_name or m.original_filename or '')|lower }}" data-size="{{ m.file_size or 0 }}" data-order="{{ loop.index0 }}" data-created="{{ m.created_at.timestamp()|int if m.created_at else 0 }}">
+            <div class="public-model-grid">
               <a href="{{ url_for('view_model', model_id=m.id) }}" target="_blank" rel="noopener noreferrer" class="model-preview" aria-label="Open 3D viewer for {{ m.display_name or m.original_filename }}">
                 <model-viewer
                   src="{{ url_for('serve_glb', unique_id=m.id, filename='model.glb') }}?v={{ model_asset_token(m) }}"
@@ -193,6 +147,28 @@
       </div>
     {% endif %}
   </section>
+
+  {% if paper.articles or materials %}
+  <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-8">
+    <div class="section-heading-row"><div><h2>Articles &amp; presentation materials</h2></div><span>{{ paper.articles|length + materials|length }} items</span></div>
+    {% if paper.articles %}
+      <div class="topic-document-list">
+        {% for article in paper.articles %}
+          <article class="topic-document-row">
+            <span class="topic-document-avatar">{{ loop.index }}</span>
+            <div class="topic-document-main"><h3>{{ article.title or 'Untitled related article' }}</h3><p>{{ article.authors or 'No authors added' }}{% if article.year %}<span class="publication-year">{{ article.year }}</span>{% endif %}</p></div>
+            <div class="topic-document-actions">{% if article.doi %}<a href="https://doi.org/{{ article.doi }}" target="_blank" rel="noopener noreferrer">DOI</a>{% endif %}{% if article.pdf_path %}<a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=article.id) }}" class="is-primary">Present PDF</a>{% endif %}</div>
+          </article>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if materials %}
+      <div class="topic-material-list">
+        {% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else ('Preparing preview' if material.preview_status in ('pending', 'processing') else 'Download original') }}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}
+      </div>
+    {% endif %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
 

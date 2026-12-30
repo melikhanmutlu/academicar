@@ -6,7 +6,20 @@
 <style>
   /* Page-only styles for /institutional. Builds on the landing page's lp-* system. */
   .ip-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 56px; align-items: center; padding-top: 16px; }
+  .ip-hero { background: var(--color-canvas-white); }
+  .ip-hero .lp-container { max-width: 1200px; }
+  .ip-hero::before { content: none; }
+  .ip-cta { background: var(--color-midnight-graphite); border-radius: 8px; }
+  .ip-cta .lp-cta-title { font-weight: 600; }
+  .ip-cta-btn { background: #fff; color: var(--color-midnight-graphite); }
+  .ip-cta-btn:hover { background: var(--color-slate-mist); }
   .ip-hero-copy { min-width: 0; }
+  .ip-hero-desk {
+    padding: 48px 40px; border-radius: 8px;
+    background-color: var(--color-slate-mist);
+    background-image: linear-gradient(rgba(32,32,32,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(32,32,32,.045) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
   .ip-hero-note { font-family: var(--font-inter); font-size: 13px; color: var(--color-silver-ash); margin: -16px 0 0; }
   .ip-frame { background: var(--color-canvas-white); border: 1px solid var(--color-light-pearl); border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px -32px rgba(32,32,32,0.35); }
   .ip-frame-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--color-light-pearl); background: var(--color-cloud-whisper); }
@@ -19,20 +32,20 @@
   .ip-facts-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--color-light-pearl); border-bottom: 1px solid var(--color-light-pearl); }
   .ip-fact { padding: 22px 20px; border-left: 1px solid var(--color-light-pearl); }
   .ip-fact:first-child { border-left: 0; padding-left: 0; }
-  .ip-fact strong { display: block; font-family: var(--font-polysans); font-size: 18px; font-weight: 700; color: var(--color-midnight-graphite); margin-bottom: 4px; }
+  .ip-fact strong { display: block; font-family: var(--font-polysans); font-size: 18px; font-weight: 600; color: var(--color-midnight-graphite); margin-bottom: 4px; }
   .ip-fact span { font-family: var(--font-inter); font-size: 14px; color: var(--color-dark-shale); line-height: 1.45; }
 
   .ip-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; counter-reset: ipstep; }
   .ip-step { background: var(--color-cloud-whisper); border-radius: 8px; padding: 28px 24px; }
-  .ip-step-num { font-family: var(--font-inter); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--color-sunset-orange); }
-  .ip-step h3 { font-family: var(--font-polysans); font-size: 18px; font-weight: 700; color: var(--color-midnight-graphite); margin: 10px 0 8px; line-height: 1.25; }
+  .ip-step-num { font-family: var(--font-inter); font-size: 12px; font-weight: 600; color: var(--color-midnight-graphite); }
+  .ip-step h3 { font-family: var(--font-polysans); font-size: 18px; font-weight: 600; color: var(--color-midnight-graphite); margin: 10px 0 8px; line-height: 1.25; }
   .ip-step p { font-family: var(--font-inter); font-size: 14px; color: var(--color-dark-shale); line-height: 1.55; margin: 0; }
 
   .ip-tour { display: grid; gap: 88px; }
   .ip-row { display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr); gap: 56px; align-items: center; }
   .ip-row.is-flipped .ip-row-copy { order: 2; }
   .ip-row-copy { min-width: 0; }
-  .ip-row-copy h3 { font-family: var(--font-polysans); font-size: clamp(22px, 2.6vw, 28px); font-weight: 700; letter-spacing: -0.01em; color: var(--color-midnight-graphite); margin: 0 0 12px; line-height: 1.2; }
+  .ip-row-copy h3 { font-family: var(--font-polysans); font-size: clamp(22px, 2.6vw, 28px); font-weight: 600; letter-spacing: -0.01em; color: var(--color-midnight-graphite); margin: 0 0 12px; line-height: 1.2; }
   .ip-row-copy > p { font-family: var(--font-inter); font-size: 16px; color: var(--color-dark-shale); line-height: 1.6; margin: 0 0 20px; }
   .ip-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   .ip-checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; font-family: var(--font-inter); font-size: 15px; color: var(--color-midnight-graphite); line-height: 1.5; }
@@ -76,7 +89,7 @@
   .ip-mail { font-family: var(--font-inter); font-size: 14px; color: var(--color-dark-shale); margin: 0; }
   .ip-mail a, .ip-link { color: var(--color-midnight-graphite); text-decoration: underline; text-underline-offset: 4px; }
   .ip-form-card { background: var(--color-canvas-white); border: 1px solid var(--color-light-pearl); border-radius: 12px; padding: 40px; box-shadow: 0 24px 60px -36px rgba(32,32,32,0.3); }
-  .ip-form-card h3 { font-family: var(--font-polysans); font-size: 22px; font-weight: 700; color: var(--color-midnight-graphite); margin: 0 0 6px; }
+  .ip-form-card h3 { font-family: var(--font-polysans); font-size: 22px; font-weight: 600; color: var(--color-midnight-graphite); margin: 0 0 6px; }
   .ip-form-card > p { font-family: var(--font-inter); font-size: 14px; color: var(--color-silver-ash); margin: 0 0 24px; }
   .ip-form-card .flash-stack { max-width: none; margin: 0 0 16px; padding: 0; }
   .ip-form-card .lp-btn { width: 100%; padding-top: 14px; padding-bottom: 14px; }
@@ -97,6 +110,7 @@
     .ip-fact:nth-child(n+3) { border-top: 1px solid var(--color-light-pearl); }
     .ip-steps, .ip-tools, .ip-audience { grid-template-columns: minmax(0, 1fr); }
     .ip-form-card { padding: 24px 20px; }
+    .ip-hero-desk { padding: 24px 16px; }
     .ip-hero-actions { flex-wrap: wrap; }
     .ip-hero-actions .lp-btn { flex: 1 1 100%; }
   }
@@ -107,14 +121,10 @@
 
 {% block content %}
 <!-- ============================= HERO ============================= -->
-<section class="lp-hero">
+<section class="lp-hero ip-hero">
   <div class="lp-container ip-hero-grid">
     <div class="ip-hero-copy">
-      <span class="lp-hero-badge">
-        <span class="lp-hero-badge-dot" aria-hidden="true"></span>
-        For universities, departments and labs
-      </span>
-      <h1 class="lp-hero-title">Bring your institution's <span class="lp-accent">3D research</span> to AcademicAR</h1>
+      <h1 class="lp-hero-title">Bring your institution's 3D research to AcademicAR</h1>
       <p class="lp-hero-lead">
         One annual contract covers your members' model uploads. Invite researchers with a link, follow usage
         against your model and storage quota, and show your work on a public institution page.
@@ -125,6 +135,7 @@
       </div>
       <p class="ip-hero-note">The demo is a live institution panel with sample data. No sign-in needed.</p>
     </div>
+    <div class="ip-hero-desk">
     <div class="ip-frame">
       <div class="ip-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span class="ip-frame-url">academicar.com/institution</span></div>
       <picture>
@@ -133,6 +144,7 @@
            alt="Institution panel overview: members, funded models against quota, storage used and active invites"
            width="1600" height="1038" decoding="async">
       </picture>
+    </div>
     </div>
   </div>
 </section>
@@ -153,7 +165,6 @@
 <section class="lp-section ip-section" id="how-it-works">
   <div class="lp-container">
     <div class="lp-head">
-      <span class="lp-eyebrow">How it works</span>
       <h2 class="lp-h2">From first message to your first funded model</h2>
       <p class="lp-sub">We set up the contract with you. After that your team runs everything from the institution panel.</p>
     </div>
@@ -186,7 +197,6 @@
 <section class="lp-section lp-alt ip-section" id="features">
   <div class="lp-container">
     <div class="lp-head">
-      <span class="lp-eyebrow">What you get</span>
       <h2 class="lp-h2">Everything an institution needs to run 3D publishing</h2>
       <p class="lp-sub">These screenshots come from the institution panel and the public viewer.</p>
     </div>
@@ -194,7 +204,6 @@
     <div class="ip-tour">
       <div class="ip-row">
         <div class="ip-row-copy">
-          <span class="lp-eyebrow">Institution panel</span>
           <h3>See every funded model in one place</h3>
           <p>Panel admins see who uploaded what, to which project, how much storage it uses and how long its access runs.</p>
           <ul class="ip-checks">
@@ -217,7 +226,6 @@
 
       <div class="ip-row is-flipped">
         <div class="ip-row-copy">
-          <span class="lp-eyebrow">Membership</span>
           <h3>Invite links you control</h3>
           <p>Admins decide who can join and for how long a link works. No manual account setup on your side.</p>
           <ul class="ip-checks">
@@ -240,7 +248,6 @@
 
       <div class="ip-row">
         <div class="ip-row-copy">
-          <span class="lp-eyebrow">Visibility</span>
           <h3>Your name on every model</h3>
           <p>Each funded model shows "Supported by" with your institution's name and logo in the 3D viewer, linking to your public institution page.</p>
           <ul class="ip-checks">
@@ -266,7 +273,6 @@
 
       <div class="ip-row is-flipped">
         <div class="ip-row-copy">
-          <span class="lp-eyebrow">Contract and usage</span>
           <h3>Usage and renewal without surprises</h3>
           <p>The panel shows your contract window and quota usage live, and admins get the same numbers by email.</p>
           <ul class="ip-checks">
@@ -302,7 +308,6 @@
 <section class="lp-section ip-section" id="tools">
   <div class="lp-container">
     <div class="lp-head">
-      <span class="lp-eyebrow">For your researchers</span>
       <h2 class="lp-h2">What members can do with a funded model</h2>
       <p class="lp-sub">Institutional models include the viewer tools of our paid plans, for the whole contract term.</p>
     </div>
@@ -345,7 +350,6 @@
 <section class="lp-section lp-alt ip-section" id="who">
   <div class="lp-container">
     <div class="lp-head">
-      <span class="lp-eyebrow">Who it's for</span>
       <h2 class="lp-h2">Built for groups that publish in 3D</h2>
     </div>
     <div class="ip-audience">
@@ -377,13 +381,13 @@
 <!-- ============================= DEMO BAND ============================= -->
 <section class="lp-section lp-cta-section">
   <div class="lp-container">
-    <div class="lp-cta">
+    <div class="lp-cta ip-cta">
       <div class="lp-cta-copy">
         <h2 class="lp-cta-title">See a live institution panel</h2>
         <p class="lp-cta-sub">Browse the overview, members, invites and funded models of a sample university. No sign-in needed.</p>
       </div>
       <div class="lp-cta-actions">
-        <a href="{{ url_for('demo_institution', source='institutional_band') }}" class="lp-btn lp-btn-orange">Open the demo institution</a>
+        <a href="{{ url_for('demo_institution', source='institutional_band') }}" class="lp-btn ip-cta-btn">Open the demo institution</a>
         <a href="#inquiry" class="lp-btn lp-btn-ghost-light">Request a proposal &darr;</a>
       </div>
     </div>
@@ -394,7 +398,6 @@
 <section class="lp-section ip-section" id="faq" style="padding-top: 48px;">
   <div class="lp-container">
     <div class="lp-head">
-      <span class="lp-eyebrow">Questions</span>
       <h2 class="lp-h2">Frequently asked</h2>
     </div>
     <div class="ip-faq" data-smooth-details>
@@ -426,7 +429,6 @@
 <section class="ip-inquiry" id="inquiry">
   <div class="lp-container ip-inquiry-grid">
     <div class="ip-inquiry-copy">
-      <span class="lp-eyebrow">Get started</span>
       <h2 class="lp-h2">Request a proposal for your institution</h2>
       <p>Tell us a little about your team. Your request goes straight to our team.</p>
       <ol class="ip-next">

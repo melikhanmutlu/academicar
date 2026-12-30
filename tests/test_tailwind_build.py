@@ -20,7 +20,7 @@ def test_compiled_tailwind_is_linked_last_in_head(client):
 
 def test_compiled_tailwind_contains_template_utilities():
     css = (ROOT / "static/css/tailwind.css").read_text()
-    for selector in (".min-h-screen", ".font-serif", ".text-academic-900", ".bg-\\[\\#111111\\]\\/95"):
+    for selector in (".min-h-screen", ".font-serif", ".bg-\\[\\#202020\\]", ".bg-\\[\\#111111\\]\\/95"):
         assert selector in css, selector
 
 
