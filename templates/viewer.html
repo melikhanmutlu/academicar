@@ -1680,6 +1680,27 @@
       #controlPanel, .viewer-inline-qr, .tour-bar { margin-bottom:var(--present-bar, 0px); }
       /* Other models are chosen per slide; these would leave the presenter's viewer. */
       #galleryBtn, #splitBtn { display:none !important; }
+      /* While presenting the audience sees the model, not its tools: they come
+         back while the pointer moves, or after a tap. */
+      main > :not(model-viewer, .viewer-free-watermark, .measure-line, .section-overlay, .talk-ink, .slice-dock, .tour-bar, .annotate-hint) { transition:opacity .35s; }
+      .is-quiet:not(.is-awake) main > :not(model-viewer, .viewer-free-watermark, .measure-line, .section-overlay, .talk-ink, .slice-dock, .tour-bar, .annotate-hint) { opacity:0 !important; pointer-events:none !important; }
+      .is-quiet:not(.is-awake), .is-quiet:not(.is-awake) model-viewer { cursor:none; }
+      /* The model standing on the slide itself: nothing but the model. */
+      html.is-on-slide { color-scheme:normal; }
+      html.is-on-slide, .is-on-slide body, .is-on-slide main, html.is-on-slide main #viewer { background:none !important; }
+      .is-on-slide main > :not(model-viewer, .viewer-free-watermark, .measure-line, .talk-ink) { display:none !important; }
+      .is-on-slide .viewer-free-watermark { top:auto; bottom:4px; font-size:10px; }
+      .talk-ink { position:absolute; inset:0; width:100%; height:100%; z-index:20; pointer-events:none; }
+      .talk-ink polyline { fill:none; stroke-width:4px; stroke-linecap:round; stroke-linejoin:round; }
+      .is-picking model-viewer { cursor:crosshair !important; }
+      /* Labels set on this slide: a dot on the spot, its words beside it. */
+      .talk-pin { display:block; width:0; height:0; padding:0; border:0; background:none; font:600 clamp(13px, 2.1vmin, 24px)/1.2 Inter, system-ui, sans-serif; transition:opacity .3s; }
+      .talk-pin i { position:absolute; width:.8em; height:.8em; margin:-.4em; box-sizing:border-box; border:.16em solid #fff; border-radius:50%; background:#ff682c; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
+      .talk-pin span { position:absolute; left:.85em; top:0; transform:translateY(-50%); width:max-content; max-width:min(16em, 42vw); padding:.28em .6em; border-radius:.45em; background:rgba(20,20,20,.86); color:#fff; box-shadow:0 0 0 1px rgba(255,255,255,.22); overflow-wrap:anywhere; }
+      .talk-pin.is-left span { left:auto; right:.85em; }
+      .talk-pin span:empty { display:none; }
+      .talk-pin:not([data-visible]) { opacity:.16; }
+      .is-exploded .talk-pin { display:none; }
     </style>
     {% endif %}
     <section id="controlPanel" class="viewer-control-panel absolute left-4 right-4 bottom-4 z-30 sm:left-6 sm:right-auto sm:w-[380px] rounded-xl border border-white/10 bg-[#111111]/75 p-4 backdrop-blur-2xl" data-collapsed="false">
@@ -7122,6 +7143,153 @@
           if (exploded) setExploded(0);
         },
       };
+      // --- The model as part of a slide: its tools hidden, labels of the
+      // slide's own, layers switched from the slide, drawing on its surface. ---
+      const root = document.documentElement;
+      let sleep = null;
+      const wake = (event) => {
+        if (!root.classList.contains('is-quiet')) return;
+        if (event.pointerType === 'touch' && event.type === 'pointermove') return;
+        root.classList.add('is-awake');
+        clearTimeout(sleep);
+        sleep = setTimeout(() => root.classList.remove('is-awake'), event.pointerType === 'touch' ? 5000 : 2500);
+      };
+      ['pointermove', 'pointerdown', 'wheel'].forEach((name) => window.addEventListener(name, wake, { capture: true, passive: true }));
+
+      const pointUnder = (x, y) => {
+        const box = viewer.getBoundingClientRect();
+        const hit = viewer.positionAndNormalFromPoint(x - box.left, y - box.top);
+        return hit && { p: [hit.position.x, hit.position.y, hit.position.z], n: [hit.normal.x, hit.normal.y, hit.normal.z] };
+      };
+      // Where points of the model are on screen now, in percent of the viewer,
+      // and whether they face the camera.
+      const projector = () => {
+        const scene = viewerInternals.getScene();
+        const camera = scene && typeof scene.getCamera === 'function' ? scene.getCamera() : null;
+        if (!camera || !scene.target) return null;
+        camera.updateMatrixWorld();
+        scene.target.updateMatrixWorld();
+        const Vec3 = scene.target.position.constructor;
+        const eye = new Vec3().setFromMatrixPosition(camera.matrixWorld);
+        const point = new Vec3();
+        const normal = new Vec3();
+        return ({ p, n }) => {
+          point.set(...p).applyMatrix4(scene.target.matrixWorld);
+          normal.set(...n).transformDirection(scene.target.matrixWorld);
+          const facing = normal.dot(eye.clone().sub(point)) > 0;
+          point.project(camera);
+          return { x: (point.x + 1) * 50, y: (1 - point.y) * 50, facing };
+        };
+      };
+
+      const paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      paper.setAttribute('class', 'talk-ink');
+      paper.setAttribute('viewBox', '0 0 100 100');
+      paper.setAttribute('preserveAspectRatio', 'none');
+      viewer.after(paper);
+      let strokes = [];
+      const drawStrokes = () => {
+        const at = strokes.length ? projector() : null;
+        if (!at) { paper.replaceChildren(); return; }
+        const lines = [];
+        for (const stroke of strokes) {
+          let part = [];
+          const end = () => {
+            if (part.length) {
+              const line = document.createElementNS(paper.namespaceURI, 'polyline');
+              line.setAttribute('points', (part.length > 1 ? part : [part[0], part[0]]).join(' '));
+              line.setAttribute('stroke', stroke.ink);
+              line.setAttribute('vector-effect', 'non-scaling-stroke');
+              lines.push(line);
+            }
+            part = [];
+          };
+          for (const point of stroke.points) {
+            const spot = point && at(point);
+            if (spot && spot.facing) part.push(`${spot.x.toFixed(2)},${spot.y.toFixed(2)}`); else end();
+          }
+          end();
+        }
+        paper.replaceChildren(...lines);
+      };
+      let pins = [];
+      const sidePins = () => {
+        // Words that would leave the picture stand on the other side of their dot.
+        const box = viewer.getBoundingClientRect();
+        pins.forEach((pin) => {
+          const dot = pin.getBoundingClientRect();
+          const words = pin.lastElementChild.offsetWidth + 24;
+          if (dot.left + words > box.right && dot.left - words > box.left) pin.classList.add('is-left');
+          else if (dot.left + words * 1.15 < box.right) pin.classList.remove('is-left');
+        });
+      };
+      const follow = () => { drawStrokes(); if (pins.length) sidePins(); };
+      viewer.addEventListener('camera-change', () => requestAnimationFrame(follow));
+      window.addEventListener('resize', () => requestAnimationFrame(follow));
+
+      let pick = null;
+      let pressed = null;
+      viewer.addEventListener('pointerdown', (event) => { pressed = { x: event.clientX, y: event.clientY }; }, true);
+      viewer.addEventListener('click', (event) => {
+        if (!pick || (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6)) return;
+        const spot = pointUnder(event.clientX, event.clientY);
+        if (!spot) return;
+        event.stopPropagation();
+        const done = pick;
+        window.viewerMotion.pick(null);
+        done(spot);
+      }, true);
+
+      Object.assign(window.viewerMotion, {
+        surface: pointUnder,
+        stage({ onSlide = false, quiet = false } = {}) {
+          root.classList.toggle('is-on-slide', onSlide);
+          root.classList.toggle('is-quiet', quiet);
+        },
+        // The next click on the model answers with its spot; null: no more.
+        pick(done) { pick = done; root.classList.toggle('is-picking', Boolean(done)); },
+        ink(list) { strokes = list; drawStrokes(); },
+        pins(list) {
+          pins.forEach((pin) => pin.remove());
+          pins = list.map(({ p, n, text }, i) => {
+            const pin = document.createElement('button');
+            const words = document.createElement('span');
+            pin.type = 'button';
+            pin.tabIndex = -1;
+            pin.className = 'talk-pin';
+            pin.slot = `hotspot-talk-${i}`;
+            Object.assign(pin.dataset, { position: p.map((v) => `${v}m`).join(' '), normal: n.map((v) => `${v}m`).join(' '), visibilityAttribute: 'visible' });
+            words.textContent = text;
+            pin.append(document.createElement('i'), words);
+            viewer.append(pin);
+            return pin;
+          });
+          requestAnimationFrame(() => requestAnimationFrame(sidePins));
+        },
+        // For a printed picture: where each label stands, in percent.
+        spots(list) { const at = projector(); return at ? list.map((pin) => ({ ...at(pin), text: pin.text })) : []; },
+        layers: () => part('layers')?.get() || {},
+        async layer(name, visible) {
+          const before = part('layers')?.get();
+          if (!before || !before[name]) return;
+          const next = { ...before, [name]: { ...before[name], visible, opacity: before[name].opacity || 1 } };
+          const step = part('layers').tween(next);
+          const during = run;
+          if (step) {
+            const start = performance.now();
+            await new Promise((resolve) => {
+              const tick = (now) => {
+                const t = Math.max(0, Math.min(1, (now - start) / 350));
+                if (run !== during) { resolve(); return; }
+                step(t);
+                if (t < 1) requestAnimationFrame(tick); else resolve();
+              };
+              requestAnimationFrame(tick);
+            });
+          }
+          if (run === during) await settle('layers', next);
+        },
+      });
       const touch = () => {
         if (!run) return;
         if (run.arriving) { run.touched = true; return; } // the layers still finish their fade

@@ -67,12 +67,18 @@ LAYOUTS = ("page", "title", "text", "text_media", "media", "model", "compare", "
 VIEWER_LAYOUTS = ("page", "text", "model")  # may carry the viewer; "compare" carries two
 QR_TARGETS = ("project", "talk")
 # Elements placed on a slide by hand, and where the layout's own parts were moved to.
-ITEM_TYPES = ("text", "media", "rect", "ellipse", "line", "arrow")
+ITEM_TYPES = ("text", "media", "rect", "ellipse", "line", "arrow", "table", "layer")
+ITEM_ENTRANCES = ("fade", "rise", "zoom")
 ITEM_COLORS = ("ink", "soft", "accent", "white", "black", "red", "yellow", "green", "blue")
 ITEM_ALIGNS = ("center", "right")
 MOVABLE_PARTS = ("title", "text", "media", "qr")
 MAX_ITEMS = 40
 MAX_ITEM_TEXT = 1000
+MAX_ITEM_CLICK = 30
+MAX_TABLE = (12, 8)  # rows, columns
+MAX_CELL_TEXT = 200
+MAX_PINS = 12
+MAX_PIN_TEXT = 80
 MOTIONS = ("turn", "closer", "sweep", "explode")
 TRANSITIONS = ("none", "fade", "push")
 MOVE_SPEEDS = ("none", "fast", "normal", "slow")
@@ -277,6 +283,10 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     ``items`` (any layout with a slide of its own) are elements placed by hand
     (``_clean_item``), ``place`` the boxes of the layout's own parts once they
     were moved; both in percent of the slide.
+    ``box``: the model stands on the slide itself, in that box, instead of
+    beside it. ``pins``: labels on the model, ``[{"p", "n", "text"}]`` with the
+    point and its normal in the viewer's space. ``tap``: a click on text line n
+    goes to click n.
     ``deck`` holds the talk-wide choices (DECK_CHOICES) and the ``logo`` file.
     Unknown models, scenes and files are dropped, the slide stays."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slides"), list):
@@ -347,6 +357,18 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
             ]
             if steps:
                 slide["steps"] = steps
+        if layout in ("page", "text") and (slide["model_id"] or slide.get("hold")):
+            box = _numbers(item.get("box"), "xywh")
+            if box:  # never beyond the slide
+                box["w"], box["h"] = min(100, max(10, box["w"])), min(100, max(10, box["h"]))
+                slide["box"] = {**box, "x": min(100 - box["w"], max(0, box["x"])), "y": min(100 - box["h"], max(0, box["y"]))}
+        if layout in VIEWER_LAYOUTS and (slide["model_id"] or slide.get("hold")):
+            given = item.get("pins") if isinstance(item.get("pins"), list) else []
+            pins = [pin for pin in map(_clean_pin, given[:MAX_PINS]) if pin]
+            if pins:
+                slide["pins"] = pins
+            if item.get("tap") is True and layout == "text":
+                slide["tap"] = True
         if layout not in ("model", "compare"):
             given = item.get("items") if isinstance(item.get("items"), list) else []
             items = [i for i in (_clean_item(i, media) for i in given[:MAX_ITEMS]) if i]
@@ -391,29 +413,85 @@ def _numbers(raw, keys) -> dict | None:
     return box
 
 
+def _clean_pin(raw) -> dict | None:
+    """A label on the model: a point ``p`` and its normal ``n``, in metres."""
+    if not isinstance(raw, dict):
+        return None
+    pin = {}
+    for key in ("p", "n"):
+        point = raw.get(key)
+        if not isinstance(point, list) or len(point) != 3:
+            return None
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) < 1e5 for v in point):
+            return None
+        pin[key] = [round(v, 6) for v in point]
+    pin["text"] = raw["text"][:MAX_PIN_TEXT] if isinstance(raw.get("text"), str) else ""
+    return pin
+
+
 def _clean_item(raw, media) -> dict | None:
-    """One element on a slide. ``text``: ``x y w`` (as tall as its text) and its
-    ``size`` in percent of the slide's height. ``media``, ``rect``, ``ellipse``:
-    ``x y w h``. ``line`` and ``arrow``: from ``x y`` to ``x2 y2``."""
+    """One element on a slide, with what every kind may have: ``r`` (turned, in
+    degrees), ``at`` and ``enter`` (it arrives on that click, and how) and ``go``
+    (a click on it goes to that click's view of the model)."""
+    item = _clean_kind(raw, media)
+    if item is None:
+        return None
+    if item["type"] not in ("line", "arrow"):
+        turned = _number(raw.get("r"), -180, 180)
+        if turned:
+            item["r"] = turned
+    for key, limit in (("at", MAX_ITEM_CLICK), ("go", MAX_CLICK_STEPS + 1)):
+        value = raw.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= limit:
+            item[key] = value
+    if "at" in item and raw.get("enter") in ITEM_ENTRANCES:
+        item["enter"] = raw["enter"]
+    return item
+
+
+def _clean_kind(raw, media) -> dict | None:
+    """The part of an element that depends on its kind. ``text``: ``x y w`` (as
+    tall as its text) and its ``size`` in percent of the slide's height.
+    ``media``, ``rect``, ``ellipse``: ``x y w h``; a picture can be cropped
+    (``crop``, percent of the picture) and, without a file, waits for one.
+    ``line`` and ``arrow``: from ``x y`` to ``x2 y2``. ``table``: ``x y w`` and
+    ``rows`` of words, ``head`` for a heading row. ``layer``: ``x y`` of a button
+    that shows or hides the model's ``layer`` of that name."""
     kind = raw.get("type") if isinstance(raw, dict) else None
     if kind not in ITEM_TYPES:
         return None
     line = kind in ("line", "arrow")
-    box = _numbers(raw, ("x", "y", "x2", "y2") if line else ("x", "y", "w") if kind == "text" else ("x", "y", "w", "h"))
+    box = _numbers(raw, ("x", "y", "x2", "y2") if line else ("x", "y") if kind == "layer" else ("x", "y", "w") if kind in ("text", "table") else ("x", "y", "w", "h"))
     if not box:
         return None
     item = {"type": kind, **box}
     if kind == "media":
         item["media"] = media(raw.get("media"))
-        if not item["media"]:
+        if raw.get("media") and not item["media"]:
             return None
         if raw.get("loop") is True:
             item["loop"] = True
+        crop = _numbers(raw.get("crop"), "xywh")
+        if crop and min(crop["x"], crop["y"]) >= 0 and min(crop["w"], crop["h"]) >= 5 and crop["x"] + crop["w"] <= 100.1 and crop["y"] + crop["h"] <= 100.1:
+            item["crop"] = crop
         return item
     item["color"] = raw["color"] if raw.get("color") in ITEM_COLORS else "ink"
     if not line and raw.get("fill") in ITEM_COLORS:
         item["fill"] = raw["fill"]
-    if kind == "text":
+    if kind == "layer":
+        if not isinstance(raw.get("layer"), str) or not raw["layer"]:
+            return None
+        item["layer"] = raw["layer"][:255]
+    if kind == "table":
+        rows = [row[:MAX_TABLE[1]] for row in raw["rows"][:MAX_TABLE[0]] if isinstance(row, list)] if isinstance(raw.get("rows"), list) else []
+        wide = max((len(row) for row in rows), default=0)
+        if not wide:
+            return None
+        item["rows"] = [[c[:MAX_CELL_TEXT] if isinstance(c, str) else "" for c in row] + [""] * (wide - len(row)) for row in rows]
+        item["size"] = _number(raw.get("size"), 1, 40) or 3.4
+        if raw.get("head") is True:
+            item["head"] = True
+    elif kind in ("text", "layer"):
         item["text"] = raw["text"][:MAX_ITEM_TEXT] if isinstance(raw.get("text"), str) else ""
         item["size"] = _number(raw.get("size"), 1, 40) or 5
         if raw.get("bold") is True:

@@ -12,6 +12,7 @@ const shell = document.getElementById('presenter');
 const split = document.getElementById('split');
 const slidePane = document.getElementById('slide-pane');
 const viewerPane = document.getElementById('viewer-pane');
+const backs = document.getElementById('backs'); // behind a model that stands on its slide
 const divider = document.getElementById('divider');
 const viewsEl = document.getElementById('views');
 const countEl = document.getElementById('count');
@@ -64,7 +65,11 @@ const has3D = (slide) => Boolean(ownModel(slide) || heldFrom(slide));
 const qrName = (slide) => (slide.layout === 'qr' && (slide.target !== 'talk' || data.links.talk) ? `qr-${slide.target}.png` : null);
 const qrLink = (slide) => data.links[slide.target] || modelsById[slide.target]?.link || '';
 const itemsOf = (slide) => slide?.items || [];
-const hasNothing = (slide) => !itemsOf(slide).some((item) => item.type !== 'text' || item.text.trim()) && (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
+// The model stands on the slide itself, in slide.box, instead of beside it.
+const onSlide = (slide) => Boolean(slide?.box) && ['page', 'text'].includes(slide.layout) && has3D(slide);
+// A picture still to be chosen is only there for the editor.
+const seenItems = (slide) => itemsOf(slide).filter((item) => item.type !== 'media' || item.media);
+const hasNothing = (slide) => !seenItems(slide).some((item) => item.type !== 'text' || item.text.trim()) && (slide.layout === 'qr' ? !qrName(slide) : slide.layout === 'references' ? !slide.text?.trim() : slide.layout === 'model' || slide.layout === 'compare' ? !has3D(slide)
   : slide.layout === 'media' ? !slide.media && !slide.title && !slide.text
     : slide.layout !== 'page' && !slide.title?.trim() && !slide.text?.trim() && !slide.media && !has3D(slide));
 
@@ -81,7 +86,9 @@ const linesOf = (slide) => (slide.text || '').split('\n').map((line) => line.tri
 const viewsOf = (slide) => (modelsById[slide?.model_id] && slide.layout !== 'compare' ? [slide, ...(slide.steps || [])] : []);
 
 // Line n of a slide and scene n of its viewer arrive on the same click.
-const stepCount = (slide) => Math.max(1, slide?.reveal ? linesOf(slide).length : 1, viewsOf(slide).length);
+// An element with `at` arrives on that click; with `tap` every line is a click of its own.
+const stepCount = (slide) => Math.max(1, slide?.reveal || slide?.tap ? linesOf(slide).length : 1, viewsOf(slide).length,
+  ...itemsOf(slide).map((item) => (item.at || 0) + 1));
 
 function showCount() {
   const total = stepCount(sequence[index]);
@@ -120,6 +127,59 @@ function fitSlide() {
   slideEl.style.width = `${Math.floor(sw)}px`;
   slideEl.style.height = `${Math.floor(sh)}px`;
   fitText(slideEl);
+  placeModel();
+}
+
+// Puts the viewer where the slide wants its model, and the slide's ground
+// behind it. `box` while it is being dragged.
+function placeModel(box = null) {
+  const on = split.dataset.mode === 'over';
+  const slide = sequence[index];
+  const sheet = on && slideEl?.querySelector('.p-canvas');
+  const back = backs.lastElementChild;
+  if (!on) { viewerPane.removeAttribute('style'); return; }
+  const all = split.getBoundingClientRect();
+  if (back) {
+    const ground = slideEl.getBoundingClientRect();
+    Object.assign(back.style, { left: `${ground.left - all.left}px`, top: `${ground.top - all.top}px`, width: `${ground.width}px`, height: `${ground.height}px` });
+  }
+  if (!sheet || !slide?.box) return;
+  const { left, top, width, height } = sheet.getBoundingClientRect();
+  const { x, y, w, h } = box || slide.box;
+  Object.assign(viewerPane.style, {
+    left: `${left - all.left + (width * x) / 100}px`, top: `${top - all.top + (height * y) / 100}px`,
+    width: `${(width * w) / 100}px`, height: `${(height * h) / 100}px`,
+  });
+}
+
+// The ground of the slide now shown; the one before fades out above it.
+function layGround(slide, el, again) {
+  const before = [...backs.children];
+  if (!onSlide(slide) || split.dataset.mode !== 'over') { backs.replaceChildren(); return; }
+  el.classList.add('is-over');
+  const back = document.createElement('div');
+  back.className = 'p-ground is-made';
+  Object.assign(back.dataset, { theme: deck.theme });
+  const page = el.querySelector(':scope > canvas');
+  if (page) back.append(page);
+  backs.append(back);
+  before.forEach((old) => {
+    if (again || deck.transition === 'none') { old.remove(); return; }
+    backs.append(old); // above the new one while it fades
+    const fade = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease', fill: 'both' });
+    fade.onfinish = () => old.remove();
+    backs.prepend(back);
+  });
+}
+
+// The same model on the next slide glides from its old place to the new one.
+function glideModel(from) {
+  const to = viewerPane.getBoundingClientRect();
+  if (!from?.width || !to.width || (Math.abs(from.left - to.left) < 2 && Math.abs(from.top - to.top) < 2 && Math.abs(from.width - to.width) < 2)) return;
+  const scale = Math.sqrt((from.width * from.height) / (to.width * to.height));
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  viewerPane.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)' });
 }
 
 function ensureSlideEl() {
@@ -188,8 +248,8 @@ function mediaElement(slide, thumb) {
 // ---- elements placed by hand ----
 // Everything on such a slide keeps its place inside one fixed shape: 16:9, or
 // half of it where the viewer stands beside the slide.
-const placed = (slide) => Boolean(itemsOf(slide).length || slide.place);
-const canvasShape = (slide) => (has3D(slide) ? 8 / 9 : 16 / 9);
+const placed = (slide) => Boolean(itemsOf(slide).length || slide.place || onSlide(slide));
+const canvasShape = (slide) => (has3D(slide) && !onSlide(slide) ? 8 / 9 : 16 / 9);
 let heads = 0; // every arrow head needs a name of its own
 const SVG = 'http://www.w3.org/2000/svg';
 const percent = (el, box) => {
@@ -237,6 +297,25 @@ function itemElement(item, n, thumb) {
   return el;
 }
 
+// Numbered by their place in slide.items, whatever is left out.
+const drawnItems = (slide, thumb, final = false) => itemsOf(slide)
+  .map((item, n) => ((isEditing() && !final) || thumb || item.type !== 'media' || item.media ? itemElement(item, n, thumb) : null)).filter(Boolean);
+
+// In a thumbnail the model on the slide is a picture: how it looked there last, or its poster.
+const looks = new Map(); // what is shown -> data URL
+const lookKey = (slide) => {
+  const source = ownModel(slide) ? slide : heldFrom(slide);
+  return JSON.stringify([ownModel(source), source?.scene_id, source?.view]);
+};
+function modelPicture(slide) {
+  const box = document.createElement('div');
+  box.className = 'p-media is-boxed';
+  percent(box, slide.box);
+  const src = looks.get(lookKey(slide)) || modelsById[ownModel(slide) || ownModel(heldFrom(slide))]?.poster;
+  if (src) { const img = new Image(); img.alt = ''; img.src = src; box.append(img); } else box.textContent = '3D';
+  return box;
+}
+
 // The elements on a PDF page, over its picture.
 function pageOver(slide, canvas, thumb = false) {
   const over = document.createElement('div');
@@ -245,7 +324,8 @@ function pageOver(slide, canvas, thumb = false) {
   const box = document.createElement('div');
   box.className = 'p-canvas is-fixed';
   box.style.setProperty('--shape', canvas.width / canvas.height);
-  box.append(...itemsOf(slide).map((item, n) => itemElement(item, n, thumb)));
+  if (thumb && onSlide(slide)) box.append(modelPicture(slide));
+  box.append(...drawnItems(slide, thumb));
   over.append(box);
   return over;
 }
@@ -306,7 +386,8 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     } else card.textContent = 'Turn on the viewer link first (Save and share).';
     parts.push(card);
   }
-  if (thumb && has3D(slide)) {
+  if (thumb && onSlide(slide)) sheet.append(modelPicture(slide));
+  else if (thumb && has3D(slide)) {
     for (const id of slide.layout === 'compare' ? [slide.model_id, slide.b?.model_id] : [ownModel(slide) || ownModel(heldFrom(slide))]) {
       const box = document.createElement('div');
       box.className = 'p-media is-3d';
@@ -317,8 +398,9 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     if (['model', 'compare'].includes(slide.layout)) parts.shift();
     el.classList.add('has-3d');
   }
+  if (onSlide(slide)) keepClear(text, slide.box);
   movePlaced(slide, text, parts);
-  parts.push(...itemsOf(slide).map((item, n) => itemElement(item, n, thumb)));
+  parts.push(...drawnItems(slide, thumb, final));
   if (deck.logo) {
     const logo = new Image();
     logo.className = 'p-logo';
@@ -329,6 +411,14 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
   sheet.append(...parts.filter((part) => !part.classList.contains('is-3d')));
   el.replaceChildren(sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
   fitText(el);
+}
+
+// The text of a slide with the model on it takes the wider side of the model.
+function keepClear(text, box) {
+  const right = 100 - box.x - box.w;
+  if (Math.max(box.x, right) < 25) return;
+  if (box.x >= right) Object.assign(text.style, { right: `${100 - box.x}%`, paddingRight: '2cqw' });
+  else Object.assign(text.style, { left: `${box.x + box.w}%`, paddingLeft: '2cqw' });
 }
 
 // The layout's own parts, where they were dragged to: title and text each get
@@ -392,7 +482,7 @@ function leaveSlide() {
 function enterSlide(el, old, direction) {
   el.style.visibility = '';
   if (!old) return;
-  const push = deck.transition === 'push';
+  const push = deck.transition === 'push' && split.dataset.mode !== 'over'; // the model does not travel with its slide
   const timing = { duration: push ? 520 : 420, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' };
   const width = slidePane.clientWidth;
   const enter = el.animate(push
@@ -418,6 +508,7 @@ async function show(i, atStep) {
   const slide = sequence[target];
   const direction = target < index ? -1 : 1;
   const again = slide._k === shownKey; // drawn anew: resized, edited, full screen
+  const stood = !again && split.dataset.mode === 'over' && active.length ? { id: active[0].id, box: viewerPane.getBoundingClientRect() } : null;
   index = target;
   step = Math.min(atStep ?? (again ? step : 0), stepCount(slide) - 1);
   renderToken += 1;
@@ -429,7 +520,7 @@ async function show(i, atStep) {
   showCount();
 
   const page = slide.layout === 'page';
-  slideFills = !page && (modeOf(slide) !== 'slide' || has3D(slide) || presenting);
+  slideFills = !page && (presenting || (!onSlide(slide) && (modeOf(slide) !== 'slide' || has3D(slide))));
   slideAspect = null;
   setLayout(slide);
   if (page) {
@@ -445,10 +536,11 @@ async function show(i, atStep) {
     if (token !== renderToken) return;
     el.replaceChildren(canvas, pageOver(slide, canvas));
     el.classList.toggle('is-editing', isEditing());
-  } else {
-    drawMade(slide, el);
-    revealLines(slide);
-  }
+  } else drawMade(slide, el);
+  layGround(slide, el, again);
+  placeModel();
+  if (stood && split.dataset.mode === 'over' && active[0]?.id === stood.id && deck.transition !== 'none') glideModel(stood.box);
+  revealLines(slide);
   enterSlide(el, old, direction);
   preloadAround(index);
   editor?.shown(slide);
@@ -538,6 +630,7 @@ function frameFor(modelId, id = modelId, keep = []) {
   el.addEventListener('load', () => {
     try { forwardKeys(el.contentWindow); stageTools?.watch(el); placeNav(); } catch { /* not same-origin */ }
     frame.loaded = true;
+    dress(frame);
     playView(frame, false).catch(() => {});
   });
   if (data.package) {
@@ -550,6 +643,13 @@ function frameFor(modelId, id = modelId, keep = []) {
   return frame;
 }
 
+// How the viewer looks: only the model where it stands on the slide; while
+// presenting its tools stay out of sight until the pointer moves over it.
+function dress(frame) {
+  const over = split.dataset.mode === 'over';
+  try { frame.el.contentWindow.viewerMotion?.stage({ onSlide: over, quiet: presenting && !over }); } catch { /* not loaded yet */ }
+}
+
 // Brings the viewer to its slide's scene: gliding there when it was already on
 // screen, at once when it has just appeared.
 async function playView(frame, glide) {
@@ -558,6 +658,7 @@ async function playView(frame, glide) {
   await viewerReady(win);
   if (!win.viewerScenes && !win.viewerMotion) return;
   frame.opening = frame.opening || win.viewerView.getState(); // for "Opening view"
+  frame.el.classList.add('is-ready');
   if (!view || frame.view !== view) return; // moved on meanwhile
   // Its own view (set with "Use the view on screen"), a saved scene, or how it opened.
   const scene = view.state ? { id: null, state: view.state } : win.viewerScenes?.list().find((s) => s.id === view.scene_id);
@@ -567,6 +668,17 @@ async function playView(frame, glide) {
     duration: glide || view.replay ? MOVE_MS[deck.speed] : 0,
     motion: view.motion || null,
   });
+  if (isEditing() && split.dataset.mode === 'over' && step === 0 && frame.view === view && !picked) keepLook(sequence[index], win);
+}
+
+// What the slide's thumbnail shows of its model.
+async function keepLook(slide, win) {
+  const key = lookKey(slide);
+  if (looks.has(key)) return;
+  const url = await win.viewerMotion.picture();
+  if (!url || sequence[index] !== slide || lookKey(slide) !== key || split.dataset.mode !== 'over') return;
+  looks.set(key, url);
+  editor?.looked();
 }
 
 function showViewers(slide, replay = false) {
@@ -629,8 +741,11 @@ function talkModel(slide) {
 // Slides that are only 3D have no slide to put beside it.
 const isOnly3D = (slide) => has3D(slide) && ['model', 'compare'].includes(slide.layout);
 
-function modeOf(slide) { // slide | split | model | compare
+let turned = null; // { k, mode }: beside or full size for a model that stands on its slide, until the slide is left
+
+function modeOf(slide) { // slide | split | model | compare | over
   if (isOnly3D(slide)) return slide.layout;
+  if (onSlide(slide)) return turned?.k === slide._k ? turned.mode : 'over';
   if (has3D(slide)) return layoutMode;
   return talkModel(slide) ? freeMode : 'slide';
 }
@@ -643,7 +758,7 @@ const viewKey = (slide) => (has3D(slide) ? (heldFrom(slide) || slide)._k : 'free
 function drawModelPick(slide, mode) {
   // Without internet only the models saved with the talk can open.
   const list = navigator.onLine || data.package ? Object.values(modelsById) : viewerModels();
-  modelPick.hidden = isEditing() || list.length < 2 || !['split', 'model'].includes(mode);
+  modelPick.hidden = isEditing() || list.length < 2 || !['split', 'model', 'over'].includes(mode);
   if (modelPick.hidden) return;
   modelPick.replaceChildren(...list.map((model) => new Option(model.name, model.id)));
   modelPick.value = picked?.id || ownModel(slide) || ownModel(heldFrom(slide)) || talkModel(slide);
@@ -658,12 +773,14 @@ modelPick.addEventListener('change', () => {
 function setLayout(slide) {
   const mode = modeOf(slide);
   if (picked && picked.k !== viewKey(slide)) picked = null;
+  if (turned && turned.k !== slide._k) turned = null;
   if (mode !== 'slide') showViewers(slide);
   else active.forEach((frame) => frame.el.contentWindow?.viewerMotion?.stop());
   split.dataset.mode = mode;
+  frames.forEach(dress);
   viewsEl.classList.toggle('is-on', Boolean(talkModel(slide)));
   for (const button of viewsEl.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.mode === (mode === 'compare' ? 'model' : mode)));
+    button.setAttribute('aria-pressed', String(button.dataset.mode === ({ compare: 'model', over: 'slide' }[mode] || mode)));
     button.disabled = isOnly3D(slide) && button.dataset.mode !== 'model';
   }
   drawModelPick(slide, mode);
@@ -685,7 +802,8 @@ function placeNav() {
 function setMode(mode) {
   const slide = sequence[index];
   if (!slide || isOnly3D(slide) || !talkModel(slide)) return false;
-  if (has3D(slide)) {
+  if (onSlide(slide)) turned = mode === 'slide' ? null : { k: slide._k, mode };
+  else if (has3D(slide)) {
     layoutMode = mode;
     rememberSplit();
   } else freeMode = mode;
@@ -780,11 +898,11 @@ blackEl.addEventListener('click', toggleBlack);
 
 // A finger swipes to the next slide; the 3D viewer keeps its own gestures.
 let touch = null;
-slidePane.addEventListener('touchstart', (event) => {
+split.addEventListener('touchstart', (event) => {
   const [finger] = event.touches;
-  touch = event.touches.length === 1 && !event.target.closest('video') ? { x: finger.clientX, y: finger.clientY } : null;
+  touch = event.touches.length === 1 && !event.target.closest('video, .p-divider') ? { x: finger.clientX, y: finger.clientY } : null;
 }, { passive: true });
-slidePane.addEventListener('touchend', (event) => {
+split.addEventListener('touchend', (event) => {
   if (!touch || isEditing() || stageTools?.busy) return;
   const [finger] = event.changedTouches;
   const dx = finger.clientX - touch.x;
@@ -902,7 +1020,7 @@ async function toggleEditor(open = !editor?.open) {
   if (!editor) {
     const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
-      createItems, pageOver, itemsOf, percent, fitText,
+      createItems, pageOver, itemsOf, percent, fitText, onSlide, placeModel, looks, lookKey,
       get editing() { return isEditing(); },
       redraw() { show(index); },
       data, modelsById, withKey, saveSoon, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,

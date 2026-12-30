@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const SNAP = 1.2; // percent: how near an edge has to come before it sticks
 const MAX_ITEMS = 40;
 const PARTS = { title: 'Title', text: 'Text', media: 'Picture or video', qr: 'QR code' };
+const FREE = { ...PARTS, model: '3D model' }; // the model has its place in slide.box
 const NAMES = { text: 'Text', media: 'Picture or video', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow' };
 const round = (value) => Math.round(value * 100) / 100;
 const isLine = (item) => item?.type === 'line' || item?.type === 'arrow';
@@ -29,6 +30,7 @@ export function createItems(p, change, upload) {
   const partNodes = (name) => {
     const root = sheet();
     if (!root) return [];
+    if (name === 'model') return [...root.querySelectorAll('.p-model')];
     const own = root.querySelector(`[data-part="${name}"]`);
     if (own) return [own];
     if (name === 'media') return [...root.querySelectorAll('.p-media:not(.p-item)')];
@@ -121,7 +123,7 @@ export function createItems(p, change, upload) {
   // The frame around the chosen element, with its handles.
   function frame() {
     pane.querySelectorAll('.p-select').forEach((el) => el.remove());
-    const nodes = nodesOf(chosen);
+    const nodes = p.editing ? nodesOf(chosen) : [];
     if (!nodes.length) return;
     const item = chosenItem();
     const box = document.createElement('div');
@@ -162,7 +164,7 @@ export function createItems(p, change, upload) {
     const lines = { x: [0, 5, 50, 95, 100], y: [0, 5, 50, 95, 100] };
     const others = [
       ...(slide().items || []).map((item, n) => (isLine(item) ? null : { key: slide()._k, item: n })),
-      ...Object.keys(PARTS).map((part) => ({ key: slide()._k, part })),
+      ...Object.keys(FREE).map((part) => ({ key: slide()._k, part })),
     ].filter((what) => what && !same(what, but));
     for (const what of others) {
       const nodes = nodesOf(what);
@@ -194,6 +196,7 @@ export function createItems(p, change, upload) {
   function preview(now) {
     const [node] = nodesOf(chosen);
     if (!node) return;
+    if (chosen.part === 'model') p.placeModel(now);
     if (now.x2 !== undefined) {
       node.querySelectorAll('.p-stroke, .p-grab').forEach((line) => {
         for (const [name, value] of [['x1', now.x], ['y1', now.y], ['x2', now.x2], ['y2', now.y2]]) line.setAttribute(name, `${value}%`);
@@ -208,8 +211,9 @@ export function createItems(p, change, upload) {
   function moved(from, dx, dy, event, lines) {
     if (from.x2 !== undefined) return { box: { ...from, x: from.x + dx, y: from.y + dy, x2: from.x2 + dx, y2: from.y2 + dy } };
     if (event.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-    const x = clamp(from.x + dx, 4 - from.w, 96);
-    const y = clamp(from.y + dy, 4 - from.h, 96);
+    const inside = chosen.part === 'model'; // the model cannot leave its slide
+    const x = clamp(from.x + dx, inside ? 0 : 4 - from.w, inside ? 100 - from.w : 96);
+    const y = clamp(from.y + dy, inside ? 0 : 4 - from.h, inside ? 100 - from.h : 96);
     const free = event.altKey;
     const sx = free ? { by: 0 } : stick([x, x + from.w / 2, x + from.w], lines.x);
     const sy = free ? { by: 0 } : stick([y, y + from.h / 2, y + from.h], lines.y);
@@ -231,7 +235,7 @@ export function createItems(p, change, upload) {
     const west = handle.includes('w');
     const north = handle.includes('n');
     const corner = handle.length === 2;
-    const shape = item && ['rect', 'ellipse'].includes(item.type);
+    const shape = chosen.part === 'model' || (item && ['rect', 'ellipse'].includes(item.type));
     if (corner && (!shape || event.shiftKey)) {
       // One scale for both sides; text grows with its frame.
       const by = Math.max(0.1, 2 / from.w, 1 + (Math.abs(dx / from.w) > Math.abs(dy / from.h) ? (west ? -dx : dx) / from.w : (north ? -dy : dy) / from.h));
@@ -260,13 +264,20 @@ export function createItems(p, change, upload) {
   // Keeps a box on the chosen element of slide `s`.
   function keep(s, box) {
     const fields = Object.fromEntries(Object.entries(box).map(([side, value]) => [side, typeof value === 'number' ? round(value) : value]));
+    if (chosen.part === 'model') { s.box = within(fields); return; }
     if (chosen.part) { freeze(s); s.place[chosen.part] = fields; return; }
     const item = s.items[chosen.item];
     if (item.type === 'text') delete fields.h; // as tall as its lines
     Object.assign(item, fields);
   }
+  const within = ({ x, y, w, h }) => {
+    const wide = clamp(w, 10, 100);
+    const high = clamp(h, 10, 100);
+    return { x: round(clamp(x, 0, 100 - wide)), y: round(clamp(y, 0, 100 - high)), w: round(wide), h: round(high) };
+  };
   // Where the chosen element stands now.
   function current() {
+    if (chosen.part === 'model') return { ...slide().box };
     const item = chosenItem();
     if (isLine(item)) return { x: item.x, y: item.y, x2: item.x2, y2: item.y2 };
     if (chosen.part) return { ...slide().place[chosen.part] };
@@ -291,16 +302,18 @@ export function createItems(p, change, upload) {
     if (!['title', 'text'].includes(what.part) || handle) document.activeElement?.blur?.();
     drag = { id: event.pointerId, handle, x: event.clientX, y: event.clientY, was, from: null };
     if (event.pointerType !== 'mouse') target.releasePointerCapture?.(event.pointerId);
+    $('split').classList.add('is-holding'); // the viewer must not take the pointer over
     event.preventDefault();
   });
+  $('split').addEventListener('pointerdown', (event) => { if (p.editing && chosen && !pane.contains(event.target)) choose(null); });
   window.addEventListener('pointermove', (event) => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     if (!drag.from) {
       if (Math.hypot(dx, dy) < 4) return;
-      if (chosen.part && !slide().place) { freeze(slide()); p.redraw(); }
-      if (!nodesOf(chosen).length) { drag = null; return; }
+      if (chosen.part && chosen.part !== 'model' && !slide().place) { freeze(slide()); p.redraw(); }
+      if (!nodesOf(chosen).length) { drag = null; $('split').classList.remove('is-holding'); return; }
       drag.from = current();
       drag.lines = edges(chosen);
       pane.classList.add('is-dragging');
@@ -309,6 +322,7 @@ export function createItems(p, change, upload) {
     const x = (dx / all.width) * 100;
     const y = (dy / all.height) * 100;
     const next = drag.handle ? sized(drag.from, drag.handle, x, y, event, drag.lines) : moved(drag.from, x, y, event, drag.lines);
+    if (chosen.part === 'model') next.box = within(next.box);
     drag.box = next.box;
     preview(next.box);
     frameAt(next.box);
@@ -327,6 +341,7 @@ export function createItems(p, change, upload) {
     const { box, was, handle } = drag;
     drag = null;
     pane.classList.remove('is-dragging');
+    $('split').classList.remove('is-holding');
     guides();
     if (box) {
       justDragged = true;
@@ -485,7 +500,7 @@ export function createItems(p, change, upload) {
     if (way) {
       const by = event.shiftKey ? 2.5 : 0.5;
       change((s) => {
-        if (chosen.part) freeze(s);
+        if (chosen.part && chosen.part !== 'model') freeze(s);
         const box = current();
         for (const [side, n] of [['x', 0], ['y', 1], ['x2', 0], ['y2', 1]]) if (box[side] !== undefined) box[side] = clamp(box[side] + way[n] * by, -95, 98);
         keep(s, box);
@@ -563,6 +578,7 @@ export function createItems(p, change, upload) {
     const text = item?.type === 'text';
     const words = text || part === 'title' || part === 'text';
     const line = isLine(item);
+    if (part === 'model') { $('form-item').hidden = true; return; } // it has a form of its own
     $('item-heading').textContent = part ? PARTS[part] : NAMES[item.type];
     const on = (id, yes) => { $(id).hidden = !yes; };
     on('item-text-row', text);
@@ -596,9 +612,25 @@ export function createItems(p, change, upload) {
 
   const draw = () => { frame(); form(); };
 
+  // The model on the slide is taken by its label: inside its frame it turns.
+  function grip(s) {
+    pane.querySelectorAll('.p-model').forEach((el) => el.remove());
+    if (!p.editing || !p.onSlide(s) || !sheet() || $('split').dataset.mode !== 'over') return;
+    const box = document.createElement('div');
+    box.className = 'p-model';
+    p.percent(box, s.box);
+    const hold = document.createElement('button');
+    Object.assign(hold, { type: 'button', textContent: 'Move the model' });
+    hold.dataset.part = 'model';
+    box.append(hold);
+    sheet().append(box);
+  }
+
   // The slide was drawn anew: the frame belongs around its new elements.
   function shown(s) {
     if (chosen && (chosen.key !== s?._k || (chosen.item !== undefined && !s.items?.[chosen.item]))) { chosen = null; typing = false; }
+    if (chosen?.part === 'model' && !p.onSlide(s)) chosen = null;
+    grip(s);
     draw();
     if (typing) type();
   }

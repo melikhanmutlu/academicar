@@ -21,7 +21,7 @@ export function createEditor(p) {
   const panel = $('edit-panel');
   const menu = $('layout-menu');
   const pageThumbs = new Map(); // page -> canvas
-  const editor = { open: false, toggle, shown, stepped, key: (event) => items.key(event) };
+  const editor = { open: false, toggle, shown, stepped, looked: () => drawRail(), key: (event) => items.key(event) };
 
   // ---- undo ----
   let past = [p.talkJson()];
@@ -100,7 +100,7 @@ export function createEditor(p) {
     const known = new Map([...list.children].map((li) => [li.dataset.sign, li]));
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -233,7 +233,8 @@ export function createEditor(p) {
     // Text, pictures and models stay with the slide where the new layout has them.
     const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
     if (!['text', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'view', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
-    if (kept.layout !== 'text') delete kept.hold;
+    if (kept.layout !== 'text') ['hold', 'box', 'tap'].forEach((key) => delete kept[key]);
+    if (kept.layout !== 'text' && kept.layout !== 'model') delete kept.pins;
     if (kept.layout !== 'compare') delete kept.b;
     else { delete kept.steps; delete kept.motion; }
     if (['model', 'compare'].includes(kept.layout) && !kept.model_id) Object.assign(kept, { model_id: models[0]?.id || null, scene_id: null });
@@ -416,9 +417,27 @@ export function createEditor(p) {
     p.goToStep(0);
   });
   onModel('view-model', (value) => change((slide) => {
-    ['view', 'motion', 'steps', 'hold'].forEach((key) => delete slide[key]);
+    ['view', 'motion', 'steps', 'hold', 'pins'].forEach((key) => delete slide[key]);
+    if (!value) delete slide.box;
     Object.assign(slide, { model_id: value === 'hold' ? null : value || null, scene_id: null }, value === 'hold' ? { hold: true } : {});
     p.ensureSplit();
+  }));
+  // Beside the slide, or on the slide's own ground. What was placed by hand
+  // keeps its size: the slide beside a model is half as wide.
+  const reshape = (slide, by) => {
+    const boxes = [...(slide.items || []), ...Object.values(slide.place || {})];
+    if (by > 1 && boxes.some((box) => Math.max(box.x + (box.w || 0), box.x2 || 0) > 52)) return;
+    boxes.forEach((box) => ['x', 'w', 'x2'].forEach((side) => { if (box[side] !== undefined) box[side] = Math.round(box[side] * by * 100) / 100; }));
+  };
+  $('view-place').addEventListener('change', (event) => change((slide) => {
+    if (event.target.value === 'on') {
+      slide.box = { x: 50, y: 6, w: 47, h: 88 };
+      if (slide.layout !== 'page') reshape(slide, 0.5);
+    } else {
+      delete slide.box;
+      if (slide.layout !== 'page') reshape(slide, 2);
+      p.ensureSplit();
+    }
   }));
   // The viewer as it stands now (camera, layers, cut, colours, light) becomes the slide's own view.
   const keepView = (view, side) => {
@@ -450,7 +469,12 @@ export function createEditor(p) {
   $('hold-model').addEventListener('click', () => change(() => {
     const all = followers();
     const on = all.some((slide) => !slide.hold);
-    all.forEach((slide) => { if (on) slide.hold = true; else delete slide.hold; });
+    all.forEach((slide) => {
+      delete slide.box;
+      if (!on) { delete slide.hold; return; }
+      slide.hold = true;
+      if (p.current.box) slide.box = { ...p.current.box }; // on these slides too
+    });
   }));
   pickScene('view-scene');
   pickModel('left-model');
@@ -584,7 +608,7 @@ export function createEditor(p) {
     show('form-viewer', viewer);
     if (viewer) {
       const model = modelsById[slide.model_id];
-      $('viewer-heading').textContent = layout === 'model' ? '3D model' : '3D model beside it';
+      $('viewer-heading').textContent = layout === 'model' || slide.box ? '3D model' : '3D model beside it';
       const before = p.slides.slice(0, p.index).reverse().find(p.ownModel);
       const options = modelOptions(layout !== 'model' || !model);
       if (layout !== 'model' && before) options.splice(1, 0, new Option('Keep the model from before', 'hold'));
@@ -596,6 +620,8 @@ export function createEditor(p) {
       show('hold-row', Boolean(model) && after.length > 0);
       $('hold-model').textContent = after.some((s) => !s.hold)
         ? `Keep open on the next ${after.length === 1 ? 'slide' : `${after.length} slides`}` : 'Close it on the next slides';
+      show('view-place-row', layout !== 'model' && Boolean(model || held));
+      $('view-place').value = slide.box ? 'on' : 'beside';
       show('view-options', Boolean(model));
       show('no-models', !models.length);
       if (model) {

@@ -44,12 +44,27 @@
     .p-pane-3d iframe.is-on { opacity:1; visibility:visible; z-index:1; transition:opacity .4s; }
     .p-split[data-mode="slide"] .p-pane-3d { display:block; position:absolute; inset:0; visibility:hidden; z-index:-1; pointer-events:none; }
     .p-split[data-mode="slide"] .p-pane-3d iframe { visibility:hidden; }
+    /* The model on the slide itself: its ground, the viewer without one of its
+       own, then what stands on the slide. Where the slide is empty, and on the
+       model, the pointer reaches the viewer. */
+    #backs { position:absolute; inset:0; pointer-events:none; }
+    #backs:empty { display:none; }
+    .p-ground { position:absolute; overflow:hidden; background:var(--s-bg, #fff); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 12px 40px rgba(0,0,0,.08); }
+    .p-ground canvas { display:block; width:100%; height:100%; object-fit:contain; }
+    .p-ground:has(canvas) { background:#fff; }
+    .is-presenting .p-ground { box-shadow:none; } .is-presenting .p-ground:has(canvas) { background:#000; }
+    .p-split[data-mode="over"] .p-pane-3d { display:block; position:absolute; inset:auto; z-index:1; background:none; }
+    .p-split[data-mode="over"] .p-pane-3d iframe { background:none; color-scheme:normal; }
+    .p-split[data-mode="over"] .p-pane-3d iframe:not(.is-ready) { opacity:0; }
+    .p-split[data-mode="over"] .p-pane-slide { z-index:2; pointer-events:none; }
+    .p-slide.is-over { background:none; box-shadow:none; }
+    .p-split[data-mode="over"] :is(.p-text > *, .p-media, .p-qr) { pointer-events:auto; }
     .p-divider { flex:none; width:12px; margin:0 -4px; z-index:3; cursor:col-resize; display:none; position:relative; touch-action:none; }
     .p-divider::before { content:""; position:absolute; top:0; bottom:0; left:50%; width:1px; background:var(--line); transform:translateX(-50%); }
     .p-divider::after { content:""; position:absolute; top:50%; left:50%; width:4px; height:36px; border-radius:999px; background:#bdbdbd; transform:translate(-50%,-50%); }
     .p-divider:focus { outline:none; }
     .p-divider:hover::after, .p-divider.is-dragging::after, .p-divider:focus-visible::after { background:var(--accent); }
-    .p-split.is-dragging iframe { pointer-events:none; }
+    .p-split:is(.is-dragging, .is-holding) iframe { pointer-events:none; }
     .p-split[data-mode="split"] .p-pane-3d, .p-split[data-mode="model"] .p-pane-3d { display:block; }
     .p-split[data-mode="split"] .p-divider { display:block; }
     .p-split[data-mode="model"] .p-pane-slide { display:none; }
@@ -72,6 +87,7 @@
        reads the same full screen, beside the viewer and as a thumbnail; --fit
        shrinks long text. */
     .p-slide.is-made { container-type:size; background:var(--s-bg); color:var(--s-ink); }
+    .p-slide.is-over { background:none; }
     .is-made { --s-bg:#fff; --s-ink:#202020; --s-soft:#4a4a4a; --s-line:#e8e8e8; --s-accent:#ff682c; }
     .is-made[data-theme="paper"] { --s-bg:#f7f3ea; --s-ink:#2a2620; --s-soft:#5c5548; --s-line:#e4dccb; }
     .is-made[data-theme="dark"] { --s-bg:#141414; --s-ink:#f7f7f7; --s-soft:#bdbdbd; --s-line:#333; }
@@ -132,6 +148,7 @@
     /* In a thumbnail the 3D viewer is its picture. */
     .p-media.is-3d { inset:0; background:#111; color:#fff; font-size:12cqmin; font-weight:600; }
     .p-media.is-3d img { object-fit:cover; }
+    .is-made .p-media.is-boxed { inset:auto; color:var(--s-soft); font-size:6cqmin; font-weight:600; }
     .is-text .p-media.is-3d { left:50%; }
     .is-text.has-3d .p-text { right:50%; padding-right:2cqw; }
     .is-compare .p-media.is-3d { right:50%; border-right:1cqw solid #fff; }
@@ -187,6 +204,10 @@
     .p-select [data-handle="nw"], .p-select [data-handle="se"] { cursor:nwse-resize; }
     .p-select [data-handle="ne"], .p-select [data-handle="sw"] { cursor:nesw-resize; }
     .p-select [data-handle="start"], .p-select [data-handle="end"] { cursor:crosshair; }
+    /* The model's own frame while editing: its inside stays free for turning the model. */
+    .p-model { position:absolute; z-index:4; box-sizing:border-box; outline:1px dashed rgba(47,111,237,.55); pointer-events:none; }
+    .p-model button { position:absolute; left:50%; top:26px; transform:translate(-50%, -50%); appearance:none; border:1px solid #2f6fed; border-radius:999px; padding:4px 12px; background:#fff; color:#2f6fed; font:600 12px/1.3 Inter, system-ui, sans-serif; white-space:nowrap; cursor:move; pointer-events:auto; touch-action:none; }
+    .p-model button::after { content:""; position:absolute; inset:-8px; }
     .p-guide { position:absolute; z-index:4; background:#e0359b; pointer-events:none; }
     .p-guide.is-left { top:0; bottom:0; width:1px; } .p-guide.is-top { left:0; right:0; height:1px; }
     .p-msg { max-width:440px; text-align:center; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px; }
@@ -447,6 +468,7 @@
         </div>
       {% else %}
         <div class="p-split" id="split" data-mode="slide">
+          <div id="backs" aria-hidden="true"></div>
           <div class="p-pane-slide" id="slide-pane">
             <div class="p-msg" id="loading-msg"><strong>Loading slides…</strong></div>
           </div>
@@ -533,6 +555,7 @@
           <h3 id="viewer-heading">3D model</h3>
           <label>Model <select id="view-model"></select></label>
           <p class="p-note" id="held-note"></p>
+          <label id="view-place-row">Place <select id="view-place"><option value="beside">Beside the slide</option><option value="on">On the slide</option></select></label>
           <div class="p-row" id="hold-row"><button type="button" class="p-btn" id="hold-model" title="The model stays beside the following slides, up to the next slide with its own model">Keep open on the next slides</button></div>
           <p class="p-note" id="no-models">This project has no 3D model that can be shown yet.</p>
           <div class="p-moves" id="view-options">
