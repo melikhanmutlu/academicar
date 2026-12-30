@@ -58,14 +58,14 @@ presentation_bp = Blueprint("presentation", __name__)
 POWERPOINT_JOB = "powerpoint_glb"
 # The viewer's font stylesheet (templates/viewer.html), so both share one saved copy.
 FONTS_URL = "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
-OUTLINES = ("case", "thesis", "lecture")
+OUTLINES = ("case", "thesis", "lecture", "research", "engineering", "architecture")
 TALK_TYPE = "talk"  # ProjectAttachment.file_type of a "New talk": seen by editors only, with or without a file
 MAX_SLIDES = 400
 MAX_SLIDE_TITLE = 200
 MAX_SLIDE_TEXT = 2000
 MAX_CLICK_STEPS = 12
 MAX_NOTES = 4000
-LAYOUTS = ("page", "title", "text", "text_media", "media", "blank", "model", "compare", "references", "qr")
+LAYOUTS = ("page", "title", "section", "text", "text_media", "media", "blank", "model", "compare", "references", "qr")
 VIEWER_LAYOUTS = ("page", "text", "blank", "model")  # may carry the viewer; "compare" carries two
 QR_TARGETS = ("project", "talk")
 # Elements placed on a slide by hand, and where the layout's own parts were moved to.
@@ -80,7 +80,12 @@ FONTS = (
     "source-serif-4", "lora", "playfair-display", "eb-garamond", "roboto-slab", "jetbrains-mono", "caveat",
 )
 HEX_COLOR = re.compile(r"#[0-9a-f]{6}")
-ITEM_COLORS = ("ink", "soft", "accent", "white", "black", "red", "yellow", "green", "blue")
+# The ready designs of presenter-designs.js; the same test keeps these in step.
+DESIGNS = (
+    "clinic", "radiology", "anatomy", "surgery", "cardiology", "neuro", "blueprint", "machine", "simulation", "circuit",
+    "materials", "genetics", "chemistry", "journal", "data", "terrain", "floorplan", "concrete", "massing", "auditorium",
+)
+ITEM_COLORS = ("ink", "soft", "accent", "second", "panel", "white", "black", "red", "yellow", "green", "blue")
 ITEM_ALIGNS = ("center", "right", "justify")
 MOVABLE_PARTS = ("title", "text", "media", "qr")
 MAX_ITEMS = 60
@@ -99,6 +104,7 @@ DECK_CHOICES = {
     "speed": MOVE_SPEEDS,
     "theme": ("light", "paper", "dark", "navy"),
     "accent": ("orange", "blue", "green", "crimson", "violet", "gold"),
+    "design": DESIGNS,  # brings colours and fonts; theme, accent, font and heading then only hold what was changed
     "font": FONTS,
     "heading": FONTS,  # titles, when they have a font of their own
 }
@@ -300,6 +306,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     beside it. ``pins``: labels on the model, ``[{"p", "n", "text"}]`` with the
     point and its normal in the viewer's space. ``tap``: a click on text line n
     goes to click n.
+    ``section``: the opening of a part, numbered by itself.
     ``blank``: only elements; one made from a PowerPoint slide keeps that
     slide's ``shape`` (width by height) and the page it was (``from``).
     ``bg``: the slide's own ground, a ``color`` and / or a picture.
@@ -529,7 +536,7 @@ def _clean_kind(raw, media) -> dict | None:
     item["color"] = _color(raw.get("color")) or "ink"
     if not line and _color(raw.get("fill")):
         item["fill"] = raw["fill"]
-    if not line and raw.get("font") in FONTS:
+    if not line and (raw.get("font") in FONTS or raw.get("font") == "heading"):  # "heading": as the titles
         item["font"] = raw["font"]
     if kind == "icon":
         if not isinstance(raw.get("icon"), str) or not ICON_NAME.fullmatch(raw["icon"]):
@@ -837,7 +844,7 @@ def _reference_lines(project: Paper) -> str:
 
 
 def outline_slides(kind: str, project: Paper, models: list[Model3D]) -> list[dict]:
-    """A ready outline ("case", "thesis" or "lecture"): slide titles in their
+    """A ready outline (OUTLINES): slide titles in their
     usual order with the project's own models in place. What belongs on a slide
     is said in its speaker notes, so nothing unfinished can reach the audience."""
     byline = " · ".join(str(part) for part in (project.authors, project.institution, project.year) if part)
@@ -880,6 +887,43 @@ def outline_slides(kind: str, project: Paper, models: list[Model3D]) -> list[dic
             text("Conclusion", "Answer the question from the Aim slide."),
             code, references,
             text("Thank you", "Leave this slide on screen for the questions.", "title"),
+        ]
+    if kind == "research":
+        return [
+            title,
+            text("Background", "The problem and what is already known, in three or four lines."),
+            text("Research question", "One sentence. Add your hypothesis below it."),
+            text("Methods", "Samples, measurements and analysis. Add a flow chart if you have one.", "text_media"),
+            *views,
+            text("Results", "Add your main figure. One message per slide: duplicate this slide for the next result.", "text_media"),
+            text("Discussion", "How your results compare with earlier work, and their limits."),
+            text("Conclusion", "Answer the research question.", reveal=True),
+            code, references,
+        ]
+    if kind == "engineering":
+        return [
+            title,
+            text("Problem", "What has to work better, for whom, and how it is measured."),
+            text("Requirements", "Loads, sizes, materials, standards and cost, one per line.", reveal=True),
+            text("Concepts", "The options you compared, and why this one was chosen.", "text_media"),
+            *views,
+            text("Analysis", "Simulation or calculation: load case, mesh and result. Add the main figure.", "text_media"),
+            text("Prototype and tests", "What was built and how it was tested.", "text_media"),
+            text("Results", "Measured against each requirement.", reveal=True),
+            text("Next steps", "Three lines at most."),
+            code, references,
+        ]
+    if kind == "architecture":
+        return [
+            title,
+            text("Site", "Where it is, what surrounds it, and what the place asks for. Add a site plan or a photograph.", "text_media"),
+            text("Concept", "The idea in one sentence, with one sketch.", "text_media"),
+            text("Programme", "The spaces and their areas, one per line."),
+            text("Plans and sections", "One drawing for each slide: duplicate this slide for the next one.", "media"),
+            *views,
+            text("Structure and materials", "What holds it up and what it is made of.", "text_media"),
+            text("Impressions", "One large picture.", "media"),
+            code, references,
         ]
     return [
         title,
@@ -947,7 +991,7 @@ def create_talk(slug):
         return back
     for path in new_paths:
         mirror_file(path, f"pdfs/{os.path.basename(path)}")
-    return redirect(url_for("presentation.present_material", slug=slug, attachment_id=talk.id, edit=1))
+    return redirect(url_for("presentation.present_material", slug=slug, attachment_id=talk.id, edit=1, **({} if start == "upload" else {"design": 1})))
 
 
 @presentation_bp.route("/projects/<slug>/talks/<int:attachment_id>/copy", methods=["POST"])

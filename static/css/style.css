@@ -8717,7 +8717,9 @@ body.nav-menu-open {
 .paper-detail-layout { display: flex; flex-direction: column; align-items: stretch; gap: 24px; }
 .paper-detail-layout > * { width: 100%; min-width: 0; max-width: none; margin: 0 !important; }
 .paper-detail-layout .upload-panel-prominent { margin: 0 !important; border-radius: 12px !important; }
-.paper-detail-layout > .confirm-dialog.talk-dialog { width: min(100% - 32px, 520px); margin: auto !important; }
+.paper-detail-layout > .confirm-dialog.talk-dialog { width: min(100% - 32px, 720px); margin: auto !important; }
+@media (min-width: 700px) { .talk-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.talk-next { flex: 1; align-self: center; color: var(--color-silver-ash); font-size: 13px; }
 .paper-detail-layout > .surface,
 .paper-detail-layout > .topic-library { padding: 28px !important; border: 1px solid var(--color-light-pearl) !important; border-radius: 12px !important; background: var(--color-canvas-white) !important; }
 .paper-detail-layout h2 { margin: 0 !important; font-family: var(--font-polysans) !important; font-size: 22px !important; font-weight: 600 !important; letter-spacing: -0.02em !important; line-height: 1.25 !important; color: var(--color-midnight-graphite) !important; }

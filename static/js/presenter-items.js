@@ -1015,7 +1015,7 @@ export function createItems(p, change, upload) {
     if (!name || !chosenItem()) return;
     change((s) => { const item = s.items[chosen.item]; if (item[name]) delete item[name]; else item[name] = true; ownLines(item, name); });
   });
-  $('item-font').append(new Option('As the presentation', ''), ...p.kit.fontNames.map(([value, label]) => new Option(label, value)));
+  $('item-font').append(new Option('As the presentation', ''), new Option('As the titles', 'heading'), ...p.kit.fontNames.map(([value, label]) => new Option(label, value)));
   $('item-shape').append(...p.kit.shapeNames.map(([value, label]) => new Option(label, value)));
   edit('item-weight', 'change', (item, el) => { item.weight = Number(el.value); });
   edit('item-loop', 'change', (item, el) => { if (el.checked) item.loop = true; else delete item.loop; });
@@ -1195,7 +1195,7 @@ export function createItems(p, change, upload) {
       mixer.classList.toggle('is-on', Boolean(own));
       mixer.style.setProperty('--own', own);
       if (own) mixer.firstElementChild.value = own;
-      Object.assign($(`item-${name}`).dataset, { theme: p.deck.theme, accent: p.deck.accent });
+      p.dressTalk($(`item-${name}`), s);
       $(`item-${name}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === (item[name] || ''))));
     }
     $('item-front').disabled = chosen.item >= s.items.length - 1;

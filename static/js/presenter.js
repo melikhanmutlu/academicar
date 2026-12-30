@@ -21,7 +21,9 @@ const modelsById = Object.fromEntries((data.models || []).map((m) => [m.id, m]))
 
 const DECK = { transition: 'fade', speed: 'normal', theme: 'light', accent: 'orange', font: 'sans', logo: null };
 const MOVE_MS = { none: 0, fast: 800, normal: 1600, slow: 3000 };
-let deck = { ...DECK, ...data.talk?.deck };
+// A ready design brings its own colours and fonts; what the person chose besides it is kept.
+const deckOf = (saved) => ({ ...DECK, ...(saved?.design ? { theme: null, accent: null, font: null, heading: null } : {}), ...saved });
+let deck = deckOf(data.talk?.deck);
 let slides = []; // the whole talk in order; `_k` names a slide while the page is open
 let pdf = null;
 let pageCount = 0;
@@ -34,6 +36,7 @@ let editor = null; // presenter-edit.js, once opened
 let renderToken = 0;
 let stageTools = null; // presenter-stage.js: laser, drawing, speaker window
 let kit = null; // presenter-kit.js: fonts, shapes, icons, charts, slide changes
+let designs = null; // presenter-designs.js: the ready designs
 let live = null; // presenter-live.js: phone remote and the audience's code (internet only)
 
 let lastKey = 0;
@@ -162,11 +165,11 @@ function layGround(slide, el, again, passes) {
   el.classList.add('is-over');
   const back = document.createElement('div');
   back.className = 'p-ground is-made';
-  Object.assign(back.dataset, { theme: deck.theme });
+  dressTalk(back, slide);
   const page = el.querySelector(':scope > canvas');
   if (page) back.append(page);
   paintGround(slide, back);
-  back.append(...el.querySelectorAll('.p-bg'));
+  back.append(...el.querySelectorAll('.p-bg, .p-decor'));
   backs.append(back);
   before.forEach((old) => {
     if (again || passes === 'none') { old.remove(); return; }
@@ -264,7 +267,7 @@ function cropped(box, crop) {
   Object.assign(el.style, crop ? { width: `${10000 / crop.w}%`, height: `${10000 / crop.h}%`, left: `${(-100 * crop.x) / crop.w}%`, top: `${(-100 * crop.y) / crop.h}%` } : { width: '', height: '', left: '', top: '' });
 }
 // Colours: names of the presentation's own (the CSS knows them), or #rrggbb.
-const COLORS = { ink: 'var(--s-ink)', soft: 'var(--s-soft)', accent: 'var(--s-accent)', white: '#fff', black: '#111', red: '#d92d20', yellow: '#f5c518', green: '#1f9254', blue: '#2f6fed' };
+const COLORS = { ink: 'var(--s-ink)', soft: 'var(--s-soft)', accent: 'var(--s-accent)', second: 'var(--s-second)', panel: 'var(--s-panel)', white: '#fff', black: '#111', red: '#d92d20', yellow: '#f5c518', green: '#1f9254', blue: '#2f6fed' };
 const colorOf = (value) => COLORS[value] || value;
 function paint(el, name, value) {
   if (!value) return;
@@ -295,13 +298,25 @@ function groundPicture(slide) {
 }
 
 // The fonts a slide needs; the page, or the speaker's window, gets them once.
-const fontsOf = (slide) => [...new Set([deck.font, deck.heading, ...itemsOf(slide).map((item) => item.font)].filter(Boolean))];
-const readyFonts = (slide, el) => kit.loadFonts(fontsOf(slide), data.font_files, el.ownerDocument.defaultView || window);
-function dressTalk(el) {
-  Object.assign(el.dataset, { theme: deck.theme, accent: deck.accent });
-  el.style.fontFamily = kit.familyOf(deck.font);
-  el.style.setProperty('--s-heading', kit.familyOf(deck.heading || deck.font));
+const fontOf = (set) => set.font || designs.designOf(set.design)?.font || 'sans';
+const headingOf = (set) => set.heading || designs.designOf(set.design)?.heading || fontOf(set);
+const fontsOf = (slide, set = deck) => [...new Set([fontOf(set), headingOf(set), ...itemsOf(slide).map((item) => item.font)].filter(Boolean))];
+const readyFonts = (slide, el, set) => kit.loadFonts(fontsOf(slide, set), data.font_files, el.ownerDocument.defaultView || window);
+// The presentation's colours and fonts. `set`: its choices, or others to try on.
+function dressTalk(el, slide, set = deck) {
+  const design = designs.designOf(set.design);
+  Object.assign(el.dataset, { theme: design ? '' : set.theme, accent: set.accent || '' });
+  const colors = design ? designs.colorsOf(set.design, slide) : {};
+  if (design && set.accent) delete colors.accent; // the person's own choice
+  for (const name of ['bg', 'ink', 'soft', 'line', 'accent', 'second', 'panel']) {
+    if (colors[name]) el.style.setProperty(`--s-${name}`, colors[name]); else el.style.removeProperty(`--s-${name}`);
+  }
+  el.style.fontFamily = kit.familyOf(fontOf(set));
+  el.style.setProperty('--s-heading', kit.familyOf(headingOf(set)));
+  el.style.setProperty('--s-head', design?.scale || 1);
 }
+// The colour behind a slide, for what is shown beside it.
+const groundOf = (slide) => slide.bg?.color || (designs.designOf(deck.design) ? designs.colorsOf(deck.design, slide).bg : { light: '#fff', paper: '#f7f3ea', dark: '#141414', navy: '#10203c' }[deck.theme]);
 
 // Lines of a text: bullets or numbers, deeper with each tab they start with.
 // `item.lines` keeps what single lines have of their own.
@@ -464,7 +479,7 @@ function modelPicture(slide) {
 function pageOver(slide, canvas, thumb = false) {
   const over = document.createElement('div');
   over.className = 'p-over is-made';
-  dressTalk(over);
+  dressTalk(over, slide);
   readyFonts(slide, canvas);
   const box = document.createElement('div');
   box.className = 'p-canvas is-fixed';
@@ -477,14 +492,19 @@ function pageOver(slide, canvas, thumb = false) {
 
 // A slide made here, drawn in its box: the same for the stage and a thumbnail
 // (every size in it follows the box).
-function drawMade(slide, el, { thumb = false, final = false } = {}) {
+function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) {
   const placeholders = !final && (isEditing() || thumb);
   // The audience never sees an empty picture frame: the text takes its place.
   if (!placeholders && !slide.media && ['text_media', 'media'].includes(slide.layout)) slide = { ...slide, layout: 'text' };
   el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
   el.removeAttribute('data-font');
-  for (const name of ['bg', 'ink', 'soft', 'line']) el.style.removeProperty(`--s-${name}`);
-  dressTalk(el);
+  const design = designs.designOf(set.design);
+  if (design) {
+    el.classList.add('is-designed');
+    if (slide.layout === 'title') el.classList.add(`is-at-${design.at}`);
+    if (design.bar === false) el.classList.add('has-no-bar');
+  }
+  dressTalk(el, slide, set);
   paintGround(slide, el);
   const parts = [];
   const sheet = document.createElement('div'); // what the slide's own parts and elements stand on
@@ -508,7 +528,7 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
   const wantsText = slide.layout !== 'blank' && (slide.layout !== 'media' || slide.title || slide.text);
   if (wantsText) {
     addText('h2', slide.title.trim(), 'title', lines.length ? '' : 'Title');
-    if (slide.layout === 'title' || slide.layout === 'media') lines.forEach((line) => addText('p', line, 'text'));
+    if (['title', 'section', 'media'].includes(slide.layout)) lines.forEach((line) => addText('p', line, 'text'));
     else if (slide.layout === 'references' ? lines.length : lines.length > 1) {
       const list = document.createElement(slide.layout === 'references' ? 'ol' : 'ul');
       list.dataset.field = 'text';
@@ -516,6 +536,12 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
       text.append(list);
     } else addText('p', lines[0], 'text');
     parts.push(text);
+  }
+  if (slide.layout === 'section') {
+    const count = document.createElement('div');
+    count.className = 'p-nth';
+    count.textContent = String(Math.max(0, slides.filter((one) => one.layout === 'section').findIndex((one) => one._k === slide._k)) + 1).padStart(2, '0');
+    parts.push(count);
   }
   if (slide.layout === 'media' || slide.layout === 'text_media') parts.push(mediaElement(slide, thumb));
   if (slide.layout === 'qr') {
@@ -549,7 +575,7 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
   if (onSlide(slide)) keepClear(text, slide.box);
   movePlaced(slide, text, parts);
   parts.push(...drawnItems(slide, thumb, final));
-  if (deck.logo) {
+  if (deck.logo && set === deck) {
     const logo = new Image();
     logo.className = 'p-logo';
     logo.alt = '';
@@ -557,9 +583,10 @@ function drawMade(slide, el, { thumb = false, final = false } = {}) {
     parts.push(logo);
   }
   sheet.append(...parts.filter((part) => !part.classList.contains('is-3d')));
-  el.replaceChildren(...(slide.bg?.media ? [groundPicture(slide)] : []), sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
+  const decor = design && designs.artwork(set.design, slide, el.ownerDocument);
+  el.replaceChildren(...(decor ? [decor] : []), ...(slide.bg?.media ? [groundPicture(slide)] : []), sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
   fitText(el);
-  readyFonts(slide, el).then((news) => { if (news) fitText(el); });
+  readyFonts(slide, el, set).then((news) => { if (news) fitText(el); });
 }
 
 // The text of a slide with the model on it takes the wider side of the model.
@@ -1261,7 +1288,7 @@ async function toggleEditor(open = !editor?.open) {
       redraw() { show(index); },
       // The change to this slide, once, to see how it looks.
       play() { if (index < 1) return; const at = index; shownKey = sequence[at - 1]._k; index = at - 1; show(at, 0); },
-      data, modelsById, withKey, saveSoon, saveNow, reload, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
+      data, modelsById, withKey, saveSoon, saveNow, reload, dressTalk, designs, show, goToStep, drawMade, renderPage, showViewers, mediaUrl, isVideo, linesOf, viewsOf, ownModel, heldFrom, talkJson, stacked,
       qrLink, notify,
       // What the viewer on screen shows now: side 0, or 1 for the second of two.
       // The next click on the model: where it was. null: stop waiting for it.
@@ -1283,7 +1310,7 @@ async function toggleEditor(open = !editor?.open) {
       },
       replace(json) {
         const talk = JSON.parse(json);
-        deck = { ...DECK, ...talk.deck };
+        deck = deckOf(talk.deck);
         slides = talk.slides.map(withKey);
         // The slide on screen stays the same one: it changes in place, without a slide change.
         const here = slides[Math.min(index, slides.length - 1)];
@@ -1314,7 +1341,7 @@ function setOffline(state, text) {
   offlineStatus.querySelector('span').textContent = text;
 }
 
-const fontUrls = () => kit.fontAddresses([...new Set(slides.flatMap(fontsOf))], data.font_files);
+const fontUrls = () => kit.fontAddresses([...new Set(slides.flatMap((slide) => fontsOf(slide)))], data.font_files);
 const mediaNames = () => [...new Set([deck.logo, ...slides.flatMap(filesOf)].filter(Boolean))];
 
 function viewerModels() {
@@ -1324,7 +1351,7 @@ function viewerModels() {
 }
 
 function offlineUrls() {
-  const urls = [location.href, data.presenter_js, data.kit_js, data.stage_js, data.check_js, data.fonts, ...fontUrls(), ...mediaNames().map(mediaAddress)];
+  const urls = [location.href, data.presenter_js, data.kit_js, data.designs_js, data.stage_js, data.check_js, data.fonts, ...fontUrls(), ...mediaNames().map(mediaAddress)];
   if (data.pdf_url) urls.push(data.pdf_url, data.pdfjs, data.pdfjs_worker);
   for (const m of viewerModels()) {
     // The viewer's page, its model and the studio lighting preset; its scripts,
@@ -1559,7 +1586,7 @@ pdfBtn?.addEventListener('click', async () => {
     const { printTalk } = await import(data.pdf_js);
     await printTalk({
       slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)),
-      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, theme: deck.theme,
+      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, groundOf,
       progress: (text) => setOffline('busy', text),
     });
   } catch (error) {
@@ -1623,11 +1650,12 @@ if (data.live_url) {
 
 async function start() {
   if (!data.ready) return;
-  const wantsEditor = new URLSearchParams(location.search).get('edit') === '1' && Boolean(editBtn);
+  const asked = new URLSearchParams(location.search);
+  const wantsEditor = asked.get('edit') === '1' && Boolean(editBtn);
   // The address without ?edit=1 is the one saved offline.
   if (location.search && !data.package) history.replaceState(null, '', location.pathname);
   try {
-    kit = await import(data.kit_js);
+    [kit, designs] = await Promise.all([import(data.kit_js), import(data.designs_js)]);
     const { createStage } = await import(data.stage_js);
     stageTools = createStage(stageKit = {
       stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify, resetView,
@@ -1652,6 +1680,7 @@ async function start() {
     if (!sequence.length && !data.package) await toggleEditor(true);
     else await show(0);
     if (wantsEditor && !editor?.open) await toggleEditor(true);
+    if (wantsEditor && asked.get('design')) editor?.chooseDesign();
     // The page was reloaded in the middle of a talk: the phone stays connected.
     let resume = false;
     try { resume = Boolean(data.live_url && sessionStorage.getItem(`academicar-remote:${location.pathname}`)); } catch { /* private mode */ }

@@ -5,12 +5,12 @@
 
 const MAX_STEPS = 12;
 const HISTORY = 100;
-const PLAIN = ['title', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
+const PLAIN = ['title', 'section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
 const NAMES = {
-  page: 'PDF page', title: 'Title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
+  page: 'PDF page', title: 'Title', section: 'Section title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
   blank: 'Empty slide', model: '3D model', compare: 'Two models', qr: 'QR code', references: 'References',
 };
-const TEXT_LABEL = { title: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
+const TEXT_LABEL = { title: 'Subtitle', section: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
 const $ = (id) => document.getElementById(id);
 
 export function createEditor(p) {
@@ -101,7 +101,7 @@ export function createEditor(p) {
     const { scrollTop, scrollLeft } = list;
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.theme, p.deck.accent, p.deck.font, p.deck.heading, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.design, slide.layout === 'section' && p.slides.filter((s) => s.layout === 'section').indexOf(slide), p.deck.theme, p.deck.accent, p.deck.font, p.deck.heading, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -207,9 +207,54 @@ export function createEditor(p) {
   // written over or removed. Empty picture frames never reach the audience.
   const words = (text, x, y, w, size, more = {}) => ({ type: 'text', x, y, w, text, size, color: 'ink', ...more });
   const frame = (x, y, w, h) => ({ type: 'media', media: null, x, y, w, h });
-  const heading = { title: { x: 5, y: 5, w: 90, h: 13 } };
+  const heading = { title: { x: 5, y: 7, w: 90, h: 13 } };
   const small = { align: 'center', color: 'soft' };
+  const numeral = (text, x, y, w, size, more = {}) => words(text, x, y, w, size, { font: 'heading', color: 'accent', bold: true, ...more });
   const ready = {
+    agenda: () => ({
+      ...fresh('text'), title: 'Contents', place: heading,
+      items: ['First topic', 'Second topic', 'Third topic', 'Fourth topic'].flatMap((topic, n) => [
+        numeral(`0${n + 1}`, 5, 25 + n * 16, 10, 7),
+        words(topic, 16, 26.2 + n * 16, 76, 5.2),
+        ...(n < 3 ? [{ type: 'line', x: 5, y: 38 + n * 16, x2: 93, y2: 38 + n * 16, color: 'soft', weight: 1, o: 30 }] : []),
+      ]),
+    }),
+    figures: () => ({
+      ...fresh('text'), title: 'Key figures', place: heading,
+      items: [['128', 'patients in the study'], ['12', 'centres taking part'], ['0.6 mm', 'mean difference']].flatMap(([value, about], n) => [
+        { type: 'rect', x: 5 + n * 30.7, y: 28, w: 28.6, h: 46, color: 'accent', fill: 'panel', weight: 0 },
+        { type: 'rect', x: 5 + n * 30.7, y: 28, w: 28.6, h: 1, color: 'accent', fill: 'accent', weight: 0 },
+        numeral(value, 7 + n * 30.7, 37, 26, 10),
+        words(about, 7 + n * 30.7, 57, 24.6, 4.2, { color: 'soft' }),
+      ]),
+    }),
+    columns: () => ({
+      ...fresh('text'), title: 'Three points', place: heading,
+      items: [['microscope', 'First point'], ['scan', 'Second point'], ['target', 'Third point']].flatMap(([icon, name], n) => [
+        { type: 'icon', icon, x: 5 + n * 31.5, y: 27, w: 6.2, h: 11, color: 'accent' },
+        words(name, 5 + n * 31.5, 43, 27, 5.4, { bold: true, font: 'heading' }),
+        words('Explain it in one or two short sentences.', 5 + n * 31.5, 52, 27, 4, { color: 'soft', lh: 1.45 }),
+      ]),
+    }),
+    steps: () => ({
+      ...fresh('text'), title: 'How it was done', place: heading,
+      items: ['Imaging', 'Segmentation', '3D model', 'Measurement'].flatMap((name, n) => [
+        ...(n < 3 ? [{ type: 'arrow', x: 17.5 + n * 23.3, y: 44, x2: 25.3 + n * 23.3, y2: 44, color: 'soft', weight: 1 }] : []),
+        { type: 'ellipse', x: 5 + n * 23.3, y: 34, w: 11.25, h: 20, color: 'accent', fill: n ? 'panel' : 'accent', weight: n ? 1 : 0, text: String(n + 1), ink: n ? 'accent' : 'white', size: 7, bold: true, font: 'heading' },
+        words(name, 5 + n * 23.3, 60, 20, 4.8, { bold: true }),
+        words('What was done, in a few words.', 5 + n * 23.3, 68, 19, 3.6, { color: 'soft' }),
+      ]),
+    }),
+    quote: () => ({
+      ...fresh('blank'),
+      items: [
+        numeral('“', 9, 12, 12, 26, { lh: 1 }),
+        words('Write the sentence your audience should remember here.', 9, 34, 78, 8.4, { font: 'heading', lh: 1.25 }),
+        { type: 'rect', x: 9, y: 74, w: 5, h: 0.8, color: 'accent', fill: 'accent', weight: 0 },
+        words('Name, source, year', 9, 78, 70, 4, { color: 'soft' }),
+      ],
+    }),
+    closing: () => ({ ...fresh('title'), title: 'Thank you', text: 'Name\nInstitution · e-mail' }),
     before_after: () => ({
       ...fresh('text'), title: 'Before and after surgery', place: heading,
       items: [frame(5, 22, 44, 62), frame(51, 22, 44, 62), words('Before', 5, 87, 44, 4.4, small), words('After', 51, 87, 44, 4.4, small)],
@@ -248,7 +293,7 @@ export function createEditor(p) {
     });
     menu.hidden = true;
     $('add-slide').setAttribute('aria-expanded', 'false');
-    if (['title', 'text', 'text_media', 'qr'].includes(layout)) $('slide-title').focus();
+    if (['title', 'section', 'closing', 'text', 'text_media', 'qr'].includes(layout)) $('slide-title').focus();
   }
   $('add-slide').addEventListener('click', () => {
     menu.hidden = !menu.hidden;
@@ -297,7 +342,7 @@ export function createEditor(p) {
   // the file goes along as a picture.
   async function forLibrary(slide) {
     const { _k, page, ...kept } = JSON.parse(JSON.stringify(slide)); // eslint-disable-line no-unused-vars
-    if (slide.layout === 'blank') kept.items?.forEach((item) => { if (item.text && !item.font && p.deck.font) item.font = p.deck.font; });
+    if (slide.layout === 'blank') kept.items?.forEach((item) => { if (item.text && !item.font && p.deck.font && !p.deck.design) item.font = p.deck.font; });
     if (slide.layout !== 'page') return kept;
     const canvas = document.createElement('canvas');
     await p.renderPage(slide.page, canvas, 1920 / Math.min(window.devicePixelRatio || 1, 2.5));
@@ -694,8 +739,63 @@ export function createEditor(p) {
   }
 
   // ---- the whole talk ----
+  // Ready designs: every card shows this presentation's own first slide in it.
+  const designName = (key) => p.designs.designs.find((one) => one.key === key)?.name || '';
+  let field = '';
+  const wear = (key) => change(() => {
+    if ((p.deck.design || '') === key) return;
+    Object.assign(p.deck, key ? { design: key, theme: null, accent: null, font: null, heading: null } : { design: null, theme: 'light', accent: 'orange', font: 'sans', heading: null });
+  });
+  const drawCards = new IntersectionObserver((entries) => entries.forEach(({ isIntersecting, target }) => {
+    if (!isIntersecting) return;
+    drawCards.unobserve(target);
+    target.draw();
+  }), { rootMargin: '200px' });
+  function designCard(key, name) {
+    const card = document.createElement('li');
+    const pick = document.createElement('button');
+    Object.assign(pick, { type: 'button', className: 'p-design' });
+    pick.dataset.value = key;
+    pick.setAttribute('aria-label', name);
+    pick.setAttribute('aria-pressed', String((p.deck.design || '') === key));
+    const set = key ? { design: key } : { theme: 'light', accent: 'orange', font: 'sans' };
+    const own = p.slides.find((slide) => slide.layout === 'title' && !slide.bg && !slide.items);
+    const first = { layout: 'title', title: own?.title?.trim() || $('talk-title').value.trim(), text: own?.text || '' };
+    const examples = [first, { layout: 'section', title: 'Results', text: '' }, { layout: 'text', title: 'Findings', text: 'First finding\nSecond finding\nThird finding' }, ready.figures()];
+    const boxes = examples.map(() => { const box = document.createElement('div'); box.className = 'p-thumb'; box.append(document.createElement('div')); return box; });
+    pick.append(...boxes);
+    pick.draw = () => examples.forEach((slide, n) => p.drawMade(slide, boxes[n].firstChild, { thumb: true, set }));
+    pick.addEventListener('click', () => {
+      wear(key);
+      $('design-list').querySelectorAll('.p-design').forEach((one) => one.setAttribute('aria-pressed', String(one === pick)));
+    });
+    const label = document.createElement('strong');
+    label.textContent = name;
+    card.append(pick, label);
+    return card;
+  }
+  function drawDesigns() {
+    $('design-fields').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === field)));
+    const cards = p.designs.designs.filter((one) => !field || one.field === field).map((one) => designCard(one.key, one.name));
+    $('design-list').replaceChildren(...(field ? [] : [designCard('', 'Plain')]), ...cards);
+    $('design-list').scrollTop = 0;
+    $('design-list').querySelectorAll('.p-design').forEach((pick) => drawCards.observe(pick));
+  }
+  function chooseDesign() {
+    $('design-dialog').showModal();
+    drawDesigns();
+    $('design-list').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+  editor.chooseDesign = chooseDesign;
+  $('design-open').addEventListener('click', chooseDesign);
+  $('design-close').addEventListener('click', () => $('design-dialog').close());
+  $('design-fields').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button) { field = button.dataset.value; drawDesigns(); }
+  });
+
   const fonts = () => p.kit.fontNames.map(([value, label]) => new Option(label, value));
-  $('deck-font').append(...fonts());
+  $('deck-font').append(new Option('As the design', ''), ...fonts());
   $('deck-heading').append(new Option('The same', ''), ...fonts());
   for (const key of ['transition', 'speed', 'font', 'heading']) {
     $(`deck-${key}`).addEventListener('change', (event) => {
@@ -727,7 +827,7 @@ export function createEditor(p) {
   for (const key of ['theme', 'accent']) {
     $(`deck-${key}`).addEventListener('click', (event) => {
       const button = event.target.closest('button[data-value]');
-      if (button) change(() => { p.deck[key] = button.dataset.value; });
+      if (button) change(() => { p.deck[key] = button.dataset.value || null; });
     });
   }
   $('deck-minutes').addEventListener('input', (event) => change(() => {
@@ -848,8 +948,15 @@ export function createEditor(p) {
     for (const key of ['transition', 'speed', 'font', 'heading']) $(`deck-${key}`).value = p.deck[key] || '';
     setValue($('deck-minutes'), p.deck.minutes ? String(p.deck.minutes) : '');
     for (const key of ['theme', 'accent']) {
-      $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === p.deck[key])));
+      $(`deck-${key}`).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === (p.deck[key] || ''))));
     }
+    const designed = designName(p.deck.design);
+    $('design-name').textContent = designed;
+    $('design-open').textContent = designed ? 'Change the design' : 'Choose a design';
+    show('deck-theme-row', !designed);
+    show('accent-own', Boolean(designed));
+    $('deck-font').options[0].hidden = !designed;
+    $('deck-heading').options[0].textContent = designed ? 'As the design' : 'The same';
     $('logo-choose').textContent = p.deck.logo ? 'Replace logo' : 'Add a logo';
     show('logo-remove', Boolean(p.deck.logo));
     items.shown(slide);

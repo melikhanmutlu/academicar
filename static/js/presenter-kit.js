@@ -28,7 +28,8 @@ const FONT = {
   caveat: ['Caveat', 'Talk Caveat', 'cursive', ['400 700', '']],
 };
 export const fontNames = Object.entries(FONT).map(([key, [name]]) => [key, name]);
-export const familyOf = (name) => (FONT[name] ? `"${FONT[name][1]}", ${FONT[name][2]}` : '');
+// "heading": the font of the titles, whichever the presentation has.
+export const familyOf = (name) => (name === 'heading' ? 'var(--s-heading)' : FONT[name] ? `"${FONT[name][1]}", ${FONT[name][2]}` : '');
 const filesFor = (name) => (FONT[name] || []).slice(3).flatMap(([weight, end]) => [['latin', LATIN], ['latin-ext', LATIN_EXT]]
   .map(([part, range]) => ({ file: `${name}-${part}${end}.woff2`, weight, range })));
 export const fontAddresses = (names, base) => names.flatMap((name) => filesFor(name).map(({ file }) => new URL(base + file, document.baseURI).href));

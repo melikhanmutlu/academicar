@@ -5,7 +5,6 @@
 const WIDTH = 1280;
 const HEIGHT = 720;
 
-const BACKGROUNDS = { light: '#fff', paper: '#f7f3ea', dark: '#141414', navy: '#10203c' };
 
 const CSS = `
   #talk-print { position:fixed; left:0; top:0; width:${WIDTH}px; z-index:-5; visibility:hidden; pointer-events:none; }
@@ -133,7 +132,7 @@ export async function printTalk(p) {
     for (const shot of placed ? [] : views) {
       const picture = pictureOf(shot);
       // The model stands on the slide's own background, which also prints well.
-      if (slide.layout !== 'page') picture.style.backgroundColor = slide.bg?.color || BACKGROUNDS[p.theme];
+      if (slide.layout !== 'page') picture.style.backgroundColor = p.groundOf(slide);
       page.append(picture);
     }
   }

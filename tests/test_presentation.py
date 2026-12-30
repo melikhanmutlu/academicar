@@ -4,6 +4,7 @@ import os
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import trimesh
 from PIL import Image
@@ -246,7 +247,7 @@ def _png(size=(40, 20)):
 def _new_talk(client, slug, **form):
     response = client.post(f"/projects/{slug}/talks", data=form, content_type="multipart/form-data")
     assert response.status_code == 302, response.get_data(as_text=True)
-    match = re.search(r"/materials/(\d+)/present\?edit=1$", response.headers["Location"])
+    match = re.search(r"/materials/(\d+)/present\?edit=1(?:&design=1)?$", response.headers["Location"])
     return int(match.group(1)) if match else None
 
 
@@ -457,7 +458,8 @@ def test_service_worker_is_served_from_the_root(client):
 def test_outlines_start_with_the_projects_models_and_notes(app, client):
     mid, paper_id, slug = _make_model(app)
     _login(client)
-    for kind, title in (("case", "Patient"), ("thesis", "Aim"), ("lecture", "Learning goals")):
+    for kind, title in (("case", "Patient"), ("thesis", "Aim"), ("lecture", "Learning goals"),
+                        ("research", "Research question"), ("engineering", "Requirements"), ("architecture", "Concept")):
         client.post(f"/projects/{slug}/talks", data={"start": kind})
         with app.app_context():
             talk = ProjectAttachment.query.filter_by(project_id=paper_id).order_by(ProjectAttachment.id.desc()).first()
@@ -466,6 +468,32 @@ def test_outlines_start_with_the_projects_models_and_notes(app, client):
         assert slide["notes"] and not slide["text"]
         assert any(s.get("model_id") == mid for s in slides)
         assert next(s for s in slides if s["layout"] == "qr")["target"] == mid
+
+
+def test_ready_designs_are_the_ones_the_page_can_draw(app, client):
+    import presentation
+
+    source = (Path(app.root_path) / "static/js/presenter-designs.js").read_text(encoding="utf-8")
+    body = source[source.index("const DESIGN = {"):source.index("export const designs")]
+    assert tuple(re.findall(r"^  (\w+): \{$", body, re.M)) == presentation.DESIGNS
+    fields = set(re.findall(r"field: '(\w+)'", body))
+    page = (Path(app.root_path) / "templates/presenter.html").read_text(encoding="utf-8")
+    assert fields and all(f"('{field}', '" in page for field in fields)
+
+    def clean(slides, deck):
+        return presentation.clean_talk(_talk(slides, deck), None, set())
+
+    assert clean([], {"design": "clinic", "accent": "blue"})["deck"] == {"design": "clinic", "accent": "blue"}
+    assert clean([], {"design": "<b>"})["deck"] == {}
+    slide = clean([{"layout": "section", "title": "Results", "items": [
+        {"type": "text", "text": "A", "x": 1, "y": 1, "w": 20, "font": "heading", "color": "second"}]}], {})["slides"][0]
+    assert slide["layout"] == "section" and slide["title"] == "Results"
+    assert (slide["items"][0]["font"], slide["items"][0]["color"]) == ("heading", "second")
+
+    # A new presentation opens with the choice of a design; a file keeps its own look.
+    _, _, slug = _make_model(app)
+    _login(client)
+    assert client.post(f"/projects/{slug}/talks", data={"start": "research"}).headers["Location"].endswith("edit=1&design=1")
 
 
 def test_copied_talk_has_its_own_files_and_no_link(app, client):
