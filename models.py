@@ -32,6 +32,8 @@ class User(UserMixin, db.Model):
     email_verified_at = db.Column(db.DateTime, nullable=True)
     # The monthly "your models' impact" email (views, QR scans, AR); on by default.
     impact_report_opt_out = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Language of the site version last used ("tr"/"en"); emails follow it.
+    locale = db.Column(db.String(5), nullable=True)
     created_at = db.Column(db.DateTime, default=utc_now)
 
     # ``papers`` is the historical storage-facing name. New product surfaces

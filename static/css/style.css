@@ -7492,6 +7492,8 @@ details[open] > .upload-summary .upload-inline-action svg {
   content: " on";
   color: var(--color-midnight-graphite);
 }
+html[lang="tr"] .color-optional-label::after { content: " kapalı"; }
+html[lang="tr"] .color-optional-control.is-enabled .color-optional-label::after { content: " açık"; }
 
 .color-presets {
   display: flex;

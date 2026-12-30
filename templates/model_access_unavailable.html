@@ -153,7 +153,7 @@
       {% elif status == "disabled" %}
         <a href="{{ url_for('landing') }}" class="btn-primary">Learn about AcademicAR</a>
       {% elif status == "private" %}
-        {% if not current_user.is_authenticated %}<a href="{{ url_for('auth.login', next=request.full_path if request.query_string else request.path) }}" class="btn-primary">I'm the author &mdash; log in</a>{% endif %}
+        {% if not current_user.is_authenticated %}<a href="{{ url_for('auth.login', next=request.script_root ~ (request.full_path if request.query_string else request.path)) }}" class="btn-primary">I'm the author &mdash; log in</a>{% endif %}
         <a href="{{ url_for('landing') }}" class="btn-secondary">Learn about AcademicAR</a>
       {% else %}
         <a href="{{ landing_url }}" class="btn-primary">Go to project page</a>

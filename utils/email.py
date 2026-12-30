@@ -121,7 +121,14 @@ def send_email(to_address: str, subject: str, body: str, reply_to: str | None = 
     """Send a plain-text email. Returns True if handed to a delivery backend,
     False if email is unconfigured or sending failed (in which case the message
     is logged so non-production environments can still proceed). ``reply_to``
-    makes "Reply" in the recipient's mail client go to that address."""
+    makes "Reply" in the recipient's mail client go to that address. People who
+    use the Turkish site get the message in Turkish."""
+    from localization import language, translate_email
+    from models import User
+
+    recipient = User.query.filter_by(email=(to_address or "").strip().lower()).first()
+    if (recipient.locale if recipient and recipient.locale else language()) == "tr":
+        subject, body = translate_email(subject, body)
     sender = _resolve_sender()
     api_key = current_app.config.get("MAIL_API_KEY")
     if api_key:

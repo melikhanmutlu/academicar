@@ -1,0 +1,82 @@
+{
+ "discipline.html": [
+  [
+   "{{ discipline.name | lower }}",
+   "{{ discipline.name }}"
+  ],
+  [
+   "{{ tool.title | lower }}",
+   "{{ tool.title }}"
+  ]
+ ],
+ "viewer.html": [
+  [
+   "label: 'Top', orbit",
+   "label: 'Üst', orbit"
+  ],
+  [
+   "label: 'Bottom', orbit",
+   "label: 'Alt', orbit"
+  ],
+  [
+   "label: 'Right', orbit",
+   "label: 'Sağ', orbit"
+  ],
+  [
+   "label: 'Left', orbit",
+   "label: 'Sol', orbit"
+  ],
+  [
+   "' — interactive 3D model from \"' ~ paper.title ~ '\" on AcademicAR.'",
+   "' — AcademicAR’da etkileşimli 3D model. Proje: \"' ~ paper.title ~ '\".'"
+  ],
+  [
+   "Delete ${list.length} saved ${list.length === 1 ? 'file' : 'files'}?",
+   "Kayıtlı ${list.length} dosya silinsin mi?"
+  ],
+  [
+   "${label.toLowerCase()}",
+   "${label.toLocaleLowerCase('tr')}"
+  ],
+  [
+   "qr.textContent = 'QR';",
+   "qr.textContent = 'Karekod';"
+  ]
+ ],
+ "js/presenter-check.js": [
+  [
+   "${n} ${word}${n === 1 ? '' : 's'}",
+   "${n} ${{ slide: 'slayt', file: 'dosya', day: 'gün', problem: 'sorun', thing: 'nokta' }[word]}"
+  ]
+ ],
+ "js/chunked-upload.js": [
+  [
+   "ordinal(position) + ' in line'",
+   "position + '. sırada'"
+  ],
+  [
+   "attempt + ' of ' + BACKOFF_MS.length",
+   "attempt + '/' + BACKOFF_MS.length"
+  ],
+  [
+   "' h ' +",
+   "' sa ' +"
+  ]
+ ],
+ "js/presenter-edit.js": [
+  [
+   "`Keep open on the next ${after.length === 1 ? 'slide' : `${after.length} slides`}`",
+   "`Sonraki ${after.length} slaytta da açık kalsın`"
+  ],
+  [
+   "' (hidden)'",
+   "' (gizli)'"
+  ]
+ ],
+ "presenter.html": [
+  [
+   "content:\"Drop to add it to the slide\"",
+   "content:\"Slayda eklemek için bırakın\""
+  ]
+ ]
+}

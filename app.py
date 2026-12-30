@@ -137,6 +137,9 @@ from payments import (
     plan_amount_minor_units,
 )
 from url_helpers import public_url
+from localization import (
+    INDEXED_ENDPOINTS, LEGAL_ENDPOINTS, LocalizedFlask, has_turkish, init_localization, language, translate, translate_data, use_language,
+)
 from traffic import mark_qr_visit, record_page_view, traffic_snapshot
 from analytics import (
     ALLOWED_BROWSER_EVENTS,
@@ -206,7 +209,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    app = Flask(__name__)
+    app = LocalizedFlask(__name__)
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
@@ -367,6 +370,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             response.headers.setdefault(header_name, policy)
         return apply_analytics_cookie(response)
 
+    init_localization(app)
     register_error_handlers(app)
     register_routes(app)
 
@@ -2048,6 +2052,8 @@ def ensure_sqlite_schema(app: Flask) -> None:
             # Same as migration e2f3a4b5c6d7: existing accounts count as verified.
             connection.execute(text("ALTER TABLE users ADD COLUMN email_verified_at DATETIME"))
             connection.execute(text("UPDATE users SET email_verified_at = COALESCE(created_at, CURRENT_TIMESTAMP)"))
+        if user_columns and "locale" not in user_columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN locale VARCHAR(5)"))
         if user_columns and "impact_report_opt_out" not in user_columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN impact_report_opt_out BOOLEAN NOT NULL DEFAULT 0"))
         columns = {row[1] for row in connection.execute(text("PRAGMA table_info(papers)")).fetchall()}
@@ -3713,9 +3719,11 @@ def canonical_url() -> str:
     """
     site_url = (current_app.config.get("SITE_URL") or "").strip().rstrip("/")
     path = request.path or "/"
+    if language() == "tr" and has_turkish(request.endpoint):
+        path = f"/tr{path}"
     if site_url:
         return f"{site_url}{path}"
-    return request.base_url
+    return request.host_url.rstrip("/") + path
 
 
 # Single source of truth for the public FAQ: rendered as visible Q&A AND as
@@ -6100,10 +6108,10 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/faq")
     def faq():
-        windows = {key: access_window_label(plan.duration_days) for key, plan in get_license_plans().items()}
+        windows = {key: translate(access_window_label(plan.duration_days)) for key, plan in get_license_plans().items()}
         faqs = [
             {**item, "a": item["a"].format(**windows)} if "{free}" in item["a"] else item
-            for item in FAQ_ITEMS
+            for item in translate_data(FAQ_ITEMS)
         ]
         return render_template("faq.html", faqs=faqs)
 
@@ -6114,7 +6122,7 @@ def register_routes(app: Flask) -> None:
     @app.route("/ar-for")
     def ar_for_index():
         """Hub page linking every discipline landing page (topic-cluster center)."""
-        disciplines = all_disciplines()
+        disciplines = translate_data(all_disciplines())
         return render_template(
             "disciplines_index.html",
             disciplines=disciplines,
@@ -6137,8 +6145,8 @@ def register_routes(app: Flask) -> None:
         ]
         return render_template(
             "discipline.html",
-            discipline=data,
-            related=related_disciplines(data["slug"]),
+            discipline=translate_data(data),
+            related=translate_data(related_disciplines(data["slug"])),
             guides=guides,
             share_image=public_url("static", filename=data["image"]),
         )
@@ -6412,6 +6420,7 @@ def register_routes(app: Flask) -> None:
                 "Disallow: /qr-print",
                 "Disallow: /pdfs",
                 "Disallow: /payment",
+                *(f"Disallow: /tr/{path}" for path in ("dashboard", "profile", "account", "auth", "papers", "models", "qr-print", "payment")),
                 f"Sitemap: {public_url('sitemap_xml')}",
                 "",
             ]
@@ -6499,15 +6508,29 @@ def register_routes(app: Flask) -> None:
                 urls.append(public_url("institution_showcase", slug=institution.slug))
             except Exception:
                 continue
+        # Pages that exist in both languages list each other (hreflang).
+        site = public_url("landing").rstrip("/")
+        both = [endpoint for endpoint in INDEXED_ENDPOINTS | LEGAL_ENDPOINTS if has_turkish(endpoint) and endpoint != "ar_for"]
+        paired = {public_url(endpoint) for endpoint in both}
+        paired |= {public_url("ar_for", discipline=slug) for slug in discipline_slugs()}
+        alternates = {}
+        for url in [u for u in urls if u in paired]:
+            turkish = f"{site}/tr{url[len(site):]}"
+            links = "".join(
+                f'<xhtml:link rel="alternate" hreflang="{code}" href="{escape(href)}"/>'
+                for code, href in (("en", url), ("tr", turkish), ("x-default", url))
+            )
+            alternates[url] = alternates[turkish] = links
+            urls.append(turkish)
         items = "".join(
-            f"<url><loc>{escape(u)}</loc>"
+            f"<url><loc>{escape(u)}</loc>{alternates.get(u, '')}"
             + (f"<lastmod>{escape(lastmods[u])}</lastmod>" if u in lastmods else "")
             + "</url>"
             for u in urls
         )
         xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'
             f"{items}</urlset>"
         )
         return current_app.response_class(xml, mimetype="application/xml")

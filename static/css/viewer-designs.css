@@ -218,8 +218,10 @@ html[data-design="b"] #panelToggle {
 }
 html[data-design="b"] #panelToggle:hover { background: var(--b-on) !important; }
 html[data-design="b"] #panelToggle::before { content: "Tools"; }
+html[lang="tr"][data-design="b"] #panelToggle::before { content: "Araçlar"; }
 html[data-design="b"] #controlPanel[data-collapsed="false"] #panelToggle { position: absolute; top: 16px; right: 16px; margin: 0; background: var(--b-fill) !important; backdrop-filter: none; }
 html[data-design="b"] #controlPanel[data-collapsed="false"] #panelToggle::before { content: "Close"; }
+html[lang="tr"][data-design="b"] #controlPanel[data-collapsed="false"] #panelToggle::before { content: "Kapat"; }
 html[data-design="b"] #controlPanel[data-collapsed="false"] .viewer-panel-header > div { padding-right: 84px; }
 
 @keyframes b-panel-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }

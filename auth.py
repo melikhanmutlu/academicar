@@ -17,6 +17,7 @@ from extensions import limiter
 from licensing import get_license_plan
 from payments import PAID_PLAN_KEYS
 from models import User, db
+from localization import language, translate
 from url_helpers import public_url
 
 # Single source of truth — also exported via Config.PASSWORD_MIN_LENGTH so the
@@ -69,14 +70,23 @@ def init_oauth(app):
         )
 
 
-class LoginForm(FlaskForm):
+class LocalizedForm(FlaskForm):
+    """Labels and buttons follow the language of the page."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self:
+            field.label.text = translate(field.label.text)
+
+
+class LoginForm(LocalizedForm):
     email = StringField("Email", validators=[DataRequired(), Email()], render_kw={"autocomplete": "email", "type": "email"})
     password = PasswordField("Password", validators=[DataRequired()], render_kw={"autocomplete": "current-password"})
     remember = BooleanField("Remember me")
     submit = SubmitField("Log in")
 
 
-class RegistrationForm(FlaskForm):
+class RegistrationForm(LocalizedForm):
     username = StringField("Full name", validators=[DataRequired(), Length(min=2, max=80)], render_kw={"autocomplete": "name"})
     email = StringField("Email", validators=[DataRequired(), Email()], render_kw={"autocomplete": "email", "type": "email"})
     password = PasswordField(
@@ -108,12 +118,12 @@ class RegistrationForm(FlaskForm):
             raise ValidationError("This email is already registered.")
 
 
-class ForgotPasswordForm(FlaskForm):
+class ForgotPasswordForm(LocalizedForm):
     email = StringField("Email", validators=[DataRequired(), Email()], render_kw={"autocomplete": "email", "type": "email"})
     submit = SubmitField("Send reset link")
 
 
-class ResetPasswordForm(FlaskForm):
+class ResetPasswordForm(LocalizedForm):
     password = PasswordField(
         "New password",
         validators=[
@@ -547,7 +557,7 @@ def logout():
     # "Log out and switch account" on an institution invite returns to the
     # invite's login screen so the invite isn't lost. Only invite paths.
     next_page = request.form.get("next") or ""
-    if next_page.startswith("/institution/join/") and is_safe_redirect_url(next_page):
+    if next_page.removeprefix(request.script_root).startswith("/institution/join/") and is_safe_redirect_url(next_page):
         return redirect(url_for("auth.login", next=next_page))
     return redirect(url_for("landing"))
 
@@ -557,6 +567,7 @@ def google_login():
     if oauth is None or not current_app.config.get("GOOGLE_CLIENT_ID"):
         flash("Google login is not configured yet.", "warning")
         return redirect(url_for("auth.login"))
+    session["site_lang"] = language()  # Google returns to one address for both languages
     redirect_uri = public_url("auth.google_callback")
     return oauth.google.authorize_redirect(redirect_uri)
 
@@ -564,6 +575,8 @@ def google_login():
 @auth_bp.route("/google/callback")
 @limiter.limit("20 per hour", key_func=get_remote_address)
 def google_callback():
+    if session.get("site_lang") == "tr":
+        request.environ["academicar.chosen"] = "tr"
     try:
         token = oauth.google.authorize_access_token()
     except Exception as e:

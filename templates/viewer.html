@@ -26,7 +26,7 @@
 {% set viewer_preview = viewer_design in ('a', 'b', 'c', 'current') and not embed_req %}
 {% set viewer_design = 'b' if is_embed else (viewer_design if viewer_preview else 'b') %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ site_language }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1443,7 +1443,7 @@
   <nav id="designStrip" aria-label="Design preview">
     <span class="ds-label">Tasarım önizleme</span>
     {% for key, label, name in (('current', 'Mevcut', ''), ('a', 'A', 'Atölye'), ('b', 'B', 'Sahne'), ('c', 'C', 'Levha')) %}
-    <a href="{{ request.path }}?design={{ key }}{% if request.args.get('scene') %}&amp;scene={{ request.args.get('scene')|urlencode }}{% endif %}"{% if viewer_design == key %} aria-current="true"{% endif %} data-ds-link>{{ label }}{% if name %}<span class="ds-name"> · {{ name }}</span>{% endif %}</a>
+    <a href="{{ request.script_root ~ request.path }}?design={{ key }}{% if request.args.get('scene') %}&amp;scene={{ request.args.get('scene')|urlencode }}{% endif %}"{% if viewer_design == key %} aria-current="true"{% endif %} data-ds-link>{{ label }}{% if name %}<span class="ds-name"> · {{ name }}</span>{% endif %}</a>
     {% endfor %}
     <span class="ds-mode" role="group" aria-label="Light or dark">
       <button type="button" data-ds-mode="dark">Karanlık</button>
@@ -2452,8 +2452,8 @@
       let items = {{ (model_media_list(model) if is_owner and not is_embed and not (demo_mode is defined and demo_mode) else [])|tojson }};
       // One library, grouped by what a file is: the 8-view set, single shots,
       // figures (combined views, exports) and videos.
-      const isFigure = (item) => /^(Combined view|Figure)/i.test(item.label || '');
-      const isSetView = (item) => /^(My )?view: /i.test(item.label || '');
+      const isFigure = (item) => /^(Combined view|Figure|Birleşik görsel|Şekil)/i.test(item.label || '');
+      const isSetView = (item) => /^((My )?view|Görünümüm|Görünüm): /i.test(item.label || '');
       const GROUPS = [
         { key: 'views', title: '8 views', test: (item) => item.kind === 'image' && !isFigure(item) && isSetView(item) },
         { key: 'shots', title: 'Shots', test: (item) => item.kind === 'image' && !isFigure(item) && !isSetView(item) },
@@ -2521,7 +2521,7 @@
         cell.appendChild(actions);
         const caption = document.createElement('span');
         caption.className = 'viewer-media-caption';
-        caption.textContent = group.key === 'views' ? (item.label || '').replace(/^(My )?view: /i, '') : '';
+        caption.textContent = group.key === 'views' ? (item.label || '').replace(/^((My )?view|Görünümüm|Görünüm): /i, '') : '';
         if (caption.textContent) cell.appendChild(caption);
         return cell;
       };
@@ -3937,7 +3937,7 @@
     }, 0);
 
     const waitFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const safeName = (value) => String(value || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model';
+    const safeName = (value) => String(value || 'model').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model';
     const ensureZipReady = () => new Promise((resolve) => {
       if (window.JSZip) {
         resolve(window.JSZip);

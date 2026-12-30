@@ -302,6 +302,8 @@ class Config:
     GOOGLE_DISCOVERY_URL = "https://accounts.google.com/.well-known/openid-configuration"
 
     # Site URL for OAuth callbacks and generated public links.
+    # Turkish legal pages stay off /tr until they are approved.
+    TR_LEGAL_PAGES = os.environ.get("TR_LEGAL_PAGES", "0").strip().lower() in {"1", "true", "yes", "on"}
     SITE_URL = os.environ.get(
         "SITE_URL",
         os.environ.get("RAILWAY_PUBLIC_DOMAIN", "http://localhost:5000"),

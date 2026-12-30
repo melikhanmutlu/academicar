@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{% block html_lang %}en{% endblock %}">
+<html lang="{% block html_lang %}{{ site_language }}{% endblock %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,11 +11,17 @@
 
   <meta name="description" content="{% block meta_description %}Share 3D and AR models with academic papers, posters, and presentations. Upload STL or GLB, get a viewer link and a QR code.{% endblock %}">
   {% block canonical %}<link rel="canonical" href="{{ canonical_url() }}">{% endblock %}
+  {% if has_turkish(request.endpoint) %}{% set _links = language_links() %}
+  <link rel="alternate" hreflang="en" href="{{ _links.en }}">
+  <link rel="alternate" hreflang="tr" href="{{ _links.tr }}">
+  <link rel="alternate" hreflang="x-default" href="{{ _links.en }}">
+  {% endif %}
   <meta property="og:title" content="{% block og_title %}AcademicAR - 3D and AR models for academic publications{% endblock %}">
   <meta property="og:description" content="{% block og_description %}Share 3D and AR models with academic papers, posters, and presentations.{% endblock %}">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:url" content="{{ canonical_url() }}">
   <meta property="og:site_name" content="AcademicAR">
+  <meta property="og:locale" content="{{ 'tr_TR' if site_language == 'tr' else 'en_US' }}">
   <meta property="og:image" content="{% block og_image %}{{ share_image_url() }}{% endblock %}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ self.og_title() }}">
@@ -75,6 +81,8 @@
         <a href="{{ url_for('pricing') }}" class="nav-link-muted">Pricing</a>
         <a href="{{ url_for('institutional_inquiry') }}" class="nav-link-muted">Institutional</a>
         <a href="{{ url_for('blog_index') }}" class="nav-link-muted">Blog</a>
+        {% set other_language = 'en' if site_language == 'tr' else 'tr' %}
+        <a href="{{ switch_url(other_language) }}" class="nav-link-muted" lang="{{ other_language }}" hreflang="{{ other_language }}" data-site-language="{{ other_language }}">{{ 'English' if other_language == 'en' else 'Türkçe' }}</a>
         <span class="site-nav-sep" aria-hidden="true"></span>
         {% if current_user.is_authenticated %}
           <a href="{{ url_for('dashboard') }}" class="nav-link nav-dashboard-link">Dashboard</a>
@@ -258,6 +266,11 @@
           }
         });
       }
+
+      // Remember the chosen language for shared links and QR codes.
+      document.querySelectorAll('[data-site-language]').forEach((link) => link.addEventListener('click', () => {
+        document.cookie = `site_lang=${link.dataset.siteLanguage}; path=/; max-age=31536000; samesite=lax`;
+      }));
 
       // Mobile Nav Drawer Toggle Logic
       const mobileToggle = document.querySelector('.mobile-nav-toggle');

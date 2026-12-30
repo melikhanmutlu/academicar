@@ -43,6 +43,7 @@ from collaborators import can_edit_project
 from converters.powerpoint_export import POWERPOINT_MAX_TRIANGLES, build_powerpoint_glb
 from layer_editor import default_ar_materials
 from licensing import model_access_status, project_supports_feature
+from localization import translate, translate_shown
 from models import ConversionJob, Model3D, Paper, ProjectAttachment, db
 from services.r2_mirror import ensure_local, mirror_delete, mirror_file
 from utils.security import require_model_editor
@@ -629,7 +630,10 @@ def create_talk(slug):
                 else outline_slides(start, project, models) if start in OUTLINES
                 else [{"layout": "title", "title": "", "text": ""}]
             )
-            title = title or ("Untitled talk" if start == "blank" else project.title or "Untitled talk")
+            # The outline's own words, in the editor's language.
+            slides = [{key: translate_shown(value) for key, value in slide.items()} for slide in slides]
+            untitled = translate("Untitled talk")
+            title = title or (untitled if start == "blank" else project.title or untitled)
             talk = ProjectAttachment(
                 project_id=project.id, title=title[:300], original_filename=TALK_TYPE, file_type=TALK_TYPE, source_path="",
                 model_slides=clean_talk({"slides": slides}, 0, {m.id for m in models}, _scene_ids(models)),
