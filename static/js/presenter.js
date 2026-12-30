@@ -1063,6 +1063,7 @@ const savedMsg = document.getElementById('saved-msg');
 
 let saveTimer = null;
 let saving = Promise.resolve();
+let saveFailed = false;
 function saveSoon() {
   clearTimeout(saveTimer);
   savedMsg.textContent = 'Saving…';
@@ -1096,11 +1097,34 @@ async function sendSlides() {
     });
     if (!response.ok) throw new Error(String(response.status));
     savedMsg.textContent = 'Saved.';
+    saveFailed = false;
     checkOffline();
   } catch {
+    saveFailed = true;
     savedMsg.textContent = navigator.onLine ? 'Could not save. Try again.' : 'Offline: this change is kept until you reload.';
   }
 }
+
+// Drafts and versions: presenter-versions.js, loaded when first opened.
+let versions = null;
+async function openVersions() {
+  try {
+    if (!versions) {
+      const { createVersions } = await import(data.versions_js);
+      versions = createVersions({
+        url: data.versions_url,
+        csrf: data.csrf,
+        async saveNow() { if (!data.ready) return; await save(); if (saveFailed) throw new Error(''); },
+        reload() { location.href = location.pathname + (editor?.open ? '?edit=1' : ''); },
+      });
+    }
+  } catch {
+    notify('This needs internet. Check the connection and try again.');
+    return;
+  }
+  versions.open();
+}
+document.querySelectorAll('[data-versions]').forEach((el) => el.addEventListener('click', openVersions));
 
 // ---- editing -------------------------------------------------------------
 

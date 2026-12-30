@@ -214,6 +214,20 @@ class ProjectAttachment(db.Model):
     created_at = db.Column(db.DateTime, default=utc_now)
 
 
+class TalkVersion(db.Model):
+    """A copy of a presentation's slides (talk_versions.py): a draft saved
+    under a name, or one kept automatically (``auto``)."""
+
+    __tablename__ = "talk_versions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("project_attachments.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False, default="")
+    auto = db.Column(db.Boolean, nullable=False, default=False)
+    talk = db.Column(db.JSON, nullable=False)
+    saved_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+
 class TalkLive(db.Model):
     """One talk while it is given with internet (talk_live.py): the phone
     remote's key, screen and taps, and the 3D views behind the audience's QR code."""

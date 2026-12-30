@@ -318,7 +318,9 @@
     .p-adds button { appearance:none; display:grid; justify-items:center; gap:5px; padding:9px 4px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
     .p-adds button:hover, .p-adds button:focus-visible { border-color:var(--ink); }
     .p-adds svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
-    .p-saved { padding:8px 16px 10px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .p-foot { display:flex; align-items:center; gap:10px; padding:8px 16px 10px; border-top:1px solid var(--line); }
+    .p-foot .p-btn { flex:none; padding:5px 11px; font-size:13px; }
+    .p-saved { flex:1; min-width:0; font-size:12px; line-height:1.35; color:var(--muted); }
     .p-share { position:relative; }
     .p-share summary { list-style:none; user-select:none; }
     .p-share summary::-webkit-details-marker { display:none; }
@@ -357,6 +359,20 @@
     .p-models button:hover, .p-models button:focus-visible { background:var(--mist); }
     .p-models button span { flex:none; width:64px; height:44px; border-radius:6px; overflow:hidden; background:var(--mist); }
     .p-models button img { display:block; width:100%; height:100%; object-fit:cover; }
+    .p-versions { max-height:min(400px, 46dvh); overflow:auto; }
+    .p-versions h3 { margin:14px 0 4px; font-size:13px; font-weight:600; color:var(--muted); }
+    .p-versions ul { list-style:none; margin:0; padding:0; }
+    .p-versions li { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 0; border-top:1px solid var(--line); }
+    .p-versions li > div { flex:1 1 180px; min-width:0; }
+    .p-versions li.is-open strong::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--accent); vertical-align:1px; }
+    .p-versions strong { display:block; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+    .p-versions small { display:block; margin-top:2px; color:var(--muted); font-size:13px; }
+    .p-versions li input { width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--ink); border-radius:8px; font:inherit; font-size:14px; }
+    .p-versions span { display:flex; flex-wrap:wrap; gap:6px; }
+    .p-versions .p-btn { padding:5px 11px; font-size:13px; }
+    .p-versions .is-danger { border-color:#c62828; color:#c62828; }
+    .p-dialog.is-busy { cursor:progress; } .p-dialog.is-busy .p-btn { pointer-events:none; }
+    #versions-note:empty { display:none; }
     .p-tools { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; }
     .p-icon[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
     #exit-btn { display:none; }
@@ -474,6 +490,7 @@
       <details class="p-share" id="share-menu">
         <summary class="p-btn">Save and share</summary>
         <div>
+          <button type="button" data-versions><strong>Drafts and versions</strong><small>Keep the slides as they are now under a name, and go back to an earlier version.</small></button>
           <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the presentation runs here without internet.</small></button>
           <button type="button" id="package-btn"><strong>Download presentation</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
           <button type="button" id="pdf-btn"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
@@ -709,7 +726,7 @@
           </div>
         </div>
       </div>
-      <div class="p-saved" id="saved-msg" role="status">Changes are saved automatically.</div>
+      <div class="p-foot"><div class="p-saved" id="saved-msg" role="status">Changes are saved automatically.</div><button type="button" class="p-btn" data-versions title="Keeps the slides as they are now under a name">Save as draft</button></div>
     </aside>
     {% endif %}
   </div>
@@ -739,6 +756,15 @@
     <p class="p-note">Speaker notes and hidden slides are not included. Turning the link off ends this address for good.</p>
     {% if private %}<p class="p-note is-error">This project is private, so visitors see the slides without its 3D models. To show them, change the project's visibility to “Review link” or “Public”.</p>{% endif %}
     <div class="p-dialog-actions">{% if share_url %}<button type="button" class="p-btn" id="share-toggle"></button>{% endif %}<button type="button" class="p-btn is-primary" id="share-close">Close</button></div>
+  </dialog>
+  <dialog class="p-dialog" id="versions-dialog" aria-labelledby="versions-title">
+    <h2 id="versions-title">Drafts and versions</h2>
+    <p>Save the slides as they are now as a draft, then go on editing or open another one. The open version is the one you present and the viewer link shows.</p>
+    <form class="p-share-row" id="versions-form"><input id="versions-name" type="text" maxlength="120" aria-label="Name of the draft" autocomplete="off"><button type="submit" class="p-btn is-primary">Save as draft</button></form>
+    <p class="p-note" id="versions-note" role="status"></p>
+    <div class="p-versions" id="versions-list"></div>
+    <p class="p-note" id="versions-empty" hidden>No drafts yet.</p>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="versions-close">Close</button></div>
   </dialog>
   <dialog class="p-dialog" id="models-dialog" aria-labelledby="models-title">
     <h2 id="models-title">Models from your other projects</h2>
@@ -799,6 +825,8 @@
   "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
   "live_url": '' if public else url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id),
   "live_js": url_for('static', filename='js/presenter-live.js', v=asset_version),
+  "versions_url": '' if public else url_for('talk_versions.versions', slug=paper.slug, attachment_id=attachment.id),
+  "versions_js": url_for('static', filename='js/presenter-versions.js', v=asset_version),
   "links": links,
   "private": private,
   "public": public,

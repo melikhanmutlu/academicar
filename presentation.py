@@ -45,8 +45,9 @@ from converters.powerpoint_export import POWERPOINT_MAX_TRIANGLES, build_powerpo
 from layer_editor import default_ar_materials
 from licensing import model_access_status, project_supports_feature
 from localization import translate, translate_shown
-from models import ConversionJob, Model3D, Paper, ProjectAttachment, db
+from models import ConversionJob, Model3D, Paper, ProjectAttachment, TalkVersion, db
 from services.r2_mirror import ensure_local, mirror_delete, mirror_file
+from talk_versions import keep_before_editing
 from utils.security import require_model_editor
 
 logger = logging.getLogger(__name__)
@@ -590,7 +591,8 @@ def delete_talk_media(paths: list[str]) -> None:
 
 
 def _drop_unused_media(attachment: ProjectAttachment) -> None:
-    used = json.dumps(attachment.model_slides or {})
+    drafts = [version.talk for version in TalkVersion.query.filter_by(attachment_id=attachment.id)]
+    used = json.dumps([attachment.model_slides, drafts])
     old = time.time() - UNUSED_MEDIA_SECONDS
     unused = []
     for path in talk_media_paths(attachment.id):
@@ -866,6 +868,7 @@ def copy_talk(slug, attachment_id):
         slides = json.loads(used.replace(f'"talk_{talk.id}_', f'"talk_{copy.id}_'))
         if isinstance(slides, dict):
             slides.pop("share", None)
+            slides.pop("draft", None)  # drafts stay with the presentation they were made in
         copy.model_slides = slides or None
         db.session.commit()
     except (OSError, SQLAlchemyError):
@@ -945,8 +948,9 @@ def save_talk(slug, attachment_id):
     talk = _clean_for(attachment, payload, page_count, named)
     if talk is None:
         return jsonify({"ok": False, "error": "The slides are invalid."}), 400
-    share = _share_token(attachment)
-    attachment.model_slides = {**talk, "share": share} if share else talk
+    keep_before_editing(attachment, talk)
+    raw = attachment.model_slides if isinstance(attachment.model_slides, dict) else {}
+    attachment.model_slides = {**talk, **{key: raw[key] for key in ("share", "draft") if raw.get(key)}}
     title = payload.get("title")
     if isinstance(title, str) and title.strip():
         attachment.title = title.strip()[:300]

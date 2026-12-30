@@ -88,7 +88,7 @@
   "box-shadow:0 10px 30px rgba(17,24,39,.12);font-size:14px;line-height:1.45"
  ],
  "js/present-package.js": [
-  ".p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #edit-btn, #edit-panel, #rail, #talk-title",
+  ".p-back, .p-offline, #share-menu, #check-btn, #check-dialog, #share-dialog, #models-dialog, #versions-dialog, #remote-dialog, #audience, #edit-btn, #edit-panel, #rail, #talk-title",
   "<!doctype html>\\n{0}",
   "Content-Length",
   "Content-Security-Policy",
@@ -140,6 +140,11 @@
   "head style, head link[rel=\"stylesheet\"]",
   "style, link",
   "translate({0}px, {1}px)"
+ ],
+ "js/presenter-versions.js": [
+  "Content-Type",
+  "Enter",
+  "Escape"
  ],
  "js/presenter.js": [
   "#share-menu > summary",

@@ -783,3 +783,96 @@ def test_saved_copy_of_the_presenter_keeps_the_language_of_the_open_page(app, cl
         db.session.commit()
     html = client.get(base, headers={"Sec-Fetch-Dest": "empty", "Referer": f"http://localhost{base}"}).get_data(as_text=True)
     assert '"/static/js/presenter.js' in html and "/tr/static" not in html
+
+
+# --- drafts and versions (talk_versions.py) ----------------------------------
+
+def _slides_of(app, attachment_id):
+    with app.app_context():
+        return db.session.get(ProjectAttachment, attachment_id).model_slides
+
+
+def test_drafts_are_saved_opened_and_never_lose_work(app, client):
+    from models import TalkVersion
+
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    attachment = _attachment(app, paper_id)
+    base = f"/p/{slug}/materials/{attachment}/present"
+    _login(client)
+
+    def save(title):
+        assert client.post(f"{base}/slides", json={"deck": {}, "slides": [{"layout": "text", "title": title}]}).status_code == 200
+
+    assert client.post(f"{base}/versions", json={"name": "Empty"}).status_code == 400  # nothing on the slides yet
+    save("Short")
+    client.post(f"{base}/share", json={"on": True})
+    data = client.post(f"{base}/versions", json={"name": "  Short   talk "}).get_json()
+    short = data["versions"][0]
+    assert short["name"] == "Short talk" and short["open"] and not data["changed"]
+    share = _slides_of(app, attachment)["share"]
+
+    save("Long")
+    data = client.get(f"{base}/versions").get_json()
+    assert data["changed"] is True  # the draft itself did not change
+    data = client.post(f"{base}/versions/{short['id']}", json={"do": "open"}).get_json()
+    raw = _slides_of(app, attachment)
+    assert raw["slides"][0]["title"] == "Short" and raw["share"] == share and data["changed"] is False
+    kept = next(v for v in data["versions"] if v["auto"])  # "Long" was not saved anywhere: it was kept
+    with app.app_context():
+        assert db.session.get(TalkVersion, kept["id"]).talk["slides"][0]["title"] == "Long"
+        assert "share" not in db.session.get(TalkVersion, short["id"]).talk
+
+    data = client.post(f"{base}/versions/{kept['id']}", json={"do": "open"}).get_json()
+    assert _slides_of(app, attachment)["slides"][0]["title"] == "Long" and "draft" not in _slides_of(app, attachment)
+    assert len(data["versions"]) == 2  # "Short" is a draft already: no second copy
+    data = client.post(f"{base}/versions/{short['id']}", json={"do": "save"}).get_json()
+    assert next(v for v in data["versions"] if v["id"] == short["id"])["open"]
+    data = client.post(f"{base}/versions/{kept['id']}", json={"do": "rename", "name": "Long talk"}).get_json()
+    assert next(v for v in data["versions"] if v["id"] == kept["id"])["auto"] is False
+    data = client.post(f"{base}/versions/{short['id']}", json={"do": "delete"}).get_json()
+    assert [v["name"] for v in data["versions"]] == ["Long talk"] and _slides_of(app, attachment)["slides"]
+    assert client.post(f"{base}/versions/{kept['id']}", json={"do": "x"}).status_code == 400
+
+
+def test_a_new_round_of_editing_keeps_how_it_was(app, client):
+    from models import TalkVersion
+
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    attachment = _attachment(app, paper_id, _talk([{"layout": "text", "title": "Yesterday"}]))
+    base = f"/p/{slug}/materials/{attachment}/present"
+    _login(client)
+    for title in ("One", "Two", "Three"):  # one round
+        client.post(f"{base}/slides", json={"deck": {}, "slides": [{"layout": "text", "title": title}]})
+    with app.app_context():
+        only = TalkVersion.query.one()
+        assert only.auto and only.talk["slides"][0]["title"] == "Yesterday"
+    for n in range(14):
+        with app.app_context():
+            for version in TalkVersion.query:
+                version.saved_at -= timedelta(hours=1)
+            db.session.commit()
+        client.post(f"{base}/slides", json={"deck": {}, "slides": [{"layout": "text", "title": f"Round {n}"}]})
+    with app.app_context():
+        titles = [v.talk["slides"][0]["title"] for v in TalkVersion.query.order_by(TalkVersion.saved_at.desc())]
+    assert len(titles) == 10 and titles[0] == "Round 12"
+
+
+def test_drafts_keep_their_pictures_and_are_for_editors(app, client):
+    _, paper_id, slug = _make_model(app, with_glb=False)
+    attachment = _attachment(app, paper_id)
+    base = f"/p/{slug}/materials/{attachment}/present"
+    _login(client)
+    name = client.post(f"{base}/media", data={"file": (io.BytesIO(_png()), "a.png", "image/png")}).get_json()["name"]
+    client.post(f"{base}/slides", json={"deck": {}, "slides": [{"layout": "media", "title": "A", "media": name}]})
+    draft = client.post(f"{base}/versions", json={"name": "With picture"}).get_json()["versions"][0]
+    client.post(f"{base}/slides", json={"deck": {}, "slides": [{"layout": "text", "title": "No picture"}]})
+    path = os.path.join(app.config["PDF_FOLDER"], name)
+    os.utime(path, (1, 1))
+    client.get(base)
+    assert os.path.exists(path)  # only the draft uses it
+    with app.app_context():
+        create_user(email="other@example.com", username="Other")
+    stranger = app.test_client()
+    _login(stranger, "other@example.com")
+    assert stranger.get(f"{base}/versions").status_code in {403, 404}
+    assert stranger.post(f"{base}/versions/{draft['id']}", json={"do": "open"}).status_code in {403, 404}
