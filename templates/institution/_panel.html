@@ -43,7 +43,7 @@
         <strong>{{ _notice.title }}</strong>
         <p>{{ _notice.body }}</p>
       </div>
-      <a href="mailto:{{ config.CONTACT_EMAIL or 'info@academicar.com' }}?subject={{ ('AcademicAR contract: ' ~ institution.name)|urlencode }}" class="btn-secondary btn-compact">Contact AcademicAR</a>
+      <a href="mailto:{{ config.COMPANY_EMAIL }}?subject={{ ('AcademicAR contract: ' ~ institution.name)|urlencode }}" class="btn-secondary btn-compact">Contact AcademicAR</a>
     </div>
   {% endif %}
 

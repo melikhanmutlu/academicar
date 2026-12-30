@@ -9,6 +9,15 @@
   "[data-color-control], [data-color-input], [data-color-presets], [data-color-hex]",
   "[data-dropzone-input], input[type=\"file\"][name=\"file\"], input[type=\"file\"][name=\"model_file\"]"
  ],
+ "admin/base.html": [
+  "Escape",
+  "tbody tr",
+  "thead th"
+ ],
+ "admin/blog.html": [
+  ".admin-blog-form input[name=\"csrf_token\"]",
+  "{{ url_for(\"admin_blog_upload_image\") }}"
+ ],
  "base.html": [
   "(prefers-reduced-motion: reduce)",
   "0px 0px 8% 0px",
@@ -209,6 +218,7 @@
   "Invalid teaching material:",
   "Invalid {0} file:",
   "Kesit",
+  "Key",
   "Lax",
   "Linux",
   "Loading STL file...",

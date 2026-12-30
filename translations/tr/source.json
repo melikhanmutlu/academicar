@@ -78,5 +78,29 @@
    "content:\"Drop to add it to the slide\"",
    "content:\"Slayda eklemek için bırakın\""
   ]
+ ],
+ "admin/base.html": [
+  [
+   "/^actions?$/i",
+   "/^İşlem(ler)?$/"
+  ]
+ ],
+ "admin/traffic.html": [
+  [
+   "DisplayNames(['en']",
+   "DisplayNames(['tr']"
+  ]
+ ],
+ "admin/model_detail.html": [
+  [
+   "job.job_type|replace(\"_\", \" \")|title",
+   "job.job_type|replace(\"_\", \" \")|capitalize"
+  ]
+ ],
+ "institutional.html": [
+  [
+   "images/institutional/",
+   "images/institutional/tr/"
+  ]
  ]
 }

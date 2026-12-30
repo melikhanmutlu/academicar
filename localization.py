@@ -185,6 +185,7 @@ _FULL_MONTHS = dict(zip(
 ))
 _DATE_MDY = re.compile(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(.*)", re.S)
 _DATE_DMY = re.compile(r"(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})(.*)", re.S)
+_DATE_MD = re.compile(r"([A-Z][a-z]{2}) (\d{2})")
 _DATE_MY = re.compile(r"([A-Z][a-z]+) (\d{4})")
 
 
@@ -202,6 +203,9 @@ def _translate(text: str, strict: bool = False) -> str:
     if match := _DATE_DMY.fullmatch(text):
         if match[2] in _MONTHS:
             return f"{int(match[1])} {_MONTHS[match[2]]} {match[3]}{match[4]}"
+    if match := _DATE_MD.fullmatch(text):
+        if match[1] in _MONTHS:
+            return f"{int(match[2])} {_MONTHS[match[1]]}"
     if match := _DATE_MY.fullmatch(text):
         month = _FULL_MONTHS.get(match[1]) or _MONTHS.get(match[1])
         if month:
@@ -212,6 +216,8 @@ def _translate(text: str, strict: bool = False) -> str:
     for word in (text.split(" ")[0], ""):
         for _, regex, turkish in groups.get(word, ()):
             match = regex.fullmatch(text)
+            if match and not strict and any(re.search(r"[.!?] [A-Z]", value) for value in match.groups()):
+                continue  # two sentences joined; ``translate`` takes them one by one
             if match and strict and len(_LETTER.findall(_PLACEHOLDER.sub("", turkish))) < 20:
                 if not all(re.fullmatch(r"[\d.,]+", value) for value in match.groups()):
                     continue
@@ -639,7 +645,7 @@ class LocalizedEnvironment(Environment):
     turkish = None
 
     def _load_template(self, name, globals):
-        if isinstance(self.loader, _TurkishLoader) or language() != "tr" or name.startswith("admin/"):
+        if isinstance(self.loader, _TurkishLoader) or language() != "tr":
             return super()._load_template(name, globals)
         if self.turkish is None:
             self.turkish = self.overlay(loader=_TurkishLoader(self.loader))
@@ -672,7 +678,7 @@ def _takes_prefix(endpoint: str, values: dict) -> bool:
     if endpoint == "static":
         filename = values.get("filename") or ""
         return filename.endswith(".js") and filename in catalog()[1]
-    if endpoint in NEUTRAL_ENDPOINTS or endpoint in ENGLISH_ENDPOINTS or endpoint.startswith("admin"):
+    if endpoint in NEUTRAL_ENDPOINTS or endpoint in ENGLISH_ENDPOINTS:
         return False
     if endpoint in LEGAL_ENDPOINTS:
         return legal_pages_ready()
@@ -760,7 +766,7 @@ def init_localization(app: Flask) -> None:
         if request.environ.get("academicar.lang") != "tr" or request.method != "GET" or not request.endpoint:
             return None
         if request.endpoint in LEGAL_ENDPOINTS and not legal_pages_ready() or (
-            request.endpoint in ENGLISH_ENDPOINTS or request.endpoint.startswith("admin")
+            request.endpoint in ENGLISH_ENDPOINTS
         ):
             return redirect(switch_url("en"))
         return None

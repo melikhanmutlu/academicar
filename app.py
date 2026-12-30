@@ -6206,7 +6206,7 @@ def register_routes(app: Flask) -> None:
                 return redirect(url_for("contact"))
             from utils.email import send_email
 
-            recipient = current_app.config.get("CONTACT_EMAIL") or "info@academicar.com"
+            recipient = current_app.config.get("CONTACT_EMAIL") or "info.yolmed@gmail.com"
             send_email(
                 recipient,
                 "AcademicAR contact form",
@@ -6276,7 +6276,7 @@ def register_routes(app: Flask) -> None:
                 return page(inquiry=inquiry)
             from utils import email as email_utils
 
-            recipient = current_app.config.get("CONTACT_EMAIL") or "info@academicar.com"
+            recipient = current_app.config.get("CONTACT_EMAIL") or "info.yolmed@gmail.com"
             delivered = email_utils.send_email(
                 recipient,
                 "AcademicAR görüşme talebi (/tanitim)" if turkish else "AcademicAR institutional inquiry",
@@ -11398,7 +11398,7 @@ def register_routes(app: Flask) -> None:
             doi = query
             doi = re.sub(r'^(https?://)?(dx\.)?doi\.org/', '', doi, flags=re.IGNORECASE)
             url = f"https://api.crossref.org/works/{urllib.parse.quote(doi)}"
-            headers = {"User-Agent": f"AcademicAR/1.0 (mailto:{current_app.config.get('CONTACT_EMAIL', 'info@academicar.com')})"}
+            headers = {"User-Agent": f"AcademicAR/1.0 (mailto:{current_app.config.get('CONTACT_EMAIL', 'info.yolmed@gmail.com')})"}
             req = urllib.request.Request(url, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=5) as response:
@@ -11450,7 +11450,7 @@ def register_routes(app: Flask) -> None:
 
         elif is_pmid:
             url = f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id={query}&retmode=json"
-            req = urllib.request.Request(url, headers={"User-Agent": f"AcademicAR/1.0 (mailto:{current_app.config.get('CONTACT_EMAIL', 'info@academicar.com')})"})
+            req = urllib.request.Request(url, headers={"User-Agent": f"AcademicAR/1.0 (mailto:{current_app.config.get('CONTACT_EMAIL', 'info.yolmed@gmail.com')})"})
             try:
                 with urllib.request.urlopen(req, timeout=5) as response:
                     if response.status == 200:

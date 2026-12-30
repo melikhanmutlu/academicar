@@ -193,6 +193,8 @@
   <a href="{{ url_for('dashboard') }}">&larr; Back to site dashboard</a>
   <div class="admin-sidebar-foot-links">
     <a href="{{ url_for('profile') }}">Profile</a>
+    {% set other_language = 'en' if site_language == 'tr' else 'tr' %}
+    <a href="{{ switch_url(other_language) }}" lang="{{ other_language }}" hreflang="{{ other_language }}" data-site-language="{{ other_language }}">{{ 'English' if other_language == 'en' else 'Türkçe' }}</a>
     <form method="POST" action="{{ url_for('auth.logout') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit">Log out</button>

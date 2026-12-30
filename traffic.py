@@ -136,7 +136,7 @@ def clean_path(raw: str | None) -> str | None:
     path = raw.split("?", 1)[0].split("#", 1)[0]
     if len(path) > 1:
         path = path.rstrip("/")
-    if path.startswith(_SKIPPED_PREFIXES):
+    if path.removeprefix("/tr").startswith(_SKIPPED_PREFIXES):
         return None
     return path[:MAX_PATH]
 

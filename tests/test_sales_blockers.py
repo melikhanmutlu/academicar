@@ -42,4 +42,4 @@ def test_sitemap_skips_projects_whose_models_all_expired(client):
 def test_medical_wording_and_sales_address(client):
     for path in ("/", "/institutional"):
         assert "surgical planning" not in client.get(path).get_data(as_text=True).lower(), path
-    assert "info@yolmed.com" in client.get("/institutional").get_data(as_text=True)
+    assert "info.yolmed@gmail.com" in client.get("/institutional").get_data(as_text=True)

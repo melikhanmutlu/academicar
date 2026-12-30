@@ -6,6 +6,61 @@
   "Decline": "Reddet",
   "We use Google Analytics to see which pages help researchers most. Nothing is shared for advertising. <1>Privacy</1>": "Araştırmacıların en çok hangi sayfalardan yararlandığını görmek için Google Analytics kullanıyoruz. Reklam amacıyla hiçbir veri paylaşmıyoruz. <1>Gizlilik</1>"
  },
+ "admin/access.html": {
+  "Disable this QR link? Printed posters and slides that use it will show a &quot;Link disabled&quot; page until it is turned back on.": "Bu karekod bağlantısı kapatılsın mı? Karekodu taşıyan basılı posterler ve slaytlar, bağlantı yeniden açılana kadar &quot;Bağlantı kapalı&quot; sayfasını gösterir."
+ },
+ "admin/annotations.html": {
+  "Delete annotation “": "Etiket kalıcı olarak silinsin mi: “",
+  "” permanently?": "”?"
+ },
+ "admin/backups.html": {
+  "Delete this archive permanently{% if backup_offsite %}, here and offsite{% endif %}?": "Bu arşiv{% if backup_offsite %} hem buradan hem uzak depodan{% endif %} kalıcı olarak silinsin mi?"
+ },
+ "admin/blog.html": {
+  "\" permanently? Built-in posts will not come back.": "\"? Hazır gelen yazılar geri gelmez.",
+  "Choose a file first.": "Önce bir dosya seçin.",
+  "Delete \"": "Yazı kalıcı olarak silinsin mi: \"",
+  "Inserted": "Eklendi",
+  "Upload failed.": "Yükleme başarısız.",
+  "Uploading…": "Yükleniyor…"
+ },
+ "admin/content.html": {
+  "Mark this project deleted? Its pages, models and QR codes go offline for visitors.": "Bu proje silinmiş olarak işaretlensin mi? Sayfaları, modelleri ve karekodları ziyaretçilere kapanır."
+ },
+ "admin/institution_detail.html": {
+  "End access now? Every model funded by this institution goes offline immediately and the institution is suspended (no new funded uploads).": "Erişim hemen kapatılsın mı? Bu kurumun karşıladığı bütün modeller hemen yayından kalkar ve kurum askıya alınır (yeni kurumsal yükleme yapılamaz).",
+  "Remove this member? Their already-funded models keep institutional access.": "Bu üye çıkarılsın mı? Karşılanmış modelleri kurumsal erişimini korur."
+ },
+ "admin/jobs.html": {
+  "Cancel this queued job?": "Sıradaki bu iş iptal edilsin mi?"
+ },
+ "admin/model_detail.html": {
+  "Saving a license resets the access window to the plan duration. Continue?": "Lisans kaydedilince erişim süresi planın süresine göre baştan başlar. Devam edilsin mi?"
+ },
+ "admin/models.html": {
+  "Queue preview re-renders for up to 100 models not rendered in the last 24 hours (overwrites existing posters)?": "Son 24 saatte görseli üretilmemiş en fazla 100 model için önizleme yeniden üretilsin mi (var olan görsellerin üzerine yazılır)?",
+  "Queue preview renders for up to 100 legacy models without a poster?": "Önizleme görseli olmayan en fazla 100 eski model için görsel üretimi sıraya alınsın mı?"
+ },
+ "admin/revenue.html": {
+  "Delete ALL {{ payment_counts.get('pending', 0) }} pending payment record(s)? Paid, refunded, and failed records are kept. This cannot be undone.": "Bekleyen {{ payment_counts.get('pending', 0) }} ödeme kaydının HEPSİ silinsin mi? Ödenmiş, iade edilmiş ve başarısız kayıtlar kalır. Bu işlem geri alınamaz.",
+  "Delete this payment record permanently?": "Bu ödeme kaydı kalıcı olarak silinsin mi?",
+  "Mark this payment refunded? The license it granted is revoked (the model falls back to another paid payment, or to the Free plan).": "Bu ödeme iade edildi olarak işaretlensin mi? Verdiği lisans geri alınır (model ödenmiş başka bir ödemeye ya da Ücretsiz plana döner).",
+  "This is a {{ payment.status }} payment: deleting it removes it from revenue totals and exports, and does not change the license it granted. Delete permanently?": "Bu ödemenin durumu: {{ payment.status|tr }}. Silinirse gelir toplamlarından ve dışa aktarımlardan çıkar, verdiği lisans değişmez. Kalıcı olarak silinsin mi?"
+ },
+ "admin/traffic.html": {
+  "page views": "sayfa görüntüleme"
+ },
+ "admin/user_detail.html": {
+  "Deactivate this account? The user will be logged out and unable to sign in.": "Bu hesap devre dışı bırakılsın mı? Kullanıcının oturumu kapanır ve giriş yapamaz.",
+  "Give this user full admin access to every account, payment and setting?": "Bu kullanıcıya bütün hesaplara, ödemelere ve ayarlara tam yönetici erişimi verilsin mi?"
+ },
+ "admin/users.html": {
+  "Delete selected (": "Seçilenleri sil (",
+  "Give this user full admin access to every account, payment and setting?": "Bu kullanıcıya bütün hesaplara, ödemelere ve ayarlara tam yönetici erişimi verilsin mi?",
+  "Permanently delete the": "Seçilen",
+  "Permanently delete this user and ALL of their publications, models, and files? This cannot be undone. Payment records are kept but anonymized.": "Bu kullanıcı ile BÜTÜN yayınları, modelleri ve dosyaları kalıcı olarak silinsin mi? Bu işlem geri alınamaz. Ödeme kayıtları kişisel bilgileri çıkarılarak saklanır.",
+  "selected users and ALL of their projects, models and files? Admin accounts are skipped. This cannot be undone.": "kullanıcı ile BÜTÜN projeleri, modelleri ve dosyaları kalıcı olarak silinsin mi? Yönetici hesapları atlanır. Bu işlem geri alınamaz."
+ },
  "base.html": {
   "Dismiss message": "Mesajı kapat",
   "Interactive 3D models, augmented reality, and QR codes for academic publications, theses, and posters.": "Akademik yayınlar, tezler ve posterler için etkileşimli 3D modeller, artırılmış gerçeklik ve karekodlar."

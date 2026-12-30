@@ -148,3 +148,27 @@ def test_placeholders_match_in_every_translation():
             wanted, given = (set(re.findall(r"\{\d+\}", value)) for value in (english, turkish))
             assert given <= wanted, english
             assert sorted(re.findall(r"</?\d+/?>", english)) == sorted(re.findall(r"</?\d+/?>", turkish)), english
+
+
+def test_admin_panel_has_a_turkish_version(client, app):
+    register(client)
+    with app.app_context():
+        user = User.query.first()
+        user.is_admin = True
+        db.session.commit()
+    assert client.get("/admin").status_code == 200
+    page = client.get("/tr/admin").get_data(as_text=True)
+    assert "Genel durum" in page and 'href="/admin" lang="en"' in page
+    assert 'href="/tr/admin/users"' in page
+
+
+def test_institutional_page_shows_turkish_screenshots(client):
+    assert "images/institutional/tr/panel-overview.webp" in client.get("/tr/institutional").get_data(as_text=True)
+    assert "institutional/tr/" not in client.get("/institutional").get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path", ["/privacy", "/data-protection", "/institutional", "/tanitim", "/icerikler"])
+def test_pages_show_the_working_address(client, path):
+    page = client.get(path).get_data(as_text=True)
+    assert "info.yolmed@gmail.com" in page
+    assert "@academicar.com" not in page.lower() and "@yolmed.com" not in page

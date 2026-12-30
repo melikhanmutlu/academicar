@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 
 from localization import CATALOG_DIR, Translator, _has_words, catalog  # noqa: E402
 
-SKIP = ("admin/", "home_designs/b", "home_designs/c", "home_designs/d", "home_designs/e", "home_designs/index",
+SKIP = ("home_designs/b", "home_designs/c", "home_designs/d", "home_designs/e", "home_designs/index",
         "landing.html", "tanitim.html", "icerikler.html", "blog_list.html", "blog_post.html", "demo_dashboard_admin")
 SCRIPTS = ("js/chunked-upload.js", "js/powerpoint-download.js", "js/present-package.js", "js/presenter-check.js",
            "js/presenter-edit.js", "js/presenter-pdf.js", "js/presenter-stage.js", "js/presenter.js")
@@ -160,7 +160,7 @@ def python_strings(path):
             called = ast.unparse(node.func)
             if re.search(r"logger|log_audit|update_status|limiter|track_event|text$|execute|re\.|\.get$|getattr|add_argument|RuntimeError|_ga_event", called):
                 skipped.update(id(child) for child in ast.walk(node))
-        if isinstance(node, ast.FunctionDef) and re.match(r"_?admin_|ensure_sqlite|run_scheduled|init_error", node.name):
+        if isinstance(node, ast.FunctionDef) and re.match(r"ensure_sqlite|run_scheduled|init_error", node.name):
             skipped.update(id(child) for child in ast.walk(node))
         if isinstance(node, ast.JoinedStr):
             skipped.update(id(child) for child in ast.walk(node) if child is not node)

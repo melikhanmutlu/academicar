@@ -6,7 +6,7 @@
 {% block og_description %}BT, MR ya da segmentasyondan hazırladığınız modeli kongre sunumunuza, posterinize, tezinize veya dersinize ekleyin.{% endblock %}
 {% block og_image %}{{ public_url('static', filename='images/tip/kongre.webp') }}{% endblock %}
 
-{% set sales_email = config.get('INSTITUTIONAL_EMAIL') or config.get('CONTACT_EMAIL') or 'info@academicar.com' %}
+{% set sales_email = config.get('INSTITUTIONAL_EMAIL') or config.get('CONTACT_EMAIL') or 'info.yolmed@gmail.com' %}
 {% macro usd(value) %}{{ ('%.2f'|format(value)).replace('.', ',') }} dolar{% endmacro %}
 
 {% block head %}

@@ -630,6 +630,8 @@ def pop_ga_events() -> list[dict]:
 
 
 def ga_content_group(path: str) -> str:
+    if path == "/tr" or path.startswith("/tr/"):
+        path = path[3:] or "/"
     if path == "/":
         return "home"
     for prefix, group in (
