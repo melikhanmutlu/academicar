@@ -23,4 +23,4 @@ Append `?t=12.5` to either page URL to preview a single frame.
 `PAGE='reel.html?lang=tr'` renders the Turkish showreel (texts in `TRTX`, `reel.js`; copy the
 `latin-ext` font files too). `static/videos/home/tr/*.mp4` are cut from it at 30 fps: layers 603-716,
 measure 933-1046, scenes 1158-1241, slice 1248-1361, figure 1368-1451.
-The Turkish cut opens with the logo; `CUT=tr python3 music2.py` writes its soundtrack.
+Both cuts open with the logo; `CUT=tr python3 music2.py` writes the Turkish soundtrack.

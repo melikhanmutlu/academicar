@@ -7,13 +7,12 @@ SR, DUR, B = 44100, 60.0, 0.5
 N = int(SR * (DUR + 3))
 L = np.zeros(N); R = np.zeros(N)
 rng = np.random.default_rng(9)
-TR = os.environ.get('CUT') == 'tr'  # the Turkish cut opens with the logo (8-11 s), has its own hook
-SKIP = [23.5, 28.5, 35.5, 54.5]  # and skips these beats; same map as source() in reel.js
+TR = os.environ.get('CUT') == 'tr'  # the Turkish cut has its own hook
+SKIP = [23.5, 28.5, 35.5, 54.5]  # the film opens with the logo (8-11 s) and skips these beats; same map as source() in reel.js
 
 
 def out(t):
-    """Where a moment of the English cut lands in this one; None when it is skipped."""
-    if not TR: return t
+    """Where a moment of the original timeline lands in the film; None when it is skipped."""
     if t < 8: return t + 5
     if t < 11: return t - 8
     if any(a <= t < a + B for a in SKIP): return None
@@ -82,7 +81,7 @@ add(m, boom(0.8, 2.0)); add(m, chime([81, 88, 93], 0.05)); add(m, riser(2 - m, 0
 # ---- grooves
 def groove(a, b, hats16=False, clapOn=True, kickAll=True, bassOn=True):
     a, b = out(a), out(b - 0.01) + 0.01
-    if a < 3 and TR: b = 5.0  # the logo is held
+    if a < 3: b = 5.0  # the logo is held
     t = a
     while t < b - 1e-3:
         bi = int(round((t - a) / B))
@@ -103,8 +102,8 @@ for i in range(16): add(8.0 + 0.04 * i + 0.4, pluck(69 + [0, 3, 7, 10, 12][i % 5
 add(9.0, boom(0.6, 1.5)); add(9.0, chime([76, 81, 88], 0.05))
 for i in range(10): add(9.6 + i * 0.125, pluck([81, 84, 88, 91, 93, 96, 93, 91, 88, 93][i], 0.04))
 groove(9.0, 11.0, clapOn=False, kickAll=False)
-add(10.0, pad([57, 64, 69], 3.0 if TR else 4.0, 0.015))
-if TR: put(4.0, riser(1.0, 0.08))
+add(10.0, pad([57, 64, 69], 3.0, 0.015))
+put(4.0, riser(1.0, 0.08))
 # ---- QR 11–14
 groove(11.0, 13.0, hats16=True)
 for i in range(16): add(13.0 + i * (1 / 16), clap(0.05 + 0.012 * i))
@@ -147,7 +146,7 @@ add(51.0, riser(1.0, 0.1))
 # ---- montage 52–56
 groove(52.0, 56.0, hats16=True)
 for i in range(16): add(52.0 + i * 0.25, stab([m + 12 for m in PROG[chord(52 + i * 0.25)]], 0.045), pan=0.3 if i % 2 else -0.3)
-add(54.0, riser(1.5 if TR else 2.0, 0.16))
+add(54.0, riser(1.5, 0.16))
 # ---- end 56–60
 add(56.0, boom(0.85, 3.5)); add(56.0, pad([45, 57, 60, 64, 71], 3.0, 0.022)); add(56.0, chime([69, 76, 81, 88], 0.05, 3.5))
 add(57.0, pluck(93, 0.04, 1.0)); add(58.0, pluck(88, 0.03, 1.0))

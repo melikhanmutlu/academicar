@@ -7,7 +7,7 @@ const BEAT = 0.5;
 /* ?lang=tr renders the Turkish cut; _('…') looks a line up and falls back to the English one. */
 const TR = new URLSearchParams(location.search).get('lang') === 'tr';
 const TRTX = {
-  'Interactive 3D &amp; AR for research.': 'Akademik içerikli 3 boyutlu modellerin yayın ve sunum platformu', '· stable QR': '· karekodunuz hiç değişmez',
+  'The publishing and presentation platform for academic 3D models': 'Akademik içerikli 3 boyutlu modellerin yayın ve sunum platformu', '· stable QR': '· karekodunuz hiç değişmez',
   VIEWER: 'GÖRÜNTÜLEYİCİ', 'Orbit.': 'Döndürün.', '360° in any browser. No login, no app.': 'Tarayıcıda açılır. Üyelik de uygulama da gerekmez.', 'ORBIT ORBIT': '360° 360°',
   'Layers.': 'Katmanlar.', 'Explode, X-ray, recolour — every part, its own layer.': 'Parçaları ayırın, saydamlaştırın, renklendirin.',
   Calcaneus: 'Kalkaneus', 'Lateral plate': 'Lateral plak', 'Screws ×4': 'Vidalar ×4', on: 'açık',
@@ -289,7 +289,7 @@ sec(8, 14, (l, c) => {
     // 16 squares fly in → tile → wordmark
     const tileK = E.out5(P(l, 1.0, 1.3)), mv = E.io(P(l, 1.5, 2.0));
     const tw = 300, word = 'AcademicAR', fs = 190;
-    const total = tw + 50 + 1060, sx = (1920 - total) / 2;
+    const total = tw + 50 + 1186, sx = (1920 - total) / 2;
     const tx = lerp(960 - tw / 2, sx, mv), ty = 540 - tw / 2 - 10;
     let h = '';
     for (let i = 0; i < 16; i++) {
@@ -306,7 +306,7 @@ sec(8, 14, (l, c) => {
       return `<span style="display:inline-block;color:${i >= 8 ? C.o : C.g};${tr({ y: (1 - k) * -260, o: P(l, 1.6 + i * 0.125, 1.65 + i * 0.125) })}">${ch}</span>`;
     }).join('');
     h += `<div class="big" style="position:absolute;left:${sx + tw + 50}px;top:${ty + 52}px;font-size:${fs}px;line-height:1">${letters}</div>`;
-    h += `<div style="position:absolute;left:0;right:0;top:${ty + tw + 70}px;text-align:center;font:500 40px/1 Int;color:#4d4d4d;${tr(inn(l, TR ? 1.9 : 2.4, 0.4))}">${_('Interactive 3D &amp; AR for research.')}</div>`;
+    h += `<div style="position:absolute;left:0;right:0;top:${ty + tw + 70}px;text-align:center;font:500 40px/1 Int;color:#4d4d4d;${tr(inn(l, 1.9, 0.4))}">${_('The publishing and presentation platform for academic 3D models')}</div>`;
     c.ui = h + ring(960, 540, P(l, 1.0, 1.7), C.o, 600);
   } else {
     if (!QR) return;
@@ -560,7 +560,7 @@ function wipe(t) {
   });
   return h;
 }
-// The Turkish cut opens with the logo (8-11 s, held for two more) and skips one beat in four scenes. Same map in music2.py.
+// The film opens with the logo (8-11 s, held for two more) and skips one beat in four scenes. Same map in music2.py.
 const SKIP = [23.5, 28.5, 35.5, 54.5];
 function source(t) {
   if (t < 5) return 8 + Math.min(t, 2.999);
@@ -570,8 +570,8 @@ function source(t) {
   return t;
 }
 async function update(t) {
-  const drift = TR && t < 5 ? 1 + 0.03 * E.io(P(t, 2.6, 5)) : 1;
-  if (TR) t = source(t);
+  const drift = t < 5 ? 1 + 0.03 * E.io(P(t, 2.6, 5)) : 1;
+  t = source(t);
   const c = ctx();
   for (const s of SEC) if (t >= s.a && t < s.b) { s.fn(t - s.a, c, t); break; }
   if (t >= DUR) SEC[SEC.length - 1].fn(t - 56, c, t);
