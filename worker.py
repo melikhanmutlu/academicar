@@ -18,6 +18,8 @@ from app import (
     sweep_orphaned_temp_artifacts,
     warn_if_storage_low,
 )
+from geoip import refresh_geoip_databases
+from search_console import refresh_search_console
 from talk_import import read_next_insert
 
 
@@ -149,6 +151,16 @@ def main() -> None:
                     warn_if_storage_low(app)
             except Exception:
                 app.logger.exception("Unexpected error checking storage space")
+            try:
+                with app.app_context():
+                    refresh_geoip_databases()
+            except Exception:
+                app.logger.exception("Unexpected error updating the GeoIP databases")
+            try:
+                with app.app_context():
+                    refresh_search_console()
+            except Exception:
+                app.logger.exception("Unexpected error fetching Search Console totals")
         if not processed and time.monotonic() - last_backup_check >= backup_check_interval:
             # Daily archive + manual "Create backup now" requests (zipping the
             # database and every stored file must stay out of web requests).

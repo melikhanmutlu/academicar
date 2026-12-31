@@ -99,6 +99,10 @@ class Config:
     # Optional MaxMind GeoLite2-Country database for the Insights "Countries"
     # card when the site is not behind Cloudflare (which sends CF-IPCountry).
     GEOIP_DB_PATH = os.environ.get("GEOIP_DB_PATH")
+    # Search Console totals on the Traffic page (search_console.py): a service
+    # account's JSON key (raw or base64) with access to the property.
+    GSC_SERVICE_ACCOUNT_JSON = os.environ.get("GSC_SERVICE_ACCOUNT_JSON")
+    GSC_SITE_URL = os.environ.get("GSC_SITE_URL", "https://academicar.com/")
 
     # Runtime folders. Railway filesystem is ephemeral; use external object
     # storage before relying on these paths for long-lived production files.
@@ -119,6 +123,9 @@ class Config:
     # them is submitted. Also outside UPLOAD_FOLDER, so backups never include a
     # half-finished upload; medical inputs use MEDICAL_STAGING_FOLDER instead.
     UPLOAD_STAGING_FOLDER = runtime_folder("UPLOAD_STAGING_FOLDER", "upload_staging", _runtime_base)
+    # DB-IP lite databases for visitor country/city (geoip.py); the worker
+    # downloads them monthly, so they stay out of backups.
+    GEOIP_FOLDER = runtime_folder("GEOIP_FOLDER", "geoip", _runtime_base)
 
     # S3-compatible mirror (best-effort backup). Silently disabled if unset.
     # Works with Cloudflare R2 (set R2_ACCOUNT_ID) or any S3 provider such as

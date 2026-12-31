@@ -9341,6 +9341,20 @@ body.project-detail-page { overflow-x: clip; }
 .traffic-path { color: var(--color-midnight-graphite); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
 .traffic-path:hover { text-decoration: underline; text-underline-offset: 3px; }
 .traffic-utm { display: block; color: var(--color-silver-ash); font-size: 12px; }
+.traffic-place { margin-left: 4px; color: var(--color-silver-ash); font-size: 12px; }
+.traffic-stack { display: grid; gap: 20px; align-content: start; }
+.traffic-wide .ins-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.traffic-foot { margin: 12px 0 0; color: var(--color-silver-ash); font-size: 12px; }
+.traffic-foot a { color: inherit; }
+.traffic-page > .traffic-foot { margin: 0 0 8px; }
+.traffic-gsc-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.traffic-gsc-grid span { display: block; color: var(--color-silver-ash); font-size: 12px; }
+.traffic-gsc-grid strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 600; color: var(--color-midnight-graphite); }
+.traffic-gsc-note { margin: 14px 0 0; color: var(--color-silver-ash); font-size: 12px; }
+@media (max-width: 760px) {
+  .traffic-gsc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .traffic-wide .ins-rows { grid-template-columns: 1fr; }
+}
 @media (max-width: 720px) {
   /* Stay a compact table on phones instead of the stacked .ins-table cards. */
   .traffic-table { display: table; }

@@ -31,6 +31,8 @@ def app():
             "PDF_FOLDER": str(pdf_dir.resolve()),
             "BLOG_IMAGE_FOLDER": str(blog_image_dir.resolve()),
             "INSTITUTION_LOGO_FOLDER": str(institution_logo_dir.resolve()),
+            "GEOIP_FOLDER": str((base_dir / "geoip").resolve()),
+            "GSC_SERVICE_ACCOUNT_JSON": None,
             "SECRET_KEY": "test-secret",
             "UPLOAD_RATE_LIMIT_COUNT": 1000,
             # Tests must not depend on the free space of the machine running them.

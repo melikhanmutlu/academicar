@@ -713,8 +713,20 @@ class PageView(db.Model):
     utm_medium = db.Column(db.String(120), nullable=True)
     utm_campaign = db.Column(db.String(120), nullable=True)
     country_code = db.Column(db.String(2), nullable=True)
+    city = db.Column(db.String(80), nullable=True)
     device_type = db.Column(db.String(16), nullable=True)
     signed_in = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class SearchConsoleDay(db.Model):
+    """Google Search Console totals for one day (``search_console.py``)."""
+    __tablename__ = "search_console_days"
+
+    day = db.Column(db.Date, primary_key=True)
+    clicks = db.Column(db.Integer, nullable=False, default=0)
+    impressions = db.Column(db.Integer, nullable=False, default=0)
+    position = db.Column(db.Float, nullable=True)
+    fetched_at = db.Column(db.DateTime, nullable=True)
 
 
 class BlogPost(db.Model):

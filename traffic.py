@@ -19,8 +19,10 @@ from flask import current_app, request, session
 from flask_login import current_user
 from sqlalchemy import func
 
+import geoip
 from analytics import _internal_hosts, _request_country, device_type, ga_content_group
 from models import Model3D, PageView, Paper, db
+from search_console import search_console_summary
 
 QR_SESSION_KEY = "pv_qr"
 DEDUP_SECONDS = 30
@@ -34,9 +36,15 @@ _SKIPPED_PREFIXES = (
 _BOT_RE = re.compile(
     r"bot|crawl|spider|slurp|scrape|headless|lighthouse|pagespeed|preview|monitor|uptime|"
     r"facebookexternalhit|embedly|curl|wget|python|httpx|java/|go-http|okhttp|phantom|"
-    r"selenium|playwright|puppeteer",
+    r"selenium|playwright|puppeteer|claude-|anthropic|chatgpt-user|perplexity-user|meta-external",
     re.I,
 )
+_CHROME_RE = re.compile(r"Chrome/(\d+)\.")
+# Chrome 138 came out on 2025-06-24 and a new major version follows every four
+# weeks. People's browsers update themselves; a "Chrome" two years behind is
+# almost always a script with a copied user agent.
+_CHROME_BASE = (date(2025, 6, 24), 138)
+_CHROME_STALE_VERSIONS = 30
 
 # (domain suffix, source label, channel). First match wins, so the more
 # specific hosts (gemini.google.com) come before the general ones (google.).
@@ -112,8 +120,15 @@ def classify_source(referrer_host: str | None, utm: dict, from_qr: bool = False)
     return "Direct", "Direct"
 
 
-def is_bot(user_agent: str | None) -> bool:
-    return not user_agent or bool(_BOT_RE.search(user_agent))
+def is_bot(user_agent: str | None, today: date | None = None) -> bool:
+    if not user_agent or _BOT_RE.search(user_agent):
+        return True
+    chrome = _CHROME_RE.search(user_agent)
+    if chrome and "Edg/" not in user_agent and "OPR/" not in user_agent:
+        today = today or datetime.now(UTC).date()
+        expected = _CHROME_BASE[1] + (today - _CHROME_BASE[0]).days // 28
+        return int(chrome[1]) < expected - _CHROME_STALE_VERSIONS
+    return False
 
 
 def daily_visitor_hash(day: date | None = None) -> str:
@@ -158,6 +173,9 @@ def record_page_view(payload: dict) -> str:
         return "bot"
     if current_user.is_authenticated and getattr(current_user, "is_admin", False):
         return "admin"
+    place = geoip.lookup(request.remote_addr, request.user_agent.string)
+    if place["hosting"]:
+        return "hosting"
     path = clean_path(payload.get("p"))
     if not path:
         return "path"
@@ -186,7 +204,7 @@ def record_page_view(payload: dict) -> str:
     channel = source = None
     if is_entry:
         channel, source = classify_source(None if internal else referrer_host, utm, from_qr)
-    country = _request_country()
+    country = (request.headers.get("CF-IPCountry") or "").upper() or place["country"] or _request_country()
     db.session.add(PageView(
         occurred_at=now,
         path=path,
@@ -200,6 +218,7 @@ def record_page_view(payload: dict) -> str:
         utm_medium=utm.get("medium"),
         utm_campaign=utm.get("campaign"),
         country_code=country if len(country) == 2 and country.isalpha() else None,
+        city=place["city"] or None,
         device_type=device_type(),
         signed_in=bool(current_user.is_authenticated),
     ))
@@ -235,9 +254,10 @@ def _grouped(query, column, limit: int | None = 10) -> list[dict]:
     return [{"label": label, "visitors": int(v or 0), "views": int(n or 0)} for label, v, n in rows.all()]
 
 
-def _with_share(rows: list[dict], total: int) -> list[dict]:
+def _with_share(rows: list[dict], total: int, key: str = "visitors") -> list[dict]:
     for row in rows:
-        row["pct"] = round(row["visitors"] / total * 100, 1) if total else 0
+        row["count"] = row[key]
+        row["pct"] = round(row[key] / total * 100, 1) if total else 0
     return rows
 
 
@@ -329,12 +349,30 @@ def traffic_snapshot(days: int = 30, now: datetime | None = None) -> dict:
     for row in sections:
         row["label"] = _SECTION_LABELS.get(row["label"] or "other", (row["label"] or "Other").title())
 
-    entry_visitors = _uniques(entries)
-    channels = _with_share(_grouped(entries, PageView.channel, limit=None), entry_visitors)
-    sources = _with_share(_grouped(entries, PageView.source, limit=10), entry_visitors)
-    countries = _with_share(
-        [r for r in _grouped(current, PageView.country_code, limit=None) if r["label"]][:10], visitors
+    # A visit has one channel and one source, so these shares add up to 100.
+    channels = _with_share(_grouped(entries, PageView.channel, limit=None), visits, key="views")
+    sources = _with_share(_grouped(entries, PageView.source, limit=10), visits, key="views")
+    country_rows = _grouped(current, PageView.country_code, limit=None)
+    countries = _with_share([r for r in country_rows if r["label"]][:10], visitors)
+    located = sum(r["visitors"] for r in country_rows if r["label"])
+    city_rows = (
+        current.filter(PageView.city.isnot(None))
+        .with_entities(PageView.city, PageView.country_code, func.count(func.distinct(PageView.visitor_hash)))
+        .group_by(PageView.city, PageView.country_code)
+        .order_by(func.count(func.distinct(PageView.visitor_hash)).desc())
+        .limit(10)
+        .all()
     )
+    cities = _with_share(
+        [{"label": c, "country": cc, "visitors": int(v or 0)} for c, cc, v in city_rows], visitors
+    )
+    google_by_day = {
+        date.fromisoformat(str(d)[:10]): int(n or 0)
+        for d, n in entries.filter(PageView.source == "Google")
+        .with_entities(func.date(PageView.occurred_at), func.count(PageView.id))
+        .group_by(func.date(PageView.occurred_at))
+        .all()
+    }
     devices = _with_share(_grouped(current, PageView.device_type, limit=None), visitors)
     campaign_rows = (
         entries.filter(PageView.utm_campaign.isnot(None))
@@ -377,6 +415,9 @@ def traffic_snapshot(days: int = 30, now: datetime | None = None) -> dict:
         "channels": channels,
         "sources": sources,
         "countries": countries,
+        "unlocated_visitors": max(visitors - located, 0),
+        "cities": cities,
+        "search_console": search_console_summary(first_day, now.date(), google_by_day),
         "devices": devices,
         "campaigns": campaigns,
         "has_data": bool(views),

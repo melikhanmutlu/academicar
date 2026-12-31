@@ -8,13 +8,33 @@
   <p class="traffic-note">
     <span class="traffic-live"><i aria-hidden="true"></i><strong>{{ t.live }}</strong> on the site now</span>
     <span><strong>{{ t.today_visitors }}</strong> today</span>
+    <span>Bots, scripts and data-centre networks are not counted.</span>
   </p>
 
   <section class="ins-kpis">
-    {{ kpi('Unique visitors', t.visitors, none, none, none, t.days) }}
-    {{ kpi('Visits', t.visits, none, none, none, t.days) }}
-    {{ kpi('Page views', t.views, none, none, none, t.days) }}
+    {{ kpi('Unique visitors', t.visitors, 'Counted once per day', t.changes.visitors, t.visitors, t.days, sub_title='Nothing is stored on the visitor’s device, so someone who comes back on another day counts again.') }}
+    {{ kpi('Visits', t.visits, none, t.changes.visits, t.visits, t.days) }}
+    {{ kpi('Page views', t.views, none, t.changes.views, t.views, t.days) }}
     {{ kpi('Pages per visit', (t.pages_per_visit if t.pages_per_visit is not none else '—'), none, none, none, t.days) }}
+  </section>
+
+  {% set sc = t.search_console %}
+  <section class="ins-card traffic-gsc">
+    <div class="ins-card-head"><h2>Google Search Console</h2>{% if sc and sc.last_day %}<span class="traffic-gsc-when">Up to {{ sc.last_day.strftime('%b %d') }}</span>{% endif %}</div>
+    {% if sc and sc.last_day %}
+      <div class="traffic-gsc-grid">
+        <div><span>Clicks from Google</span><strong>{{ sc.clicks }}</strong></div>
+        <div><span>Google visits recorded here</span><strong>{{ sc.google_visits }}</strong></div>
+        <div><span>Impressions</span><strong>{{ sc.impressions }}</strong></div>
+        <div><span>Click-through rate</span><strong>{{ pct(sc.ctr) }}</strong></div>
+        <div><span>Average position</span><strong>{{ sc.position if sc.position is not none else '—' }}</strong></div>
+      </div>
+      <p class="traffic-gsc-note">Clicks and recorded visits should be close. Google reports with a 2–3 day delay, so only the days it has reported are compared.</p>
+    {% elif sc %}
+      <p class="ins-empty">Connected. The first numbers arrive with the next hourly worker run.</p>
+    {% else %}
+      <p class="ins-empty">Not connected. Add the service account key as GSC_SERVICE_ACCOUNT_JSON to show Google’s clicks and impressions here.</p>
+    {% endif %}
   </section>
 
   {% set trend = t.trend %}{% set n = trend|length %}{% set tmax = t.trend_max %}
@@ -58,19 +78,20 @@
     {% endif %}
   </section>
 
-  {% macro rows_card(title, rows, empty_text, regions=false, capitalize=false) %}
-    <section class="ins-card">
-      <div class="ins-card-head"><h2>{{ title }}</h2></div>
+  {% macro rows_card(title, rows, empty_text, regions=false, capitalize=false, unit='visitors', foot=none, wide=false) %}
+    <section class="ins-card{% if wide %} traffic-wide{% endif %}">
+      <div class="ins-card-head"><h2>{{ title }}</h2><span class="traffic-unit">{{ unit }}</span></div>
       {% if rows %}
         <ul class="ins-rows">
           {% for row in rows %}
             <li>
-              <div><span{% if regions %} data-region="{{ row.label }}" title="{{ row.label }}"{% endif %}>{{ (row.label|capitalize if capitalize else row.label) or 'Unknown' }}</span><strong>{{ row.visitors }} <small>{{ pct(row.pct) }}</small></strong></div>
+              <div><span{% if regions %} data-region="{{ row.label }}" title="{{ row.label }}"{% endif %}>{{ ((row.label|capitalize if capitalize else row.label) or 'Unknown')|tr }}{% if row.country %} <small class="traffic-place" data-region="{{ row.country }}">{{ row.country }}</small>{% endif %}</span><strong>{{ row.count }} <small>{{ pct(row.pct) }}</small></strong></div>
               <span class="ins-bar"><i style="width: {{ row.pct or 0 }}%"></i></span>
             </li>
           {% endfor %}
         </ul>
       {% else %}<p class="ins-empty">{{ empty_text }}</p>{% endif %}
+      {% if foot %}<p class="traffic-foot">+{{ foot }} visitors without a known location</p>{% endif %}
     </section>
   {% endmacro %}
 
@@ -99,21 +120,26 @@
   {% endmacro %}
 
   <div class="ins-audience is-two">
-    {{ rows_card('Sources', t.sources, 'No visits yet.') }}
-    {{ rows_card('Countries', t.countries, 'No country data yet.', regions=true) }}
+    <div class="traffic-stack">
+      {{ rows_card('Channels', t.channels, 'No visits yet.', unit='visits') }}
+      {{ rows_card('Devices', t.devices, 'No data yet.', capitalize=true) }}
+    </div>
+    {{ rows_card('Sources', t.sources, 'No visits yet.', unit='visits') }}
   </div>
 
   <div class="ins-audience is-two">
-    {{ rows_card('Channels', t.channels, 'No visits yet.') }}
-    {{ rows_card('Site sections', t.sections, 'No page views yet.') }}
+    {{ rows_card('Countries', t.countries, 'Locations are recorded from now on.', regions=true, foot=t.unlocated_visitors if t.countries else none) }}
+    {{ rows_card('Cities', t.cities, 'Locations are recorded from now on.') }}
   </div>
 
   {{ pages_table('Pages', t.pages) }}
 
   {{ pages_table('Landing pages', t.entry_pages) }}
 
-  <div class="ins-audience is-two">
-    {{ rows_card('Devices', t.devices, 'No data yet.', capitalize=true) }}
+  {{ rows_card('Site sections', t.sections, 'No page views yet.', wide=true) }}
+
+  {% if t.campaigns %}
+  <div>
     <section class="ins-card">
       <div class="ins-card-head"><h2>Campaigns</h2></div>
       {% if t.campaigns %}
@@ -122,9 +148,13 @@
             <li><div><span>{{ c.campaign }}<small class="traffic-utm">{{ c.source or '—' }} / {{ c.medium or '—' }}</small></span><strong>{{ c.visitors }}</strong></div></li>
           {% endfor %}
         </ul>
-      {% else %}<p class="ins-empty">No visits from links with utm_campaign yet. Add ?utm_campaign=… to links you share on posters, emails or social posts.</p>{% endif %}
+      {% endif %}
     </section>
   </div>
+  {% else %}
+  <p class="traffic-foot">No campaign visits yet. Add ?utm_campaign=… to links you share on posters, emails or social posts to see them here.</p>
+  {% endif %}
+  <p class="traffic-foot"><a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a></p>
 </div>
 {% endblock %}
 
@@ -133,7 +163,7 @@
 <script>
 (function () {
   if (window.Intl && Intl.DisplayNames) {
-    var names = new Intl.DisplayNames(['en'], { type: 'region' });
+    var names = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'region' });
     document.querySelectorAll('[data-region]').forEach(function (el) {
       try { el.textContent = names.of(el.dataset.region) || el.textContent; } catch (e) {}
     });

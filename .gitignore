@@ -51,3 +51,4 @@ node_modules/
 # Local planning/marketing docs (kept out of the repo)
 planning_guidance/
 upload_staging/
+geoip/
