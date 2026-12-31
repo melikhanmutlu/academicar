@@ -1259,6 +1259,18 @@ function save() {
   return saving;
 }
 
+// What people use, for the admin page (talk_use.py): each thing once a visit.
+const reported = new Set();
+function used(event) {
+  if (!data.use_url || reported.has(event) || !navigator.onLine) return;
+  reported.add(event);
+  postJson(data.use_url, { event }).catch(() => {});
+}
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-use]');
+  if (button) used(button.dataset.use);
+}, true);
+
 // Everything typed so far is on the server.
 const savesDone = () => (saveTimer ? save() : saving);
 
@@ -1294,6 +1306,7 @@ async function sendSlides() {
     if (!response.ok) throw new Error(String(response.status));
     savedMsg.textContent = 'Saved.';
     saveFailed = false;
+    used('edit');
     checkOffline();
   } catch {
     saveFailed = true;
@@ -1316,7 +1329,7 @@ async function openVersions() {
       const { createVersions } = await import(data.versions_js);
       versions = createVersions({
         url: data.versions_url,
-        postJson, saveNow, reload,
+        postJson, saveNow, reload, tourJs: data.tour_js,
       });
     }
   } catch {
@@ -1632,25 +1645,44 @@ if (shareDialog) {
 }
 
 const pdfBtn = document.getElementById('pdf-btn');
-pdfBtn?.addEventListener('click', async () => {
-  pdfBtn.disabled = true;
+const pptxBtn = document.getElementById('pptx-btn');
+// Both are made from the same pages, one at a time.
+async function takeOut(work, failed) {
+  pdfBtn.disabled = pptxBtn.disabled = true;
   const before = offlineStatus.cloneNode(true);
   try {
-    const { printTalk } = await import(data.pdf_js);
-    await printTalk({
-      slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)),
-      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, groundOf,
+    await work({
+      slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)), deck, fontFiles: data.font_files,
+      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, groundOf, mediaUrl, optionsOf, rightOf, seriesOf: kit.seriesOf,
       progress: (text) => setOffline('busy', text),
     });
   } catch (error) {
-    console.warn('PDF failed', error);
-    notify('The PDF could not be prepared. Check the connection and try again.');
+    console.warn('Not saved', error);
+    notify(error.shown || failed);
   } finally {
     offlineStatus.className = before.className;
     offlineStatus.querySelector('span').textContent = before.querySelector('span').textContent;
-    pdfBtn.disabled = false;
+    pdfBtn.disabled = pptxBtn.disabled = false;
   }
-});
+}
+pdfBtn?.addEventListener('click', () => takeOut(async (p) => (await import(data.pdf_js)).printTalk(p), 'The PDF could not be prepared. Check the connection and try again.'));
+pptxBtn?.addEventListener('click', () => takeOut(async (p) => {
+  const [{ layTalk }, { makePptx }] = await Promise.all([import(data.pdf_js), import(data.pptx_js)]);
+  await savesDone(); // the pictures and videos of the slides must be known to the site
+  const { slides: pages, files, stills } = await makePptx(p, layTalk);
+  p.progress('Making the PowerPoint file…');
+  const form = new FormData();
+  form.append('slides', new Blob([JSON.stringify(pages)], { type: 'application/json' }), 'slides.json');
+  files.forEach((file, n) => form.append(`f${n}`, file, `f${n}`));
+  const response = await post(data.pptx_url, { body: form });
+  if (!response.ok) throw Object.assign(new Error(String(response.status)), { shown: (await response.json().catch(() => ({}))).error });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = `${(document.getElementById('talk-title')?.value || document.getElementById('talk-name').textContent).trim().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) || 'presentation'}.pptx`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  if (stills + Number(response.headers.get('X-Still-Videos') || 0)) notify('The file is ready. Some videos are pictures in it: PowerPoint plays only MP4 files, up to 60 MB together.');
+}, 'The PowerPoint file could not be prepared. Check the connection and try again.'));
 
 // "Save and share": closes on a choice, a click elsewhere or Esc.
 const shareMenu = document.getElementById('share-menu');
@@ -1765,6 +1797,12 @@ async function start() {
     else await show(0);
     if (wantsEditor && !editor?.open) await toggleEditor(true);
     if (wantsEditor && asked.get('design')) editor?.chooseDesign();
+    if (editor?.open) import(data.tour_js).then(({ tourSeen, showTour }) => {
+      if (tourSeen()) return;
+      const dialog = document.querySelector('dialog[open]');
+      if (dialog) dialog.addEventListener('close', () => { if (editor.open) showTour(); }, { once: true });
+      else showTour();
+    }).catch(() => {});
     // The page was reloaded in the middle of a talk: the phone stays connected.
     let resume = false;
     try { resume = Boolean(data.live_url && sessionStorage.getItem(`academicar-remote:${location.pathname}`)); } catch { /* private mode */ }

@@ -637,6 +637,7 @@ export function createEditor(p) {
     event.preventDefault();
     paste();
   });
+  $('tour-open').addEventListener('click', async () => { $('keys-dialog').close(); (await import(p.tourJs)).showTour(); });
   $('keys-btn').addEventListener('click', () => $('keys-dialog').showModal());
   $('keys-close').addEventListener('click', () => $('keys-dialog').close());
 

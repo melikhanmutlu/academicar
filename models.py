@@ -294,6 +294,20 @@ class TalkSession(db.Model):
     questions = db.Column(db.JSON, nullable=True)  # every question that was shown, as it was asked
 
 
+class TalkUse(db.Model):
+    """How often something was done with a talk on one day (talk_use.py). Kept
+    when the talk is deleted, so ``attachment_id`` is only a number."""
+
+    __tablename__ = "talk_uses"
+    __table_args__ = (db.UniqueConstraint("attachment_id", "event", "day", name="uq_talk_uses_attachment_event_day"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, nullable=False)
+    event = db.Column(db.String(24), nullable=False)
+    day = db.Column(db.Date, nullable=False, index=True)
+    count = db.Column(db.Integer, nullable=False, default=1)
+
+
 class TalkGuest(db.Model):
     """One phone in the audience, without a name: ``token`` is a hash of its
     random cookie and of the session."""

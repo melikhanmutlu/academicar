@@ -97,8 +97,10 @@ from example_projects import example_projects_bp
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from talk_audience import heard_by_audience, talk_audience_bp
 from talk_live import opening_view, talk_live_bp
+from talk_export import talk_export_bp
 from talk_import import make_slides, talk_import_bp, waiting
 from talk_library import library_media_paths, talk_library_bp
+from talk_use import talk_use_bp, talk_use_snapshot
 from talk_versions import talk_versions_bp
 from scenes import (
     remove_scene_ar_files,
@@ -302,6 +304,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(talk_versions_bp)
     app.register_blueprint(talk_import_bp)
     app.register_blueprint(talk_library_bp)
+    app.register_blueprint(talk_export_bp)
+    app.register_blueprint(talk_use_bp)
     app.register_blueprint(example_projects_bp)
 
     @app.context_processor
@@ -7976,6 +7980,7 @@ def register_routes(app: Flask) -> None:
             "inquiries",
             "analytics",
             "traffic",
+            "presentations",
         }
         if admin_page not in admin_pages:
             abort(404)
@@ -8631,6 +8636,7 @@ def register_routes(app: Flask) -> None:
         traffic = (
             traffic_snapshot(days=request.args.get("days", type=int) or 30) if admin_page == "traffic" else None
         )
+        talk_use = talk_use_snapshot(request.args.get("days", type=int) or 30) if admin_page == "presentations" else None
         pricing_rows = []
         coupons = []
         if admin_page == "pricing":
@@ -8712,6 +8718,7 @@ def register_routes(app: Flask) -> None:
             active_page=admin_page,
             analytics=analytics,
             traffic=traffic,
+            talk_use=talk_use,
             filters={
                 "user_q": user_query_text,
                 "user_role": user_role_filter,

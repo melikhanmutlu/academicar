@@ -28,7 +28,9 @@ const CSS = `
     #talk-print { position:static; visibility:visible; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }`;
 
-export async function printTalk(p) {
+// The pages with everything on them, out of sight; also what the PowerPoint
+// file is made from (presenter-pptx.js). `sharp`: how much finer PDF pages are drawn.
+export async function layTalk(p, sharp = 1) {
   // Which pictures of which model: the pages in order, then grouped by model
   // so each viewer opens once.
   const pages = [];
@@ -37,7 +39,7 @@ export async function printTalk(p) {
       pages.push({ slide, shots: [slide, slide.b].filter((view) => p.modelsById[view?.model_id]).map((view) => ({ model: view.model_id, view })) });
       continue;
     }
-    const views = p.viewsOf(slide);
+    const views = p.viewsOf(slide).filter((view, n) => !n || view.view || view.scene_id); // a click that only moves the model looks the same
     const source = p.heldFrom(slide);
     if (views.length) views.forEach((view) => pages.push({ slide, shots: [{ model: slide.model_id, view }] }));
     else if (source) pages.push({ slide, shots: [{ model: p.ownModel(source), view: p.viewsOf(source).at(-1) || source.b || {} }] });
@@ -84,9 +86,11 @@ export async function printTalk(p) {
   root.append(style);
   document.body.append(root);
   const ready = [];
+  const laid = [];
   function pictureOf(shot, slide = null) {
     const picture = document.createElement('div');
     picture.className = `t-view${slide ? ' is-placed' : ''}`;
+    picture.dataset.model = shot.model;
     if (slide) Object.assign(picture.style, { left: `${slide.box.x}%`, top: `${slide.box.y}%`, width: `${slide.box.w}%`, height: `${slide.box.h}%` });
     const image = new Image();
     image.alt = p.modelsById[shot.model].name;
@@ -106,6 +110,7 @@ export async function printTalk(p) {
   for (const { slide, shots: views } of pages) {
     const page = document.createElement('section');
     page.className = 't-page';
+    laid.push({ slide, page, shots: views });
     root.append(page);
     const placed = p.onSlide(slide) && views.length > 0;
     if (!p.isOnly3D(slide)) {
@@ -115,7 +120,7 @@ export async function printTalk(p) {
         const canvas = document.createElement('canvas');
         el.append(canvas);
         page.append(el);
-        ready.push(p.renderPage(slide.page, canvas, views.length && !placed ? WIDTH / 2 : WIDTH, HEIGHT).then(() => {
+        ready.push(p.renderPage(slide.page, canvas, (views.length && !placed ? WIDTH / 2 : WIDTH) * sharp, HEIGHT * sharp).then(() => {
           const over = p.pageOver(slide, canvas);
           if (placed) over.firstElementChild.prepend(pictureOf(views[0], slide));
           el.append(over);
@@ -138,7 +143,11 @@ export async function printTalk(p) {
   }
   await Promise.all(ready);
   await document.fonts?.ready;
+  return { root, laid };
+}
 
+export async function printTalk(p) {
+  const { root } = await layTalk(p);
   const clean = () => root.remove();
   // Some browsers return from print() at once, others when its window closes.
   window.addEventListener('afterprint', () => setTimeout(clean, 1000), { once: true });

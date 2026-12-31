@@ -192,8 +192,9 @@ const nice = (top) => {
   return [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= top - 1e-9);
 };
 
+export const seriesOf = (item) => SERIES.map((own, n) => item.colors?.[n] || own);
 export function drawChart(item, shape) {
-  const series = SERIES.map((own, n) => item.colors?.[n] || own);
+  const series = seriesOf(item);
   const wide = Math.max(20, ((item.w * shape) / item.h) * 100);
   const size = (item.size / item.h) * 100;
   const svg = node('svg', { viewBox: `0 0 ${wide} 100`, class: 'p-chart', role: 'img' });

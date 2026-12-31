@@ -51,6 +51,7 @@ from services.r2_mirror import ensure_local, mirror_delete, mirror_file
 from talk_audience import join_url
 from talk_import import ask_for_slides, is_powerpoint, make_slides, waiting
 from talk_versions import keep_before_editing
+from talk_use import STARTS, note_talk_use
 from utils.security import require_model_editor
 
 logger = logging.getLogger(__name__)
@@ -819,6 +820,42 @@ def _model_payload(model: Model3D, viewer_endpoint: str, **route) -> dict:
     }
 
 
+def sample_slides(project: Paper, models: list[Model3D]) -> list[dict]:
+    """A finished little presentation about nothing, with the project's own first
+    model in it: every slide says what it shows off and how to change it."""
+    byline = " · ".join(str(part) for part in (project.authors, project.institution, project.year) if part)
+    model = {"model_id": models[0].id} if models else {}
+    box = {"x": 46, "y": 6, "w": 52, "h": 88}
+    word = {"type": "text", "size": 3.6}
+    return [
+        {"layout": "title", "title": project.title or "", "text": byline, "notes": "A sample presentation with your own model. Change the words, delete the slides you do not need."},
+        {
+            "layout": "text", "title": "The model stands on the slide", "text": "It is live: turn it with the mouse or a finger\nEach click can show another view\nThe next click comes closer",
+            **model, "box": box, "motion": "turn", "steps": [{"motion": "closer"}],
+            "notes": "To set a view of your own: open the 3D model tab, turn the model and press “Use the view on screen”.",
+        },
+        {
+            "layout": "text", "title": "Or beside the slide", "text": "The model gets half of the screen\nIts tools stay at hand: layers, section, measuring",
+            **model, "notes": "On the 3D model tab you choose whether the model stands on the slide or beside it.",
+        },
+        {
+            "layout": "blank", "title": "", "text": "", "notes": "Sample numbers. Click the chart or the table and write your own; cells copied from Excel can be pasted.",
+            "items": [
+                {**word, "x": 6, "y": 7, "w": 88, "size": 7, "bold": True, "font": "heading", "text": "Results as a chart and a table"},
+                {"type": "chart", "kind": "bar", "x": 6, "y": 26, "w": 46, "h": 60, "size": 3.4, "rows": [["", "Before", "After"], ["Group 1", "42", "68"], ["Group 2", "38", "73"], ["Group 3", "45", "81"]]},
+                {"type": "table", "x": 58, "y": 30, "w": 36, "size": 3.4, "head": True, "rows": [["Group", "Before", "After"], ["Group 1", "42", "68"], ["Group 2", "38", "73"], ["Group 3", "45", "81"]]},
+                {**word, "x": 58, "y": 78, "w": 36, "size": 2.8, "color": "soft", "text": "Sample numbers"},
+            ],
+        },
+        {
+            "layout": "text", "title": "A question for the audience", "text": "First answer\nSecond answer\nThird answer", "quiz": {"id": uuid.uuid4().hex[:12], "kind": "choice", "right": 1},
+            "notes": "With internet, listeners answer on their phones without a name. The next click closes the question and shows the results.",
+        },
+        {"layout": "qr", "title": "Open the model on your phone", "text": "", "target": models[0].id if models else "project"},
+        {"layout": "references", "title": "References", "text": _reference_lines(project), "notes": "One reference per line."},
+    ]
+
+
 def draft_slides(project: Paper, models: list[Model3D]) -> list[dict]:
     """A first version of a talk from what the project already holds: a title
     slide, the abstract, one slide per saved scene (or per model) with the
@@ -853,6 +890,12 @@ def model_slides(models: list[Model3D]) -> list[dict]:
                 "model_id": model.id, "scene_id": scene.id,
             })
     return slides
+
+
+def _shown(value):
+    if isinstance(value, dict):
+        return {key: _shown(item) for key, item in value.items()}
+    return [_shown(item) for item in value] if isinstance(value, list) else "\n".join(translate_shown(line) for line in value.split("\n")) if isinstance(value, str) else value
 
 
 def _model_name(model: Model3D) -> str:
@@ -995,11 +1038,12 @@ def create_talk(slug):
             models = _presentable_models(project)
             slides = (
                 draft_slides(project, models) if start == "draft"
+                else sample_slides(project, models) if start == "sample"
                 else outline_slides(start, project, models) if start in OUTLINES
                 else [{"layout": "title", "title": "", "text": ""}]
             )
             # The outline's own words, in the editor's language.
-            slides = [{key: translate_shown(value) for key, value in slide.items()} for slide in slides]
+            slides = [_shown(slide) for slide in slides]
             untitled = translate("Untitled presentation")
             title = title or (untitled if start == "blank" else project.title or untitled)
             talk = ProjectAttachment(
@@ -1019,6 +1063,7 @@ def create_talk(slug):
         return back
     for path in new_paths:
         mirror_file(path, f"pdfs/{os.path.basename(path)}")
+    note_talk_use(talk.id, f"start:{start if start in STARTS else 'blank'}")
     return redirect(url_for("presentation.present_material", slug=slug, attachment_id=talk.id, edit=1, **({} if start == "upload" else {"design": 1})))
 
 
@@ -1082,6 +1127,7 @@ def copy_talk(slug, attachment_id):
         return back
     for path in new_paths:
         mirror_file(path, f"pdfs/{os.path.basename(path)}")
+    note_talk_use(copy.id, "start:copy")
     log_audit("talk_copied", user_id=current_user.id, resource_id=str(copy.id))
     return redirect(url_for("presentation.present_material", slug=slug, attachment_id=copy.id, edit=1))
 

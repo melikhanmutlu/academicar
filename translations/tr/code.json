@@ -443,6 +443,10 @@
   "Preparing the pages…": "Sayfalar hazırlanıyor…",
   "Taking pictures of the 3D models… {0}/{1}": "3D modellerin görselleri alınıyor… {0}/{1}"
  },
+ "js/presenter-pptx.js": {
+  "Preparing slide {0} of {1}…": "Slayt hazırlanıyor: {0} / {1}…",
+  "QR code for {0}": "Karekod: {0}"
+ },
  "js/presenter-room.js": {
   "+{0} more": "+{0} yanıt daha",
   "1 answer": "1 yanıt",
@@ -487,6 +491,22 @@
   "Your browser blocked the speaker window. Allow pop-ups for this page and try again.": "Tarayıcınız konuşmacı penceresini engelledi. Bu sayfa için açılır pencerelere izin verip yeniden deneyin.",
   "· click {0} of {1}": "· {0}. tıklama (toplam {1})"
  },
+ "js/presenter-tour.js": {
+  "Add one with “+ Slide”, drag to reorder. A right click, or “…”, copies, hides or deletes a slide.": "“+ Slayt” ile ekleyin, sürükleyerek sıralayın. Sağ tık veya “…” ile kopyalayın, gizleyin ya da silin.",
+  "Add to the slide": "Slayda ekleyin",
+  "Back": "Geri",
+  "Before the talk": "Sunumdan önce",
+  "Choose a model for the slide, turn it the way you want and press “Use the view on screen”. Each further view is one click in the talk.": "Slayt için bir model seçin, istediğiniz açıya çevirin ve “Ekrandaki görünümü kullan” düğmesine basın. Eklediğiniz her yeni görünüm, sunumda bir tıkla gelir.",
+  "Designs, fonts and slide changes for the whole presentation.": "Sunumun tamamı için tasarım, yazı tipi ve slayt geçişi.",
+  "Done": "Bitti",
+  "Next": "İleri",
+  "One look for all slides": "Tüm slaytlar için tek görünüm",
+  "Save it for use without internet, as one file, as PowerPoint or as PDF. “Check” opens everything once, then press “Start presenting”.": "İnternetsiz kullanım için kaydedin veya tek dosya, PowerPoint ya da PDF olarak indirin. “Kontrol et” her şeyi bir kez açar. Hazırsanız “Sunuma başla” düğmesine basın.",
+  "Skip": "Geç",
+  "Text, pictures, videos, shapes, charts and tables. Drag them into place; double-click a text to write.": "Yazı, görsel, video, şekil, grafik ve tablo. Yerine sürükleyin, yazmak için yazıya çift tıklayın.",
+  "The live 3D model": "Canlı 3D model",
+  "Your slides": "Slaytlarınız"
+ },
  "js/presenter-versions.js": {
   "1 slide": "1 slayt",
   "Automatic copy": "Otomatik kopya",
@@ -521,6 +541,7 @@
   "Could not save. Try again.": "Kaydedilemedi. Yeniden deneyin.",
   "Done": "Bitti",
   "Edit slides": "Slaytları düzenle",
+  "Making the PowerPoint file…": "PowerPoint dosyası hazırlanıyor…",
   "Offline save failed": "Çevrimdışı kopya kaydedilemedi",
   "Offline save failed. Try again.": "Çevrimdışı kopya kaydedilemedi. Yeniden deneyin.",
   "Offline: this change is kept until you reload.": "Çevrimdışısınız: bu değişiklik sayfa yenilenene kadar tutulur.",
@@ -539,7 +560,9 @@
   "Saving…": "Kaydediliyor…",
   "Text": "Metin",
   "The PDF could not be prepared. Check the connection and try again.": "PDF hazırlanamadı. Bağlantıyı kontrol edip yeniden deneyin.",
+  "The PowerPoint file could not be prepared. Check the connection and try again.": "PowerPoint dosyası hazırlanamadı. Bağlantınızı kontrol edip yeniden deneyin.",
   "The QR code could not be loaded.": "Karekod yüklenemedi.",
+  "The file is ready. Some videos are pictures in it: PowerPoint plays only MP4 files, up to 60 MB together.": "Dosya hazır. Bazı videolar resim olarak eklendi: dosyaya yalnızca MP4 videolar, toplamda en fazla 60 MB girer.",
   "The link could not be changed. Try again.": "Bağlantı değiştirilemedi. Yeniden deneyin.",
   "The link is off. Only the owner of the project can turn it on.": "Bağlantı kapalı. Yalnızca proje sahibi açabilir.",
   "The link is off. Turn it on to give your audience the presentation.": "Bağlantı kapalı. Sunumu dinleyicilerinize vermek için açın.",

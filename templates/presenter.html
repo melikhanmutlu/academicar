@@ -442,6 +442,13 @@
     .p-form .p-row:not(:has(> :not([hidden], input[type="file"]))) { display:none; }
     .p-note { margin:0; font-size:12px; color:var(--muted); }
     .p-note:empty { display:none; }
+    .p-tour-ring { position:fixed; z-index:60; border:2px solid #ff682c; border-radius:10px; box-shadow:0 0 0 200vmax rgba(30,30,30,.38); }
+    .p-tour { position:fixed; z-index:61; width:min(330px, calc(100vw - 16px)); padding:16px; border:1px solid var(--edge); border-radius:12px; background:#fff; color:var(--ink); }
+    .p-tour small { color:var(--mute, #6b6b6b); font-size:12px; }
+    .p-tour h2 { margin:2px 0 6px; font-size:16px; font-weight:600; outline:none; }
+    .p-tour p { margin:0 0 14px; font-size:14px; line-height:1.5; }
+    .p-tour div { display:flex; gap:8px; }
+    .p-tour div .p-btn:first-child { margin-right:auto; }
     .p-dialog.p-wide { width:min(760px, calc(100vw - 32px)); max-width:none; }
     #library-search { width:100%; box-sizing:border-box; margin-bottom:12px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; }
     .p-library { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:18px 14px; max-height:min(480px, 52dvh); margin:0; padding:2px; overflow:auto; list-style:none; }
@@ -708,17 +715,18 @@
         <summary class="p-btn">Save and share</summary>
         <div>
           <button type="button" data-versions><strong>Drafts and versions</strong><small>Keep the slides as they are now under a name, and go back to an earlier version.</small></button>
-          <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the presentation runs here without internet.</small></button>
-          <button type="button" id="package-btn"><strong>Download presentation</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
-          <button type="button" id="pdf-btn"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
+          <button type="button" id="offline-btn" data-use="offline"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the presentation runs here without internet.</small></button>
+          <button type="button" id="package-btn" data-use="file"><strong>Download presentation</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
+          <button type="button" id="pdf-btn" data-use="pdf"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
+          <button type="button" id="pptx-btn" data-use="pptx"><strong>Download as PowerPoint</strong><small>A PPTX file for a congress that asks for one. Texts, tables and charts stay editable; each 3D view becomes a picture with a QR code to the live model.</small></button>
           <a href="{{ url_for('talk_audience.summary_page', slug=paper.slug, attachment_id=attachment.id) }}" target="_blank" rel="noopener"><strong>Audience summary</strong><small>Who joined, the answers to your questions, and what the audience asked.</small></a>
           <button type="button" id="share-btn"><strong>Viewer link</strong><small>An address where your audience can go through the presentation and turn the models.</small></button>
         </div>
       </details>
-      <button type="button" class="p-btn" id="check-btn" title="Opens every slide, video and 3D model on this computer and tells you what needs attention">Check</button>
+      <button type="button" class="p-btn" id="check-btn" data-use="check" title="Opens every slide, video and 3D model on this computer and tells you what needs attention">Check</button>
       {% endif %}
       {% if ready and not public %}<button type="button" class="p-btn" id="edit-btn" aria-pressed="false" aria-controls="edit-panel">Edit slides</button>{% endif %}
-      <button type="button" class="p-btn is-primary" id="present-btn" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">{{ "Full screen" if public else "Start presenting" }}</button>
+      <button type="button" class="p-btn is-primary" id="present-btn" data-use="present" title="Full screen (F). Arrow keys, Page Up/Down or a clicker move between slides; B blanks the screen.">{{ "Full screen" if public else "Start presenting" }}</button>
     </div>
   </header>
 
@@ -1167,7 +1175,7 @@
     {% endfor %}
     <p class="p-note">Slides: click one in the list on the left first. Elements: click one on the slide first.</p>
     </div>
-    <div class="p-dialog-actions"><button type="button" class="p-btn is-primary" id="keys-close">Close</button></div>
+    <div class="p-dialog-actions"><button type="button" class="p-btn" id="tour-open">Show me around</button><button type="button" class="p-btn is-primary" id="keys-close">Close</button></div>
   </dialog>
   <dialog class="p-dialog p-wide" id="insert-dialog" aria-labelledby="insert-title">
     <h2 id="insert-title">Add slides from a file</h2>
@@ -1196,16 +1204,16 @@
     </span>
     <span class="p-tools" role="group" aria-label="Presenting tools">
       <button type="button" class="p-icon" id="view-btn" aria-label="Back to the slide's view" title="Back to the slide's view of the model (R)" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5V5h2.5"/></svg></button>
-      <button type="button" class="p-icon" id="laser-btn" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="currentColor"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/></svg></button>
-      <button type="button" class="p-icon" id="draw-btn" aria-label="Draw" title="Draw on the slide or the model (D)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.8-3.2 7.6-7.6 2.4 2.4-7.6 7.6zM9.5 4.1l2.4 2.4"/></svg></button>
+      <button type="button" class="p-icon" id="laser-btn" data-use="laser" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="currentColor"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/></svg></button>
+      <button type="button" class="p-icon" id="draw-btn" data-use="draw" aria-label="Draw" title="Draw on the slide or the model (D)" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.8-3.2 7.6-7.6 2.4 2.4-7.6 7.6zM9.5 4.1l2.4 2.4"/></svg></button>
       <span class="p-inks" id="inks" role="group" aria-label="Drawing" hidden>
         {% for value, label in [('#ff3b30', 'Red'), ('#ffcc00', 'Yellow'), ('#34c759', 'Green'), ('#2f8cff', 'Blue')] %}<button type="button" data-ink="{{ value }}" style="--ink-c:{{ value }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"></button>{% endfor %}
         <button type="button" class="p-btn" id="ink-undo" disabled>Undo</button>
         <button type="button" class="p-btn" id="ink-clear" title="Clear (C)" disabled>Clear</button>
       </span>
-      {% if not public %}<button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
-      <button type="button" class="p-icon" id="remote-btn" aria-label="Phone remote" title="Use your phone as the remote" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 12.4h2"/></svg></button>
-      <button type="button" class="p-icon" id="audience-btn" aria-label="Show the audience a code" title="Code that opens this 3D view on the audience's phones (Q)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h2v2h-2zM12.5 12.5H14V14M14 9.5v1M9.5 14h1"/></svg></button>
+      {% if not public %}<button type="button" class="p-icon" id="speaker-btn" data-use="speaker" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
+      <button type="button" class="p-icon" id="remote-btn" data-use="remote" aria-label="Phone remote" title="Use your phone as the remote" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 12.4h2"/></svg></button>
+      <button type="button" class="p-icon" id="audience-btn" data-use="audience" aria-label="Show the audience a code" title="Code that opens this 3D view on the audience's phones (Q)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h2v2h-2zM12.5 12.5H14V14M14 9.5v1M9.5 14h1"/></svg></button>
       <button type="button" class="p-icon" id="room-btn" aria-label="Audience participation" title="Audience participation: answers and questions from phones. Show the code to join: A" aria-pressed="false" data-count=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7.500L4.500 13.500V11H2zM5 7h.01M8 7h.01M11 7h.01"/></svg></button>{% endif %}
       <button type="button" class="p-icon" id="exit-btn" aria-label="Stop presenting" title="Stop presenting (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </span>
@@ -1234,6 +1242,10 @@
   "stage_js": url_for('static', filename='js/presenter-stage.js', v=asset_version),
   "check_js": url_for('static', filename='js/presenter-check.js', v=asset_version),
   "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
+  "pptx_js": url_for('static', filename='js/presenter-pptx.js', v=asset_version),
+  "pptx_url": '' if public else url_for('talk_export.make_pptx', slug=paper.slug, attachment_id=attachment.id),
+  "use_url": '' if public else url_for('talk_use.report_use', slug=paper.slug, attachment_id=attachment.id),
+  "tour_js": url_for('static', filename='js/presenter-tour.js', v=asset_version),
   "live_url": '' if public else url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id),
   "live_js": url_for('static', filename='js/presenter-live.js', v=asset_version),
   "room_js": url_for('static', filename='js/presenter-room.js', v=asset_version),

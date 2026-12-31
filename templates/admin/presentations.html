@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% from "partials/_insights_macros.html" import kpi, periods, pct, period %}
+{% block admin_title %}Presentations{% endblock %}
+{% block admin_actions %}{{ periods('admin_dashboard', talk_use.days, {'admin_page': 'presentations'}) }}{% endblock %}
+{% block admin_body %}
+{% set t = talk_use %}
+<div class="traffic-page">
+  <p class="traffic-note">
+    <span><strong>{{ t.talks }}</strong> presentations of <strong>{{ t.makers }}</strong> people exist now</span>
+    <span>Admins are not counted.{% if t.first_day %} Use is counted since {{ t.first_day.strftime('%b %d, %Y') }}.{% endif %}</span>
+  </p>
+
+  <section class="ins-kpis">
+    {{ kpi('Presentations made', t.made, none, none, none, t.days) }}
+    {{ kpi('People using them', t.people, none, none, none, t.days) }}
+    {{ kpi('Presentations shown', t.shown, 'Rehearsals count too', none, none, t.days) }}
+    {{ kpi('Phones that took part', t.guests, 'Quiz and questions', none, none, t.days) }}
+  </section>
+
+  {% macro rows_card(title, unit, rows, empty_text, note=none) %}
+    <section class="ins-card">
+      <div class="ins-card-head"><h2>{{ title }}</h2><span class="traffic-unit">{{ unit }}</span></div>
+      {% if rows %}
+        <ul class="ins-rows">
+          {% for row in rows %}
+            <li>
+              <div><span>{{ row.label|tr }}</span><strong>{{ row.count }} <small>{{ pct(row.pct) }}</small></strong></div>
+              <span class="ins-bar"><i style="width: {{ row.pct }}%"></i></span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if note %}<p class="traffic-foot">{{ note }}</p>{% endif %}
+      {% else %}<p class="ins-empty">{{ empty_text }}</p>{% endif %}
+    </section>
+  {% endmacro %}
+
+  <div class="ins-audience is-two">
+    {{ rows_card('How far they get', 'Presentations', t.way if t.made else [], 'No presentation was made in this period.', 'Of the presentations made in this period. The step with the largest drop is where people stop.') }}
+    {{ rows_card('Started from', 'Presentations', t.starts, 'No presentation was made in this period.') }}
+  </div>
+  <div class="ins-audience is-two">
+    {{ rows_card('Tools used', 'Presentations', t.tools, 'No tool was used in this period.') }}
+    {{ rows_card('What is in them', 'All presentations', t.contents, 'There are no presentations yet.') }}
+  </div>
+</div>
+{% endblock %}
