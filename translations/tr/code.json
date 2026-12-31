@@ -68,6 +68,9 @@
   "Dismiss message": "Mesajı kapat",
   "Interactive 3D models, augmented reality, and QR codes for academic publications, theses, and posters.": "Yayın, tez ve posterleriniz için karekodla açılan 3D ve AR modeller."
  },
+ "blog_post.html": {
+  "Home": "Ana sayfa"
+ },
  "compare.html": {
   "Hide": "Gizle",
   "Show": "Göster"

@@ -68,7 +68,7 @@ def test_address_without_a_slash_and_unknown_pages(client):
     assert missing.status_code == 404 and '<html lang="tr">' in missing.get_data(as_text=True)
 
 
-@pytest.mark.parametrize("path", ["/terms", "/privacy", "/distance-sales-agreement", "/blog", "/tanitim", "/icerikler"])
+@pytest.mark.parametrize("path", ["/terms", "/privacy", "/distance-sales-agreement", "/tanitim", "/icerikler"])
 def test_english_only_pages_leave_the_prefix(client, path):
     response = client.get(f"/tr{path}")
     assert response.status_code == 302 and response.headers["Location"].endswith(path)
@@ -84,7 +84,7 @@ def test_turkish_legal_pages_wait_for_approval(app, client):
 def test_sitemap_lists_both_languages(client):
     sitemap = client.get("/sitemap.xml").get_data(as_text=True)
     assert "/tr/pricing</loc>" in sitemap and 'hreflang="tr"' in sitemap
-    assert "/tr/blog" not in sitemap and "/tr/terms" not in sitemap
+    assert "/tr/terms" not in sitemap
 
 
 def test_a_printed_qr_code_keeps_its_address_and_follows_the_reader(client, model):

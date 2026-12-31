@@ -17,7 +17,7 @@
   "dateModified": "{{ date_modified }}",{% if cover_url %}
   "image": {{ cover_url | tojson }},{% endif %}{% if post.tags %}
   "keywords": {{ post.tags | join(', ') | tojson }},{% endif %}
-  "inLanguage": "en",
+  "inLanguage": "{{ site_language }}",
   "author": { "@type": "Organization", "name": "AcademicAR" },
   "publisher": {
     "@type": "Organization",

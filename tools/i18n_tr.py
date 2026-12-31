@@ -23,7 +23,7 @@ sys.path.insert(0, ROOT)
 from localization import CATALOG_DIR, Translator, _has_words, catalog  # noqa: E402
 
 SKIP = ("home_designs/b", "home_designs/c", "home_designs/d", "home_designs/e", "home_designs/index",
-        "landing.html", "tanitim.html", "icerikler.html", "blog_list.html", "blog_post.html", "demo_dashboard_admin")
+        "landing.html", "tanitim.html", "icerikler.html", "demo_dashboard_admin")
 SCRIPTS = ("js/chunked-upload.js", "js/powerpoint-download.js", "js/present-package.js", "js/presenter-check.js",
            "js/presenter-designs.js", "js/presenter-edit.js", "js/presenter-insert.js", "js/presenter-items.js",
            "js/presenter-kit.js", "js/presenter-library.js", "js/presenter-live.js", "js/presenter-pdf.js", "js/presenter-stage.js", "js/presenter-versions.js", "js/presenter.js")

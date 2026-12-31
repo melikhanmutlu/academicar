@@ -84,6 +84,7 @@ from blog_content import (
     related_posts,
     render_body,
 )
+from blog_content_tr import get_turkish_post, turkish_posts
 from discipline_content import all_disciplines, discipline_slugs, get_discipline, related_disciplines
 from institution_panel import institution_bp
 from layer_editor import default_ar_materials, layer_editor_bp, model_has_layers, model_layers, viewer_layer_metrics
@@ -5871,7 +5872,11 @@ def register_routes(app: Flask) -> None:
 
     def render_home_design(variant, live_home=False):
         posts = []
-        for post in merged_blog_posts()[:6]:
+        guides = merged_blog_posts()
+        if language() == "tr":
+            ready = turkish_posts()
+            guides = ready + [p for p in guides if p["slug"] not in {t["english"] for t in ready}]
+        for post in guides[:6]:
             posts.append({**post, "cover": cover_image_path(post.get("body") or "")})
         return render_template(
             f"home_designs/{variant}.html",
@@ -6241,6 +6246,8 @@ def register_routes(app: Flask) -> None:
         # Related blog guides for internal links; unpublished or removed
         # posts simply drop out.
         posts_by_slug = {post["slug"]: post for post in merged_blog_posts()}
+        if language() == "tr":
+            posts_by_slug.update({post["english"]: post for post in turkish_posts()})
         guides = [
             {**posts_by_slug[slug], "cover": cover_image_path(posts_by_slug[slug].get("body") or "")}
             for slug in data["guide_slugs"]
@@ -6381,13 +6388,15 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/blog")
     def blog_index():
-        return render_template("blog_list.html", posts=merged_blog_posts())
+        posts = turkish_posts() if language() == "tr" else merged_blog_posts()
+        return render_template("blog_list.html", posts=posts)
 
     @app.route("/blog/<slug>")
     def blog_post(slug):
         if slug in MERGED_POSTS:
             return redirect(url_for("blog_post", slug=MERGED_POSTS[slug]), code=301)
-        post = find_blog_post(slug)
+        turkish = language() == "tr"  # only posts in blog_content_tr.py get here
+        post = get_turkish_post(slug) if turkish else find_blog_post(slug)
         draft_preview = False
         if not post and current_user.is_authenticated and current_user.is_admin:
             # Admins can preview a draft before publishing it.
@@ -6409,8 +6418,8 @@ def register_routes(app: Flask) -> None:
             cover_url=urljoin(public_url("landing"), cover.lstrip("/")) if cover else None,
             date_modified=blog_post_modified_date(post),
             faq=faq_items(post["body"]),
-            related=related_posts(post, merged_blog_posts()),
-            cta=blog_cta(post),
+            related=related_posts(post, turkish_posts() if turkish else merged_blog_posts()),
+            cta=translate_data(blog_cta({"slug": post["english"]} if turkish else post)),
         )
 
     @app.route("/i/<slug>")
@@ -6615,7 +6624,7 @@ def register_routes(app: Flask) -> None:
                 continue
         # Pages that exist in both languages list each other (hreflang).
         site = public_url("landing").rstrip("/")
-        both = [endpoint for endpoint in INDEXED_ENDPOINTS | LEGAL_ENDPOINTS if has_turkish(endpoint) and endpoint != "ar_for"]
+        both = [endpoint for endpoint in INDEXED_ENDPOINTS | LEGAL_ENDPOINTS | {"blog_index"} if has_turkish(endpoint) and endpoint != "ar_for"]
         paired = {public_url(endpoint) for endpoint in both}
         paired |= {public_url("ar_for", discipline=slug) for slug in discipline_slugs()}
         alternates = {}
@@ -6626,6 +6635,16 @@ def register_routes(app: Flask) -> None:
                 for code, href in (("en", url), ("tr", turkish), ("x-default", url))
             )
             alternates[url] = alternates[turkish] = links
+            urls.append(turkish)
+        for post in turkish_posts():
+            turkish = f"{site}/tr/blog/{post['slug']}"
+            english = f"{site}/blog/{post['english']}"
+            pair = (("en", english), ("tr", turkish), ("x-default", english)) if english in urls else ()
+            alternates[turkish] = "".join(
+                f'<xhtml:link rel="alternate" hreflang="{code}" href="{escape(href)}"/>' for code, href in pair
+            )
+            alternates[english] = alternates[turkish]
+            lastmods[turkish] = post.get("updated") or post["date"]
             urls.append(turkish)
         items = "".join(
             f"<url><loc>{escape(u)}</loc>{alternates.get(u, '')}"

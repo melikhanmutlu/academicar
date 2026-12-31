@@ -32,6 +32,24 @@
   "{{ config.SITE_URL }}",
   "{{ url_for('static', filename='images/clinical-spatial-hero.png', _external=True) }}"
  ],
+ "blog_post.html": [
+  "AcademicAR",
+  "Answer",
+  "Blog",
+  "BlogPosting",
+  "BreadcrumbList",
+  "ImageObject",
+  "ListItem",
+  "Organization",
+  "Question",
+  "{{ canonical_url() }}",
+  "{{ config.SITE_URL }}",
+  "{{ date_modified }}",
+  "{{ post.date }}",
+  "{{ public_url('blog_index') }}",
+  "{{ site_language }}",
+  "{{ url_for('static', filename='images/clinical-spatial-hero.png', _external=True) }}"
+ ],
  "compare.html": [
   "0deg 90deg auto",
   "auto auto auto"

@@ -28,6 +28,8 @@ from flask import (
 from flask.templating import Environment
 from jinja2 import BaseLoader
 
+from blog_content_tr import english_slug, turkish_posts, turkish_slug
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CATALOG_DIR = os.path.join(ROOT, "translations", "tr")
 COOKIE = "site_lang"
@@ -56,7 +58,9 @@ LEGAL_ENDPOINTS = {
     "terms", "privacy", "data_protection", "content_policy", "refund_policy", "distance_sales_agreement",
 }
 # English only for now: /tr sends people to the English page.
-ENGLISH_ENDPOINTS = {"blog_index", "blog_post", "home_design", "promo_contents", "medical_tr"}
+ENGLISH_ENDPOINTS = {"home_design", "promo_contents", "medical_tr"}
+# The blog has only the posts in blog_content_tr.py, each under its own Turkish slug.
+BLOG_ENDPOINTS = {"blog_index", "blog_post"}
 
 _override: ContextVar[str | None] = ContextVar("site_language", default=None)
 
@@ -131,6 +135,11 @@ def legal_pages_ready() -> bool:
 
 def has_turkish(endpoint: str | None) -> bool:
     """Whether a public page is listed in both languages (hreflang, sitemap)."""
+    if endpoint == "blog_post" and has_request_context():
+        slug = (request.view_args or {}).get("slug", "")
+        return bool(turkish_slug(slug) or english_slug(slug))
+    if endpoint == "blog_index":
+        return bool(turkish_posts())
     return endpoint in INDEXED_ENDPOINTS or (endpoint in LEGAL_ENDPOINTS and legal_pages_ready())
 
 
@@ -670,6 +679,11 @@ def _with_language(url: str, endpoint: str, values: dict) -> str:
     match = re.match(r"((?:https?:)?//[^/]+)?(/.*|$)", url, re.S)
     if not match:
         return url
+    if endpoint == "blog_post" and language() == "tr" and (slug := turkish_slug(values.get("slug", ""))):
+        # A link to an English post leads to its Turkish version.
+        values = {**values, "slug": slug}
+        url = url.replace(f"/blog/{english_slug(slug)}", f"/blog/{slug}", 1)
+        match = re.match(r"((?:https?:)?//[^/]+)?(/.*|$)", url, re.S)
     host, path = match[1] or "", match[2]
     if _path_language(path.split("?")[0].split("#")[0]) == "tr":
         path = path[len(PREFIX):] or "/"
@@ -686,6 +700,10 @@ def _takes_prefix(endpoint: str, values: dict) -> bool:
         return False
     if endpoint in LEGAL_ENDPOINTS:
         return legal_pages_ready()
+    if endpoint == "blog_index":
+        return bool(turkish_posts())
+    if endpoint == "blog_post":
+        return english_slug(values.get("slug", "")) is not None
     return True
 
 
@@ -712,21 +730,31 @@ def _turkish_script(path: str, modified: float, filename: str) -> tuple[str, str
     return body, hashlib.md5(body.encode()).hexdigest()
 
 
+def _page_path(target: str) -> str:
+    """This page's path in a language, without the prefix (a blog post has a slug in each)."""
+    if request.endpoint == "blog_post":
+        slug = (request.view_args or {}).get("slug", "")
+        slug = (turkish_slug if target == "tr" else english_slug)(slug) or slug
+        return f"/blog/{slug}"
+    return request.path or "/"
+
+
 def language_links() -> dict[str, str]:
     """Absolute English and Turkish addresses of the current page."""
     site = (current_app.config.get("SITE_URL") or request.host_url).strip().rstrip("/")
-    path = request.path or "/"
-    return {"en": f"{site}{path}", "tr": f"{site}{PREFIX}{path}"}
+    return {"en": f"{site}{_page_path('en')}", "tr": f"{site}{PREFIX}{_page_path('tr')}"}
 
 
 def switch_url(target: str) -> str:
     """The same page in the other language."""
     query = f"?{request.query_string.decode('utf-8', 'replace')}" if request.query_string else ""
-    path = request.path or "/"
+    path = _page_path(target)
     if request.method != "GET" or request.endpoint is None:
         path, query = "/", ""
     if target == "tr" and request.endpoint in LEGAL_ENDPOINTS | ENGLISH_ENDPOINTS and not has_turkish(request.endpoint):
         path, query = "/", ""
+    if target == "tr" and request.endpoint in BLOG_ENDPOINTS and not has_turkish(request.endpoint):
+        path, query = ("/blog" if turkish_posts() else "/"), ""
     return (PREFIX if target == "tr" else "") + path + query
 
 
@@ -767,11 +795,18 @@ def init_localization(app: Flask) -> None:
 
     @app.before_request
     def english_only_pages():
-        if request.environ.get("academicar.lang") != "tr" or request.method != "GET" or not request.endpoint:
+        if request.method != "GET" or not request.endpoint:
+            return None
+        turkish = request.environ.get("academicar.lang") == "tr"
+        if request.endpoint == "blog_post":
+            slug = request.view_args.get("slug", "")
+            if (turkish and turkish_slug(slug)) or (not turkish and english_slug(slug)):
+                return redirect(switch_url("tr"), 301)  # the post's Turkish address
+        if not turkish:
             return None
         if request.endpoint in LEGAL_ENDPOINTS and not legal_pages_ready() or (
             request.endpoint in ENGLISH_ENDPOINTS
-        ):
+        ) or (request.endpoint in BLOG_ENDPOINTS and not has_turkish(request.endpoint)):
             return redirect(switch_url("en"))
         return None
 

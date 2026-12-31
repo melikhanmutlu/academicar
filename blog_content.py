@@ -5686,7 +5686,7 @@ def related_posts(post: dict, posts: list[dict], limit: int = 3) -> list[dict]:
 
 
 _FAQ_HEADING_RE = re.compile(
-    r"^##[ \t]+(?:frequently asked questions|faqs?)[ \t]*#*[ \t]*$", re.IGNORECASE | re.MULTILINE
+    r"^##[ \t]+(?:frequently asked questions|faqs?|sık sorulan sorular)[ \t]*#*[ \t]*$", re.IGNORECASE | re.MULTILINE
 )
 
 

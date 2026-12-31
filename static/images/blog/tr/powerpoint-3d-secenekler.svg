@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-labelledby="t d">
+  <title id="t">Slayta 3D model eklemenin dört yolu</title>
+  <desc id="d">Doğrudan ekleme: sahnede döner, yeni PowerPoint ister. Görsel: her yerde çalışır, tek açı gösterir. Video: sorunsuz oynar, etkileşimli değildir. Karekod: dinleyici modeli kendi telefonunda açar.</desc>
+  <style>
+    .box { fill: #f5f5f5; stroke: #bdbdbd; stroke-width: 1.2; }
+    .hi { fill: #fff4ee; stroke: #ff682c; stroke-width: 1.5; }
+    .lbl { font: 600 15px Inter, system-ui, sans-serif; fill: #202020; }
+    .sub { font: 400 13px Inter, system-ui, sans-serif; fill: #6b6b6b; }
+    .yes { font: 600 13px Inter, system-ui, sans-serif; fill: #202020; }
+    .acc { font: 700 13px Inter, system-ui, sans-serif; fill: #c2410c; }
+    .num { font: 700 13px Inter, system-ui, sans-serif; fill: #ffffff; }
+  </style>
+  <rect width="960" height="360" fill="#ffffff"/>
+
+  <rect class="box" x="30" y="30" width="210" height="250" rx="10"/>
+  <circle cx="58" cy="60" r="13" fill="#202020"/><text class="num" x="54" y="65">1</text>
+  <text class="lbl" x="80" y="65">Doğrudan ekleme</text>
+  <text class="sub" x="50" y="102">Ekle → 3B Modeller</text>
+  <text class="yes" x="50" y="140">+ sahnede döndürülür</text>
+  <text class="yes" x="50" y="164">+ Dönüşüm geçişi</text>
+  <text class="sub" x="50" y="202">− sunum ağırlaşır,</text>
+  <text class="sub" x="50" y="222">   malzemeler basit</text>
+  <text class="sub" x="50" y="246">− yeni PowerPoint ister</text>
+
+  <rect class="box" x="258" y="30" width="210" height="250" rx="10"/>
+  <circle cx="286" cy="60" r="13" fill="#202020"/><text class="num" x="282" y="65">2</text>
+  <text class="lbl" x="308" y="65">Görsel</text>
+  <text class="sub" x="278" y="102">ekran görüntüsü, şekil</text>
+  <text class="yes" x="278" y="140">+ her programda çalışır</text>
+  <text class="yes" x="278" y="164">+ ders notuna basılır</text>
+  <text class="sub" x="278" y="202">− tek açı gösterir</text>
+
+  <rect class="box" x="486" y="30" width="210" height="250" rx="10"/>
+  <circle cx="514" cy="60" r="13" fill="#202020"/><text class="num" x="510" y="65">3</text>
+  <text class="lbl" x="536" y="65">Video</text>
+  <text class="sub" x="506" y="102">modelin dönüş kaydı</text>
+  <text class="yes" x="506" y="140">+ sorunsuz oynar</text>
+  <text class="yes" x="506" y="164">+ kayıtlı derse uygun</text>
+  <text class="sub" x="506" y="202">− etkileşimli değil</text>
+
+  <rect class="hi" x="714" y="30" width="216" height="250" rx="10"/>
+  <circle cx="742" cy="60" r="13" fill="#ff682c"/><text class="num" x="738" y="65">4</text>
+  <text class="lbl" x="764" y="65">Karekod</text>
+  <text class="sub" x="734" y="102">her telefonda açılır</text>
+  <text class="yes" x="734" y="140">+ dinleyici inceler</text>
+  <text class="yes" x="734" y="164">+ masasında AR</text>
+  <text class="yes" x="734" y="188">+ kod hiç değişmez</text>
+  <text class="acc" x="734" y="226">dinleyicinin dokunabildiği</text>
+  <text class="acc" x="734" y="246">tek yol</text>
+
+  <text class="sub" x="30" y="322">İkisini birleştirin: slayta herkes için bir video veya görsel, köşeye de modeli kendisi incelemek</text>
+  <text class="sub" x="30" y="342">isteyenler için karekod koyun.</text>
+</svg>
