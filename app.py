@@ -1325,52 +1325,50 @@ def scan_folder_size(path: str) -> tuple[int, int]:
     return total_size, total_files
 
 
-def count_orphan_files(folder: str, expected_filenames: set[str]) -> int:
-    if not folder or not os.path.exists(folder):
-        return 0
-    orphan_count = 0
-    for root, _, files in os.walk(folder):
-        for filename in files:
-            file_path = os.path.abspath(os.path.join(root, filename))
-            if file_path not in expected_filenames:
-                orphan_count += 1
-    return orphan_count
-
-
-# converted folder -> (time.monotonic(), orphan_counts, storage_breakdown)
+# converted folder -> (time.monotonic(), leftover_models, storage_breakdown)
 _ADMIN_FILE_SCAN_CACHE: dict[str, tuple] = {}
 ADMIN_FILE_SCAN_CACHE_SECONDS = 300
 
 
-def scan_converted_folder(folder: str, model_ids: set[str]) -> tuple[int, int, int]:
-    """One walk of ``converted/`` or ``uploads/``: (total size, file count, orphan file count).
-
-    A model folder ``converted/<model_id>/`` legitimately holds more than the
-    GLB/USDZ (poster.png, collage.png, scenes/…), so only files outside a
-    known model's folder count as orphans."""
-    if not folder or not os.path.exists(folder):
-        return 0, 0, 0
-    root_folder = os.path.abspath(folder)
-    total_size = total_files = orphan_count = 0
-    for root, _, files in os.walk(root_folder):
-        relative = os.path.relpath(root, root_folder)
-        top = relative.split(os.sep, 1)[0]
-        # uploads/_replace_*: a replacement in progress (sweep_orphaned_temp_artifacts)
-        is_orphan_dir = top not in model_ids and not top.startswith("_replace_")
-        for filename in files:
-            try:
-                total_size += os.path.getsize(os.path.join(root, filename))
-            except OSError:
-                continue
-            total_files += 1
-            if is_orphan_dir:
-                orphan_count += 1
-    return total_size, total_files, orphan_count
+MODEL_ID_PATTERN = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+# An upload writes its folder before its row: leave anything recent alone.
+LEFTOVER_MIN_AGE_SECONDS = 24 * 3600
 
 
-def count_orphan_model_files(folder: str, model_ids: set[str]) -> int:
-    """Files under ``converted/`` that belong to no existing model."""
-    return scan_converted_folder(folder, model_ids)[2]
+def find_leftover_models(app: Flask) -> list[dict]:
+    """Files under ``uploads/``, ``converted/`` and ``qr_codes/`` whose model row
+    is gone (deleted before deletes took every file along), largest first.
+    Models of a deleted project still have their row, so they are never listed."""
+    paths: dict[str, list[str]] = {}
+    for key, prefix, suffix in (("UPLOAD_FOLDER", "", ""), ("CONVERTED_FOLDER", "", ""), ("QR_FOLDER", "qr_", ".png")):
+        folder = app.config[key]
+        for entry in os.listdir(folder) if os.path.isdir(folder) else ():
+            model_id = entry.removeprefix(prefix).removesuffix(suffix)
+            if entry == f"{prefix}{model_id}{suffix}" and MODEL_ID_PATTERN.fullmatch(model_id):
+                paths.setdefault(model_id, []).append(os.path.join(folder, entry))
+    for (model_id,) in db.session.query(Model3D.id).all():
+        paths.pop(model_id, None)
+    leftovers = []
+    for model_id, found in paths.items():
+        files = [path for path in found if os.path.isfile(path)]
+        files += [os.path.join(root, name) for path in found for root, _, names in os.walk(path) for name in names]
+        try:
+            modified = max(_newest_mtime(path) for path in found)
+            size = sum(os.path.getsize(path) for path in files)
+        except OSError:
+            continue
+        if modified > time.time() - LEFTOVER_MIN_AGE_SECONDS:
+            continue
+        originals = sorted(os.path.basename(path) for path in files if path.startswith(os.path.join(app.config["UPLOAD_FOLDER"], "")))
+        leftovers.append({
+            "id": model_id,
+            "name": originals[0] if originals else model_id,
+            "paths": found,
+            "files": len(files),
+            "size": size,
+            "modified": datetime.fromtimestamp(modified, UTC),
+        })
+    return sorted(leftovers, key=lambda item: -item["size"])
 
 
 def _describe_cli_resolution(command: list[str]) -> dict:
@@ -3981,16 +3979,16 @@ def collect_model_file_paths(app: Flask, model: Model3D) -> list[tuple[str, str]
     return paths
 
 
-def collect_model_r2_keys(model: Model3D) -> list[str]:
-    """R2 keys of a model's mirrored files, gathered before its rows are deleted.
-    A key ending in "/" stands for everything in that folder."""
-    return [f"converted/{model.id}/", f"uploads/{model.id}/", f"qr_codes/qr_{model.id}.png"]
+def model_r2_keys(model_id: str) -> list[str]:
+    """R2 keys of a model's mirrored files. A key ending in "/" stands for
+    everything in that folder."""
+    return [f"converted/{model_id}/", f"uploads/{model_id}/", f"qr_codes/qr_{model_id}.png"]
 
 
 def collect_paper_r2_keys(app: Flask, paper: Paper) -> list[str]:
     """R2 keys of a project's models, documents and QR code."""
     prefixes = {os.path.join(app.config["PDF_FOLDER"], ""): "pdfs", os.path.join(app.config["QR_FOLDER"], ""): "qr_codes"}
-    keys = [key for model in paper.models for key in collect_model_r2_keys(model)]
+    keys = [key for model in paper.models for key in model_r2_keys(model.id)]
     for _, path in collect_paper_file_paths(app, paper):
         prefix = prefixes.get(os.path.join(os.path.dirname(path), ""))
         if prefix:
@@ -8403,10 +8401,10 @@ def register_routes(app: Flask) -> None:
             ]
         # Filesystem scanning (os.walk over four folders) and orphan detection
         # are expensive, so only run them on the pages that actually display the
-        # results: "overview" needs the orphan count for critical
+        # results: "overview" needs the leftover count for critical
         # alerts, and "storage" renders the full breakdown. Other pages get
         # cheap defaults.
-        orphan_counts = {"converted": 0, "uploads": 0, "pdf": 0, "qr": 0}
+        leftover_models = []
         storage_breakdown = {
             "uploads": {"size": 0, "files": 0},
             "models": {"size": 0, "files": 0},
@@ -8422,42 +8420,20 @@ def register_routes(app: Flask) -> None:
         ):
             # The landing page must not walk the whole volume on every load;
             # the Storage page always rescans (and refreshes this cache).
-            orphan_counts, storage_breakdown = cached_scan[1], cached_scan[2]
+            leftover_models, storage_breakdown = cached_scan[1], cached_scan[2]
         elif admin_page in {"overview", "storage"}:
             qr_size, qr_files = scan_folder_size(app.config["QR_FOLDER"])
             pdf_size, pdf_files = scan_folder_size(app.config["PDF_FOLDER"])
-            # Only the path columns are needed for orphan detection, so query those
-            # columns directly instead of hydrating full ORM objects.
-            expected_pdf_files = {
-                os.path.abspath(os.path.join(app.config["PDF_FOLDER"], os.path.basename(pdf_path)))
-                for (pdf_path,) in db.session.query(Paper.pdf_path).filter(Paper.pdf_path.isnot(None)).all()
-                if pdf_path
-            }
-            expected_qr_files = {
-                os.path.abspath(os.path.join(app.config["QR_FOLDER"], os.path.basename(qr_code_path)))
-                for (qr_code_path,) in db.session.query(Model3D.qr_code_path).filter(Model3D.qr_code_path.isnot(None)).all()
-                if qr_code_path
-            }
-            known_model_ids = {model_pk for (model_pk,) in db.session.query(Model3D.id).all()}
-            converted_size, converted_files, converted_orphans = scan_converted_folder(
-                app.config["CONVERTED_FOLDER"], known_model_ids
-            )
-            upload_size, upload_files, upload_orphans = scan_converted_folder(
-                app.config["UPLOAD_FOLDER"], known_model_ids
-            )
-            orphan_counts = {
-                "converted": converted_orphans,
-                "uploads": upload_orphans,
-                "pdf": count_orphan_files(app.config["PDF_FOLDER"], expected_pdf_files),
-                "qr": count_orphan_files(app.config["QR_FOLDER"], expected_qr_files),
-            }
+            converted_size, converted_files = scan_folder_size(app.config["CONVERTED_FOLDER"])
+            upload_size, upload_files = scan_folder_size(app.config["UPLOAD_FOLDER"])
+            leftover_models = find_leftover_models(app)
             storage_breakdown = {
                 "uploads": {"size": upload_size, "files": upload_files},
                 "models": {"size": converted_size, "files": converted_files},
                 "pdfs": {"size": pdf_size, "files": pdf_files},
                 "qr": {"size": qr_size, "files": qr_files},
             }
-            _ADMIN_FILE_SCAN_CACHE[scan_cache_key] = (time.monotonic(), orphan_counts, storage_breakdown)
+            _ADMIN_FILE_SCAN_CACHE[scan_cache_key] = (time.monotonic(), leftover_models, storage_breakdown)
         security_events = {}
         if admin_page == "security":
             # One grouped query for the last 30 days; the admin_* family is a
@@ -8526,9 +8502,10 @@ def register_routes(app: Flask) -> None:
                     "text": f"{len(near_limit_models)} {'model' if len(near_limit_models) == 1 else 'models'} near storage limit",
                     "url": url_for("admin_dashboard", admin_page="models"),
                 })
-            if sum(orphan_counts.values()):
+            leftover_files = sum(item["files"] for item in leftover_models)
+            if leftover_files:
                 critical_alerts.append({
-                    "text": f"{sum(orphan_counts.values())} orphan {'file' if sum(orphan_counts.values()) == 1 else 'files'} detected",
+                    "text": f"{leftover_files} orphan {'file' if leftover_files == 1 else 'files'} detected",
                     "url": url_for("admin_dashboard", admin_page="storage"),
                 })
             if mirror_failed_count:
@@ -8705,7 +8682,7 @@ def register_routes(app: Flask) -> None:
             storage_breakdown=storage_breakdown,
             storage_disk=storage_disk,
             storage_extra=storage_extra,
-            orphan_counts=orphan_counts,
+            leftover_models=leftover_models,
             mirror_failed_count=mirror_failed_count,
             mirror_failed_models=mirror_failed_models,
             security_events=security_events,
@@ -11090,7 +11067,7 @@ def register_routes(app: Flask) -> None:
         for model in Model3D.query.filter(Model3D.id.in_(ids)).all():
             model_id = model.id
             file_paths = collect_model_file_paths(app, model)
-            r2_keys = collect_model_r2_keys(model)
+            r2_keys = model_r2_keys(model.id)
             db.session.delete(model)
             db.session.commit()
             log_audit("model_deleted", user_id=current_user.id, resource_id=model_id)
@@ -11145,6 +11122,22 @@ def register_routes(app: Flask) -> None:
                 deleted += 1
         return deleted
 
+    def _delete_admin_leftovers(ids):
+        """Files whose model is gone, here and offsite. The list is made again,
+        so nothing that belongs to a model can be named."""
+        leftovers = {item["id"]: item for item in find_leftover_models(app)}
+        deleted = 0
+        for model_id in ids:
+            item = leftovers.get(model_id)
+            if item is None:
+                continue
+            for path in item["paths"]:
+                cleanup_dir(path) if os.path.isdir(path) else cleanup_file(path)
+            for key in model_r2_keys(model_id):
+                mirror_delete(key)
+            deleted += not any(os.path.exists(path) for path in item["paths"])
+        return deleted
+
     # kind -> (admin page, delete function, id type, why a row can be left out)
     admin_deleters = {
         "inquiries": ("inquiries", _delete_admin_inquiries, int, ""),
@@ -11157,6 +11150,7 @@ def register_routes(app: Flask) -> None:
         "projects": ("content", _delete_admin_projects, int, ""),
         "projects-permanent": ("content", _purge_admin_projects, int, "Only deleted projects can be removed for good."),
         "backups": ("backups", _delete_admin_backups, str, ""),
+        "leftovers": ("storage", _delete_admin_leftovers, str, "Files of an existing model stay."),
     }
 
     @app.route("/admin/delete/<kind>", methods=["POST"])
@@ -13020,7 +13014,7 @@ def register_routes(app: Flask) -> None:
             abort(404)
         slug = model.paper.slug
         file_paths = collect_model_file_paths(app, model)
-        r2_keys = collect_model_r2_keys(model)
+        r2_keys = model_r2_keys(model.id)
         try:
             db.session.delete(model)
             db.session.commit()

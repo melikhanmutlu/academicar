@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/_rows.html" import bulk_bar, bulk_box, delete_button with context %}
 {% block admin_title %}Storage{% endblock %}
 
 {% block admin_body %}
@@ -79,13 +80,32 @@
         <div><span>Converted models</span><strong>{{ format_file_size(storage_breakdown.models.size) }} / {{ storage_breakdown.models.files }}</strong></div>
         <div><span>PDFs</span><strong>{{ format_file_size(storage_breakdown.pdfs.size) }} / {{ storage_breakdown.pdfs.files }}</strong></div>
         <div><span>QR codes</span><strong>{{ format_file_size(storage_breakdown.qr.size) }} / {{ storage_breakdown.qr.files }}</strong></div>
-        {% set orphan_models = orphan_counts.converted + orphan_counts.uploads %}
-        {% set orphan_total = orphan_models + orphan_counts.pdf + orphan_counts.qr %}
-        {% if orphan_total %}
-        <div><span title="{{ orphan_models }} model / {{ orphan_counts.pdf }} PDF / {{ orphan_counts.qr }} QR">Orphan files</span><strong>{{ orphan_total }}</strong></div>
+        {% if leftover_models %}
+        <div><span>Orphan files</span><strong>{{ format_file_size(leftover_models | sum(attribute="size")) }} / {{ leftover_models | sum(attribute="files") }}</strong></div>
         {% endif %}
       </div>
     </div>
+    {% if leftover_models %}
+    <div class="admin-section-subtable">
+      <h3>Files left from deleted models</h3>
+      {{ bulk_bar("leftovers", "Permanently delete the selected files, here and offsite? This cannot be undone.") }}
+      <div class="table-wrap">
+        <table class="data-table admin-table has-actions has-bulk">
+          <thead>
+            <tr><th>File</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for item in leftover_models[:200] %}
+              <tr>
+                <td class="has-box">{{ bulk_box("leftovers", item.id, item.name) }}{{ item.name }}<small>{{ item.modified.strftime("%Y-%m-%d") }} &middot; {{ format_file_size(item.size) }} &middot; {{ item.files }} file{{ "" if item.files == 1 else "s" }}</small></td>
+                <td>{{ delete_button("leftovers", item.id, "Permanently delete these files, here and offsite? This cannot be undone.") }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
     <form method="POST" action="{{ url_for('admin_layer_metrics_backfill') }}" class="admin-storage-maint">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="admin-btn admin-btn-secondary" title="Queues a worker job per layered model without measurements.">Compute layer measurements</button>

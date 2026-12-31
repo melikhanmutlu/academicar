@@ -2,6 +2,8 @@
 their offsite copies."""
 import io
 import os
+import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -140,20 +142,60 @@ def test_offsite_folder_delete_stays_inside_the_folder(monkeypatch):
     r2_mirror.delete_all_versions("uploads/none/")
 
 
+def _leftover(app, model_id, days=2):
+    """What a delete left behind before it took every file along."""
+    for key, name in (("UPLOAD_FOLDER", f"{model_id}/v1/old bone.stl"), ("CONVERTED_FOLDER", f"{model_id}/model.glb"),
+                      ("QR_FOLDER", f"qr_{model_id}.png")):
+        path = Path(app.config[key]) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 100)
+        when = time.time() - days * 86400
+        for item in (path, *path.parents):
+            if model_id in str(item):
+                os.utime(item, (when, when))
 
-def test_storage_page_counts_leftover_originals(app, client):
-    _, _, model_id, _ = _project_with_model(app, client)
-    uploads = Path(app.config["UPLOAD_FOLDER"])
-    for folder in ("gone-model/v1", "_replace_running"):
-        (uploads / folder).mkdir(parents=True)
-        (uploads / folder / "x.stl").write_bytes(b"x")
-    with app.app_context():
-        known = {model_id}
-        total, files, leftovers = app_module.scan_converted_folder(str(uploads), known)
-    assert files > 2 and leftovers == 1  # not the live model, nor a running replacement
+
+def _admin(app):
     with app.app_context():
         create_user("boss@example.com").is_admin = True
         db.session.commit()
     admin = app.test_client()
     login(admin, "boss@example.com")
-    assert "1 model / " in admin.get("/admin/storage").get_data(as_text=True)
+    return admin
+
+
+def test_admin_lists_and_deletes_leftovers_only(app, client, offsite):
+    paper_id, slug, live, pdf = _project_with_model(app, client)
+    client.post(f"/papers/{slug}/delete")  # can be restored, so its files are not leftovers
+    for folder in (Path(app.config["UPLOAD_FOLDER"]) / live, Path(app.config["CONVERTED_FOLDER"]) / live):
+        for item in (folder, *folder.rglob("*")):
+            os.utime(item, (1, 1))
+    gone, fresh = str(uuid.uuid4()), str(uuid.uuid4())
+    _leftover(app, gone)
+    _leftover(app, fresh, days=0)  # may be an upload whose row is not saved yet
+    other = Path(app.config["UPLOAD_FOLDER"]) / "_replace_running"
+    other.mkdir()
+    with app.app_context():
+        found = app_module.find_leftover_models(app)
+    assert [(item["id"], item["name"], item["files"], item["size"]) for item in found] == [(gone, "old bone.stl", 3, 300)]
+    admin = _admin(app)
+    html = admin.get("/admin/storage").get_data(as_text=True)
+    assert "old bone.stl" in html and "Orphan files" in html and fresh not in html and live not in html
+
+    kept = _files(app, live), _files(app, fresh)
+    admin.post("/admin/delete/leftovers", data={"ids": [gone, fresh, live, "../pdfs", "_replace_running"]})
+    _assert_gone(app, offsite, gone)
+    assert (_files(app, live), _files(app, fresh)) == kept and all(kept) and other.exists()
+    assert (Path(app.config["PDF_FOLDER"]) / pdf).exists()
+    assert all(gone in key for key in offsite)
+    assert "Orphan files" not in admin.get("/admin/storage").get_data(as_text=True)
+
+
+def test_only_admins_delete_leftovers(app, client, offsite):
+    gone = str(uuid.uuid4())
+    _leftover(app, gone)
+    with app.app_context():
+        create_user()
+    login(client)
+    assert client.post("/admin/delete/leftovers", data={"ids": [gone]}).status_code == 403
+    assert len(_files(app, gone)) == 3 and offsite == []

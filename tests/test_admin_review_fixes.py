@@ -1,7 +1,5 @@
 """Regression tests for the admin panel review: payment/licence consistency,
-coupon counters, job guards, worker-only heavy work, user controls and the
-storage orphan count."""
-import os
+coupon counters, job guards, worker-only heavy work and user controls."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -240,23 +238,6 @@ def test_ar_doctor_runs_in_the_worker_not_on_get(client, monkeypatch):
         assert job.status == "completed"
         assert job.payload["report"] == {"blender_on_path": None}
     assert "AR doctor" in client.get("/admin/system").get_data(as_text=True)
-
-
-def test_orphan_count_ignores_files_inside_a_models_folder(client):
-    _make_admin(client)
-    model_id = _seed_model(client)
-    converted = client.application.config["CONVERTED_FOLDER"]
-    os.makedirs(os.path.join(converted, model_id, "scenes"), exist_ok=True)
-    for name in ("model.glb", "poster.png", os.path.join("scenes", "s1.glb")):
-        with open(os.path.join(converted, model_id, name), "wb") as handle:
-            handle.write(b"x")
-    os.makedirs(os.path.join(converted, "deleted-model"), exist_ok=True)
-    with open(os.path.join(converted, "deleted-model", "model.glb"), "wb") as handle:
-        handle.write(b"x")
-    import app as app_module
-
-    with client.application.app_context():
-        assert app_module.count_orphan_model_files(converted, {model_id}) == 1
 
 
 def test_user_detail_spent_is_per_currency(client):
