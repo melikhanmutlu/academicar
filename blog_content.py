@@ -5,6 +5,10 @@ from Markdown to HTML on demand (cached). Adding a post = append a dict to
 ``POSTS``. Titles/keywords are English (global SEO focus). When a post's
 content is revised, set an optional ``"updated": "YYYY-MM-DD"`` so its
 dateModified and sitemap lastmod move with it.
+
+New posts (from January 2027) use the formal academic language of the catalogue:
+noun-phrase titles in sentence case, short neutral sentences, no "you" address,
+no slogans or stories.
 """
 from __future__ import annotations
 

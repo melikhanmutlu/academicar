@@ -4,6 +4,11 @@ Written for Turkish readers from the English posts in ``blog_content.py``
 (``english`` names that post), one or two at a time: a large batch of
 translations at once is what search engines treat as scaled content. Adding a
 post = append a dict to ``POSTS_TR``. A Turkish slug must not equal any English one.
+
+Language: the formal academic Turkish of the catalogue and the reels. Noun-phrase
+titles in sentence case, aorist and passive sentences, "3 boyutlu model" / "3D model",
+"karekod". No "-yor", no "siz" address or commands, no slogans or stories. "3B" only
+as the name of PowerPoint's own menu. Questions only as FAQ headings.
 """
 from __future__ import annotations
 
@@ -11,65 +16,62 @@ POSTS_TR: list[dict] = [
     {
         "slug": "step-dosyasi-nasil-acilir",
         "english": "open-step-stp-file-online",
-        "title": "STEP (STP) Dosyası Nedir, Nasıl Açılır?",
-        "description": "STEP ve STP dosyası nedir, hangi programla açılır? Ücretsiz seçenekler, AutoCAD'de açma, telefonda görüntüleme ve sık yaşanan sorunların çözümü.",
+        "title": "STEP (STP) dosyası açma ve paylaşma",
+        "description": "STEP dosyası nasıl açılır? Ücretsiz programlar, AutoCAD ile açma, telefonda görüntüleme, karekodla paylaşım ve sık karşılaşılan sorunların çözümü.",
         "date": "2026-12-31",
         "author": "AcademicAR",
         "tags": ["STEP", "CAD", "3D görüntüleyici"],
         "persona": "Mühendisler ve öğrenciler için",
-        "read_minutes": 6,
-        "body": """![Yarısı kesin yüzeylerle, yarısı üçgen ağla gösterilen bir vana montajının kesiti](/static/images/blog/covers/open-step-stp-file-online.webp)
+        "read_minutes": 5,
+        "body": """![Yarısı kesin yüzeylerle, yarısı üçgen ağla gösterilen vana montajı kesiti](/static/images/blog/covers/open-step-stp-file-online.webp)
 
-Bir tedarikçi, hocanız ya da proje arkadaşınız size uzantısı `.step` veya `.stp` olan
-bir dosya gönderdi ve çift tıklayınca hiçbir şey olmadı. Bu normal, çünkü Windows ve
-macOS bu dosyayı kendi başına açamaz. Aşağıda dosyanın ne olduğunu ve elinizdeki işe
-göre hangi yolun uygun olduğunu bulacaksınız.
+STEP, farklı CAD programları arasında 3 boyutlu model aktarımı için kullanılan ortak dosya
+formatıdır. `.step` ve `.stp` uzantıları aynı formatı gösterir. Windows ve macOS bu dosyaları
+ek program olmadan görüntülemez.
 
-**Kısa cevap:** STEP, farklı CAD programlarının birbirinin çizimini okuyabilmesi için
-kullanılan ortak 3D dosya formatıdır. `.step` ile `.stp` aynı şeydir. Bilgisayarda
-ücretsiz açmak için **FreeCAD** kurabilir, kurulum istemiyorsanız tarayıcıda **Autodesk
-Viewer** kullanabilirsiniz. Modeli telefonda birine göstermek için ise GLB formatına
-çevirip bağlantısını göndermek gerekir.
+**Özet:** Bilgisayarda ücretsiz görüntüleme ve düzenleme için **FreeCAD**, kurulumsuz
+görüntüleme için tarayıcıda çalışan **Autodesk Viewer** kullanılabilir. Telefonda gösterim ve
+bağlantıyla paylaşım için dosyanın GLB formatına dönüştürülmesi gerekir.
 
-## STEP dosyası nedir?
+## STEP formatının yapısı
 
-STEP, *Standard for the Exchange of Product model data* adının kısaltmasıdır ve ISO 10303
-standardıyla tanımlanır. SolidWorks'te çizilmiş
-bir parçayı CATIA, Inventor veya Fusion kullanan birine göndermenin en güvenli yolu
-genellikle budur.
+STEP adı, *Standard for the Exchange of Product model data* ifadesinin kısaltmasıdır. Format,
+ISO 10303 standardıyla tanımlanır ve SolidWorks, CATIA, Inventor, Fusion gibi programlar
+arasında ortak aktarım dosyası olarak kullanılır.
 
-STL gibi formatlar modeli küçük üçgenlerle anlatır. STEP ise yüzeyleri, kenarları ve
-katıları matematiksel olarak tanımlar. Bir delik gerçekten silindirdir, çapı ölçülebilir
-ve sonradan düzenlenebilir. Birden fazla parçadan oluşan montajlarda parça adları,
-konumları ve çoğu zaman renkleri de dosyanın içindedir.
+STL gibi formatlar modeli küçük üçgenlerle temsil eder. STEP ise yüzeyleri, kenarları ve
+katıları matematiksel olarak tanımlar. Bu nedenle bir deliğin çapı doğrudan ölçülebilir ve
+sonradan düzenlenebilir. Çok parçalı montajlarda parça adları, konumlar ve çoğu durumda
+renkler de dosyada yer alır.
 
-Tarayıcılar ve telefonlar bu matematiksel yüzeyleri doğrudan çizemez. Önce modelin
-üçgenlere bölünmesi gerekir. STEP dosyasının telefonda açılmamasının nedeni budur.
+Tarayıcılar ve telefonlar matematiksel yüzeyleri doğrudan görüntüleyemez. Görüntüleme için
+modelin önce üçgen ağa dönüştürülmesi gerekir.
 
-![STEP dosyasındaki kesin yüzeylerin üçgen ağa çevrilmesi](/static/images/blog/tr/step-yuzey-ve-ucgen.svg)
+![STEP dosyasındaki kesin yüzeylerin üçgen ağa dönüştürülmesi](/static/images/blog/tr/step-yuzey-ve-ucgen.svg)
 
-## STEP dosyası hangi programla açılır?
+## Kullanım amacına göre program seçimi
 
-| Ne yapmak istiyorsunuz? | Ne kullanabilirsiniz? | Nerede çalışır? |
+| Amaç | Program | Ortam |
 |---|---|---|
-| Modeli ölçmek veya düzenlemek | **FreeCAD** (ücretsiz) ya da SolidWorks, Inventor, Fusion gibi bir CAD programı | Bilgisayar |
-| Kurulum yapmadan bir kez bakmak | **Autodesk Viewer** (ücretsiz hesap gerekir) | Bilgisayardaki tarayıcı |
-| AutoCAD'e almak | `IMPORT` komutu | Windows ve Mac |
-| Başkalarına telefonda ve AR'de göstermek | AcademicAR gibi bir çevrimiçi görüntüleyici | Her tarayıcı, iPhone ve Android |
+| Ölçüm ve düzenleme | **FreeCAD** (ücretsiz), SolidWorks, Inventor, Fusion | Bilgisayar |
+| Kurulumsuz görüntüleme | **Autodesk Viewer** (ücretsiz hesap gerekir) | Bilgisayar tarayıcısı |
+| AutoCAD çizimine aktarma | `IMPORT` komutu | Windows ve macOS |
+| Telefonda ve AR ile gösterim | AcademicAR gibi çevrimiçi görüntüleyiciler | Tarayıcı, iPhone ve Android |
 
-Dosyayı yalnızca kendiniz inceleyecekseniz ilk iki satır yeterli. Jüriye, müşteriye ya da
-CAD programı olmayan bir ekip arkadaşına gösterecekseniz son satır işinizi kolaylaştırır.
+Bireysel inceleme için ilk iki seçenek yeterlidir. Jüri, müşteri veya CAD programı bulunmayan
+ekip üyeleriyle paylaşımda çevrimiçi görüntüleyici tercih edilir.
 
-### AutoCAD'de STEP dosyası açmak
+### AutoCAD ile STEP dosyası açma
 
-STEP dosyası AutoCAD'in normal "Aç" penceresinden gelmez. Komut satırına `IMPORT` yazın,
-dosya türü olarak STEP'i seçip dosyayı gösterin. Parçalar çizime 3D katı olarak eklenir.
+STEP dosyası AutoCAD'e “Aç” penceresinden değil, `IMPORT` komutuyla aktarılır. Komut satırına
+`IMPORT` yazılır, dosya türü olarak STEP seçilir ve parçalar çizime 3 boyutlu katı olarak
+eklenir.
 
-## Dosyanın içine Not Defteri ile bakabilirsiniz
+## Dosya başlığının incelenmesi
 
-STEP aslında düz metindir. Dosya bir programda açılmıyorsa ya da kimin gönderdiğinden
-emin değilseniz Not Defteri ile açıp ilk satırlarına bakmak çok şey anlatır. Bu yazı için
-hazırladığımız örnek rulman yatağının başı şöyle:
+STEP düz metin tabanlı bir formattır. Açılmayan veya kaynağı bilinmeyen bir dosyanın ilk
+satırları Not Defteri ile incelenebilir. Bu yazı için hazırlanan örnek rulman yatağının dosya
+başlığı aşağıdadır:
 
 ```text
 ISO-10303-21;
@@ -82,199 +84,196 @@ FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
 ENDSEC;
 ```
 
-- İlk satırda `ISO-10303-21` yazmıyorsa dosya bozuktur ya da uzantısı yanlış verilmiştir.
-- `FILE_NAME` satırı dosyayı hangi programın yazdığını gösterir. Renk veya ölçü sorunlarında
-  nereye bakacağınızı buradan anlarsınız.
-- `FILE_SCHEMA` satırı STEP'in türünü söyler: `CONFIG_CONTROL_DESIGN` AP203,
-  `AUTOMOTIVE_DESIGN` AP214, `AP242...` ise AP242 demektir. AP203'te renkler
-  gelmeyebilir. AP214 renkleri taşır. AP242 bunlara tolerans gibi üretim bilgilerini ekler.
+- `ISO-10303-21`: Geçerli bir STEP dosyasının ilk satırı. Bu satır yoksa dosya bozuktur veya
+  uzantısı hatalıdır.
+- `FILE_NAME`: Dosyayı oluşturan program. Renk ve ölçü sorunlarında kaynağın belirlenmesini
+  sağlar.
+- `FILE_SCHEMA`: STEP türü. `CONFIG_CONTROL_DESIGN` AP203, `AUTOMOTIVE_DESIGN` AP214,
+  `AP242...` ise AP242 türünü gösterir. AP203 dosyalarında renk bilgisi bulunmayabilir. AP214
+  renkleri, AP242 ayrıca tolerans gibi üretim bilgilerini içerir.
 
-Metinde `PRODUCT(` araması yaparsanız montajdaki parçaların adlarını da görürsünüz. Türkçe
-harfler burada `G\\X2\\00F6\\X0\\vde` gibi kodlanmış durabilir. Bu bir hata değildir, CAD programı
-bunu "Gövde" olarak gösterir.
+Montajdaki parça adları `PRODUCT(` aramasıyla bulunabilir. Türkçe karakterler metinde
+`G\\X2\\00F6\\X0\\vde` biçiminde kodlanmış olabilir. CAD programlarında aynı ad “Gövde” olarak
+görüntülenir.
 
-## STEP dosyasını bağlantıyla paylaşmak
+## Bağlantı ve karekodla paylaşım
 
-Karşınızdaki kişinin CAD programı yoksa ona STEP göndermek pek işe yaramaz. AcademicAR'da
-bir proje açıp `.step` veya `.stp` dosyanızı yüklediğinizde model arka planda GLB'ye, iPhone
-için de USDZ'ye çevrilir. Size bir bağlantı ve bir karekod verilir. Karşı taraf bunu
-telefonunda açar, program kurmaz ve üye olmaz.
+AcademicAR projesine yüklenen `.step` veya `.stp` dosyası, tarayıcı için GLB, iPhone için USDZ
+formatına otomatik olarak dönüştürülür. Her model için kalıcı bir bağlantı ve karekod
+oluşturulur. Modelin telefonda açılması için uygulama kurulumu ve üyelik gerekmez.
 
-Montajdaki parçalar ayrı ayrı kalır. **Katmanlar** panelinde parça adlarını görür, kapağı
-gizleyip içindeki mekanizmayı gösterebilirsiniz.
+Montaj parçaları dönüştürme sonrasında da ayrı katmanlar olarak korunur. **Katmanlar**
+panelinde parça adları görüntülenir, kapak gibi dış parçalar gizlenerek iç mekanizma
+gösterilebilir.
 
 ![AcademicAR görüntüleyicisinde rulman yatağı montajı, Katmanlar panelinde kapak ve vidalar gizli](/static/images/blog/tr/step-rulman-yatagi-katmanlar.webp)
-*Yazıda kullandığımız sekiz parçalı rulman yatağı. Parça adları ve renkler STEP dosyasından
-geldi. Kapak ve dört vida gizlenince bronz burç ile mil görünüyor.*
+*Sekiz parçalı rulman yatağı montajı. Kapak ve dört vida gizli, bronz burç ve mil görünür.
+Parça adları ve renkler STEP dosyasından alınmıştır.*
 
-STEP dosyasındaki ölçüler korunduğu için model artırılmış gerçeklikte gerçek boyutuyla
-görünür. Bitirme projesi sunumunda parçayı masanın üzerinde göstermek için bu yeterlidir.
-**Kesit düzlemi** aracıyla da montajı teknik resimdeki kesit görünüşü gibi kesebilirsiniz.
+STEP dosyasındaki ölçüler korunur ve model artırılmış gerçeklikte gerçek boyutuyla
+görüntülenir. **Kesit düzlemi** aracı, montajın iç yapısını teknik resimdeki kesit görünüşüne
+benzer biçimde gösterir.
 
-## Sık yaşanan sorunlar
+## Sık karşılaşılan sorunlar
 
-**Dosya çok büyük ve dönüştürme bitmiyor.** Bütün makine yerine göstermek istediğiniz alt
-montajı dışa aktarın. Vida dişleri, kabartma yazılar ve küçük bağlantı elemanları üçgen sayısını
-çok artırır, mümkünse bunları sadeleştirin.
+**Uzun süren dönüştürme:** Montajın tamamı yerine yalnızca gösterilecek alt montajın dışa
+aktarılması önerilir. Vida dişleri, kabartma yazılar ve küçük bağlantı elemanları üçgen
+sayısını artırır, sadeleştirilmeleri işlem süresini kısaltır.
 
-**Renkler gelmedi.** Büyük olasılıkla dosya renksiz dışa aktarılmıştır. CAD programınızın STEP
-dışa aktarma ayarlarında renk veya görünüm seçeneğini açın ve AP214 ya da AP242 seçin.
+**Eksik renkler:** Sorun genellikle dosyanın renk bilgisi olmadan dışa aktarılmasından
+kaynaklanır. CAD programının STEP ayarlarında renk veya görünüm seçeneği açılmalı, AP214 veya
+AP242 türü seçilmelidir.
 
-**Tasarım gizli.** Bir firmayla yürüttüğünüz projede modeli yüklemeden önce paylaşma izniniz
-olduğundan emin olun. Çoğu zaman iç ayrıntıları çıkarılmış sade bir model de yeterlidir.
+**Gizli tasarımlar:** Kurum veya firma ortaklığıyla yürütülen projelerde yükleme öncesinde
+paylaşım izni alınmalıdır. İç ayrıntıları çıkarılmış sade bir model çoğu gösterim için
+yeterlidir.
 
 ## Sık sorulan sorular
 
+### STEP dosyası nasıl açılır?
+
+STEP dosyası bilgisayarda FreeCAD gibi bir CAD programıyla, kurulum yapılmadan ise Autodesk
+Viewer ile tarayıcıda açılır.
+
 ### STP ile STEP arasında fark var mı?
 
-Hayır. İki uzantı da aynı formattır ve aynı programlarla açılır.
+Fark yoktur. İki uzantı da aynı formatı gösterir ve aynı programlarla açılır.
 
 ### STEP dosyası telefonda açılır mı?
 
-Doğrudan açılmaz. Önce GLB ve USDZ formatlarına çevrilmesi gerekir. Dosyayı çevrimiçi bir
-görüntüleyiciye yükleyip bağlantısını telefonda açabilirsiniz.
-
-### STEP dosyasını ücretsiz açan program hangisi?
-
-FreeCAD, Windows, macOS ve Linux'ta STEP dosyalarını ücretsiz açar ve düzenler. Yalnızca
-bakacaksanız tarayıcıda çalışan Autodesk Viewer da yeterlidir.
+Telefonlar STEP dosyasını doğrudan açamaz. Dosya GLB ve USDZ formatlarına dönüştürüldükten
+sonra bağlantı üzerinden telefonda görüntülenebilir.
 
 ### STEP ile STL arasındaki fark nedir?
 
-STEP kesin yüzeyleri ve parça bilgisini saklar, bu yüzden ölçülebilir ve düzenlenebilir. STL
-yalnızca üçgenlerden oluşur ve 3D yazıcılar için kullanılır. Baskı alacaksanız STEP dosyasını
-STL'ye, internette gösterecekseniz GLB'ye çevirin.
+STEP kesin yüzeyleri ve parça bilgisini içerir, ölçülebilir ve düzenlenebilir. STL yalnızca
+üçgenlerden oluşur ve 3 boyutlu baskıda kullanılır. Web üzerinde gösterim için GLB formatı
+uygundur.
 
-*Elinizde bir STEP dosyası varsa [ücretsiz hesap açıp](/tr/auth/register) yükleyebilir,
-bağlantısını hemen telefonunuzda deneyebilirsiniz.*
+*STEP dosyaları için [ücretsiz deneme](/tr/auth/register)*
 """,
     },
     {
         "slug": "powerpointe-3d-model-ekleme",
         "english": "add-3d-model-to-powerpoint",
-        "title": "PowerPoint'e 3D Model Nasıl Eklenir?",
-        "description": "PowerPoint sunumuna 3D model eklemenin dört yolu: 3B Modeller menüsü, görsel, video ve karekod. 3B Modeller düğmesi yoksa ne yapacağınız da burada.",
+        "title": "PowerPoint'e 3D model ekleme yöntemleri",
+        "description": "PowerPoint'e 3D model nasıl eklenir? 3B Modeller menüsü, görsel, video ve karekod yöntemleri, desteklenen formatlar ve sorun çözümleri.",
         "date": "2026-12-31",
         "author": "AcademicAR",
         "tags": ["PowerPoint", "Sunum", "Ders"],
         "persona": "Akademisyenler ve öğrenciler için",
-        "read_minutes": 6,
+        "read_minutes": 5,
         "body": """![Perdede ve dizüstü bilgisayarda açık, 3D molekül modeli ve karekod bulunan bir slayt](/static/images/blog/covers/add-3d-model-to-powerpoint.webp)
 
-Bir kırığın, bir molekülün ya da bir makine parçasının üç ayrı açıdan çekilmiş resmini
-anlatmak yerine modeli slaytta döndürmek hem daha kısa sürer hem daha iyi anlaşılır.
-PowerPoint'te bunun birkaç yolu var ve hangisinin uygun olduğu salona, bilgisayara ve
-modele göre değişiyor.
+Anatomik yapılar, moleküller ve makine parçaları, slaytta birkaç ayrı görsel yerine tek bir
+3 boyutlu modelle gösterilebilir. PowerPoint sunumlarında bunun için dört yöntem bulunur. Uygun
+yöntem; salon donanımına, PowerPoint sürümüne ve modelin yoğunluğuna göre belirlenir.
 
-**Kısa cevap:** PowerPoint'te **Ekle → 3B Modeller → Bu Cihaz** yolunu izleyip GLB, FBX, OBJ,
-STL, PLY veya 3MF dosyanızı seçin. Modelin ortasındaki 3B denetimini sürükleyerek
-döndürün. Bu özellik Microsoft 365'te ve PowerPoint 2019 ile sonrasında bulunur.
+**Özet:** PowerPoint'te **Ekle → 3B Modeller → Bu Cihaz** yolundan GLB, FBX, OBJ, STL, PLY veya
+3MF dosyası seçilir. Eklenen model, ortasındaki döndürme denetimiyle istenen açıya getirilir.
+Özellik Microsoft 365'te, PowerPoint 2019'da ve sonraki sürümlerde bulunur.
 
-![Slayta 3D model eklemenin dört yolu ve her birinin artıları, eksileri](/static/images/blog/tr/powerpoint-3d-secenekler.svg)
+![Slayta 3D model eklemenin dört yöntemi, üstünlükleri ve sınırları](/static/images/blog/tr/powerpoint-3d-secenekler.svg)
 
-## 1. Modeli doğrudan slayta ekleyin
+## 1. Modelin doğrudan slayta eklenmesi
 
-1. **Ekle** sekmesinde **3B Modeller**’e, ardından **Bu Cihaz**’a tıklayın.
-2. Model dosyanızı seçin. Elinizde birkaç format varsa GLB'yi tercih edin, çünkü renkleri ve
-   dokuları tek dosyada taşır.
-3. Modeli 3B denetimiyle istediğiniz açıya getirin.
-4. Hareket istiyorsanız slaydı çoğaltın, ikinci slaytta modeli başka bir açıya çevirin ve
-   **Geçişler** sekmesinden **Dönüşüm** geçişini seçin. PowerPoint iki açı arasında modeli
-   kendisi döndürür.
+1. **Ekle** sekmesinde **3B Modeller**, ardından **Bu Cihaz** seçilir.
+2. Model dosyası belirlenir. Renkleri ve dokuları tek dosyada taşıyan GLB formatı önerilir.
+3. Model, döndürme denetimiyle istenen açıya getirilir.
+4. Hareketli geçiş için slayt çoğaltılır, ikinci slaytta modelin açısı değiştirilir ve
+   **Geçişler** sekmesinden **Dönüşüm** seçilir. İki açı arasındaki hareket otomatik olarak
+   oluşturulur.
 
-Model dosyanın içine kaydedilir, yani sunumu yaparken internet gerekmez. Buna karşılık yoğun
-taramalar sunumu ağırlaştırır, kesit alma ve parça gizleme gibi araçlar da yoktur.
+Model sunum dosyasına kaydedilir ve gösterim sırasında internet bağlantısı gerekmez. Yoğun
+taramalar dosya boyutunu artırır. Kesit alma ve parça gizleme araçları PowerPoint'te bulunmaz.
 
 ![3D model ve döndürme tutamaçları bulunan bir slayt](/static/images/blog/inline/add-3d-model-to-powerpoint-a.webp)
 
-### 3B Modeller düğmesi yoksa veya model açılmıyorsa
+### Sık karşılaşılan sorunlar
 
-**Düğme görünmüyor.** Sürümünüz büyük olasılıkla PowerPoint 2016 veya daha eskidir. Bu durumda
-aşağıdaki görsel, video veya karekod yollarını kullanın.
+**Menüde bulunmayan 3B Modeller düğmesi:** PowerPoint 2016 ve önceki sürümler bu özelliği
+genellikle içermez. Bu sürümlerde görsel, video veya karekod yöntemi kullanılabilir.
 
-**GLB dosyası açılmıyor ya da boş geliyor.** İnternet için hazırlanan GLB dosyaları çoğu zaman
-Draco adlı bir yöntemle sıkıştırılır ve PowerPoint bunları okuyamayabilir. Dosyanın
-sıkıştırılmamış halini kullanın.
+**Açılmayan veya boş görünen GLB dosyası:** Web için hazırlanan GLB dosyaları çoğunlukla Draco
+yöntemiyle sıkıştırılır. PowerPoint bu dosyaları okuyamayabilir, sıkıştırılmamış sürüm
+kullanılmalıdır.
 
-**OBJ modeli gri görünüyor.** OBJ dosyasının renkleri ayrı bir `.mtl` dosyasında ve doku
-resimlerinde durur. Modeli önce tek bir GLB dosyasına çevirin.
+**Gri görünen OBJ modeli:** OBJ formatında renkler ayrı bir `.mtl` dosyasında ve doku
+görsellerinde tutulur. Modelin tek bir GLB dosyasına dönüştürülmesi önerilir.
 
-**Sunum yavaşladı.** Modelin üçgen sayısı fazladır. Slaytta dönen bir model için tarama
-ayrıntısına gerek yoktur, sadeleştirilmiş bir kopya kullanın.
+**Yavaşlayan sunum:** Modelin üçgen sayısı yüksektir. Slayt gösterimi için sadeleştirilmiş bir
+kopya yeterlidir.
 
-**Kendi bilgisayarımda açılıyor, salondakinde açılmıyor.** Salondaki PowerPoint eski olabilir.
-Aynı slayta bir de görsel koyun ya da kendi bilgisayarınızla sunun.
+**Salon bilgisayarında açılmayan model:** Salondaki PowerPoint sürümü eski olabilir. Aynı
+slaytta yedek bir görsel bulundurulması önerilir.
 
-### AcademicAR'dan PowerPoint'e hazır dosya
+### PowerPoint'e hazır model dosyası
 
-Modeliniz AcademicAR'daysa proje sayfasında modelin altındaki **PowerPoint** bağlantısına
-tıklayın. İnen GLB dosyasında sıkıştırma kaldırılmıştır, kaydettiğiniz görünümde gizli olan
-katmanlar çıkarılmıştır, 400.000 üçgenden yoğun modeller de sadeleştirilmiştir. Dosyayı
-**Ekle → 3B Modeller** yolundan eklemeniz yeterli.
+AcademicAR proje sayfasında her modelin altında bir **PowerPoint** bağlantısı bulunur. İndirilen
+GLB dosyasında sıkıştırma kaldırılır, kayıtlı görünümde gizli olan katmanlar çıkarılır ve
+400.000 üçgenin üzerindeki modeller sadeleştirilir. Dosya, **Ekle → 3B Modeller** yolundan
+slayta eklenir.
 
 ![AcademicAR proje sayfasında modelin altındaki PowerPoint bağlantısı](/static/images/blog/tr/powerpoint-indirme.webp)
 
-## 2. Görsel kullanın
+## 2. Görsel kullanımı
 
-En az sorun çıkaran yol budur. Her PowerPoint sürümünde, Google Slaytlar'da, Keynote'ta ve
-PDF'e çevrilen ders notunda aynı görünür. Tek dezavantajı tek açı göstermesidir. Modeli
-görüntüleyicide istediğiniz açıya getirip ekran görüntüsü alabilir, basılı materyalde ölçek
-çubuğu ve etiketler gerekiyorsa ücretli planlardaki şekil çıktısını kullanabilirsiniz.
+Görsel; bütün PowerPoint sürümlerinde, Google Slaytlar'da, Keynote'ta ve PDF ders notlarında
+aynı biçimde görünür. Başlıca sınırı, modeli tek açıdan göstermesidir. İstenen açı
+görüntüleyicide ayarlanır ve ekran görüntüsü alınır. Basılı materyal için ölçek çubuğu ve etiket
+içeren yüksek çözünürlüklü çıktı, ücretli planlarda yer alır.
 
-## 3. Kısa bir video ekleyin
+## 3. Kısa video kullanımı
 
-Canlı gösterimde risk almak istemiyorsanız modelin dönüşünü önceden kaydedin. AcademicAR
-görüntüleyicisindeki kayıt aracı, destekleyen tarayıcılarda MP4 dosyası üretir. Bunu
-**Ekle → Video** ile slayta koyabilirsiniz. Çevrimiçi yayınlanan veya kaydedilen derslerde de
-en rahat sonuç bu yöntemle alınır.
+Modelin dönüşü önceden kaydedilir ve **Ekle → Video** yolundan slayta eklenir. AcademicAR
+görüntüleyicisindeki kayıt aracı, destekleyen tarayıcılarda MP4 dosyası oluşturur. Video
+yöntemi, çevrimiçi yayınlanan ve kaydedilen dersler için uygundur.
 
-## 4. Slayta karekod koyun
+## 4. Karekodla erişim
 
-İlk üç yolda modeli yalnızca siz çevirirsiniz. Karekodu okutan dinleyici ise modeli kendi
-telefonunda açar, döndürür, isterse artırılmış gerçeklikle sırasının üzerine yerleştirir.
-Uygulama kurması gerekmez.
+Karekod, modelin dinleyicilerin telefonunda açılmasını sağlar. Model her yönden incelenebilir ve
+uyumlu telefonlarda artırılmış gerçeklikle bulunulan ortama yerleştirilebilir. Uygulama kurulumu
+gerekmez.
 
 ![Perdedeki slaytta bulunan karekodu telefonuyla okutan dinleyiciler](/static/images/blog/inline/add-3d-model-to-powerpoint-b.webp)
 
-Arka sıralardan da okunması için karekodu slayt yüksekliğinin en az beşte biri kadar
-büyük yapın. AcademicAR'da modeli sonradan güncelleseniz bile karekod değişmez, geçen
-yılın sunumundaki kod yeni modeli açar.
+Arka sıralardan okunabilmesi için karekodun slayt yüksekliğinin en az beşte biri büyüklüğünde
+olması önerilir. AcademicAR'da model güncellendiğinde karekod değişmez. Önceki sunumlardaki kod
+güncel modeli açar.
 
-## Hangisini seçmelisiniz?
+## Kullanım yerine göre yöntem seçimi
 
-Kongrede kısa bir konuşma yapacaksanız slayta video, köşeye de karekod koyun. Video
-hemen her bilgisayarda oynar, merak eden de modeli kendisi açar. Kendi
-bilgisayarınızla ders anlatıyorsanız modeli doğrudan eklemek daha esnektir, çünkü gelen
-soruya göre modeli o anda çevirebilirsiniz. Basılı ders notu için görsel yeterlidir.
+| Kullanım yeri | Önerilen yöntem |
+|---|---|
+| Kongre sunumu | Video ve karekod |
+| Kendi bilgisayarıyla verilen ders | Slayta eklenmiş 3D model |
+| Çevrimiçi veya kaydedilen ders | Video |
+| Basılı ders notu | Görsel ve karekod |
 
-Modeliniz CAD programından geliyorsa önce
-[STEP dosyasının nasıl açıldığına](/tr/blog/step-dosyasi-nasil-acilir) bakın. PowerPoint
-STEP formatını kabul etmez, dosyayı GLB'ye çevirmeniz gerekir.
+PowerPoint, STEP formatını desteklemez. CAD modellerinin önce GLB formatına dönüştürülmesi
+gerekir. Ayrıntılı bilgi: [STEP dosyası açma ve paylaşma](/tr/blog/step-dosyasi-nasil-acilir)
 
 ## Sık sorulan sorular
 
-### PowerPoint hangi 3D formatları açar?
+### PowerPoint'e 3D model nasıl eklenir?
 
-GLB, FBX, OBJ, STL, PLY ve 3MF dosyalarını ekleyebilirsiniz. Renkli modellerde en sorunsuz
-sonucu genellikle GLB verir.
+Ekle sekmesinde 3B Modeller, ardından Bu Cihaz seçilir ve model dosyası slayta eklenir.
 
-### Dinleyiciler slayttaki modeli kendileri döndürebilir mi?
+### PowerPoint hangi 3D formatları destekler?
 
-Slayta eklenen modeli yalnızca sunumu yapan kişi döndürebilir. Dinleyicilerin de incelemesi
-için slayta modeli telefonda açan bir karekod koyun.
+GLB, FBX, OBJ, STL, PLY ve 3MF dosyaları desteklenir. Renkli modeller için GLB formatı önerilir.
 
-### PowerPoint'e eklediğim 3D model Google Slaytlar'da çalışır mı?
+### Dinleyiciler slayttaki modeli döndürebilir mi?
 
-Hayır, PowerPoint'in 3D modelleri başka programlara etkileşimli olarak geçmez. Görsel, video
-ve karekod ise her yerde çalışır.
+Slayttaki model yalnızca sunumu yapan kişi tarafından döndürülebilir. Slayta eklenen karekod,
+dinleyicilerin modeli kendi telefonlarında incelemesini sağlar.
 
-### 3B Modeller neden menüde görünmüyor?
+### PowerPoint'e eklenen 3D model Google Slaytlar'da çalışır mı?
 
-Büyük olasılıkla PowerPoint 2016 veya daha eski bir sürüm kullanıyorsunuz. Özellik Microsoft
-365'te ve PowerPoint 2019 ile sonraki sürümlerde bulunur.
+PowerPoint'teki 3D modeller diğer programlara etkileşimli olarak aktarılmaz. Görsel, video ve
+karekod bütün sunum programlarında kullanılabilir.
 
-*Modelinizi bir sonraki sunumda denemek için [ücretsiz hesap açın](/tr/auth/register),
-dosyanızı yükleyin ve karekodunu slayta ekleyin.*
+*Sunumlarda 3 boyutlu model için [ücretsiz deneme](/tr/auth/register)*
 """,
     },
 ]
