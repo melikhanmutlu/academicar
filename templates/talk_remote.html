@@ -19,6 +19,9 @@
     #next-title { color:#a8a8a8; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #notes { flex:1; min-height:0; margin:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border-top:1px solid #3a3a3a; padding-top:12px; }
     #notes.empty { color:#8f8f8f; }
+    #room { margin:0; color:#bdbdbd; font-size:14px; font-variant-numeric:tabular-nums; }
+    #asks { max-height:26vh; overflow:auto; border-top:1px solid #3a3a3a; padding-top:10px; font-size:15px; }
+    #asks ul { margin:6px 0 0; padding:0 0 0 18px; display:grid; gap:6px; overflow-wrap:anywhere; }
     .sizes { display:flex; gap:8px; }
     button { appearance:none; border:1px solid #555; border-radius:14px; background:transparent; color:#fff; font:inherit; min-height:48px; padding:8px 12px; cursor:pointer; }
     button:active { background:#333; }
@@ -43,7 +46,9 @@
   <div class="top"><span id="elapsed">00:00</span><span id="left"></span><span id="count"></span></div>
   <div><h1 id="title"></h1><div id="next-title"><span id="next-label">Next:</span> <span id="next-name"></span><span id="last-label" hidden>Last slide</span></div></div>
   <p id="lost" role="status" hidden>No connection. Use the computer until it returns.</p>
+  <p id="room" hidden></p>
   <p id="notes" tabindex="0"></p>
+  <div id="asks" hidden><strong>Questions from the audience</strong><ul></ul></div>
   <span id="no-notes" hidden>No notes for this slide.</span>
   <div class="more">
     <button type="button" id="smaller" aria-label="Smaller notes">A−</button>
@@ -93,6 +98,16 @@
     $('do-view').hidden = $('do-audience').hidden = !screen.model;
     tick();
   }
+  // What the audience sent (talk_audience.py).
+  const room = {'one': '1 person joined', 'many': '%s people joined', 'answer': '1 answer', 'answers': '%s answers' };
+  function drawRoom(now) {
+    $('room').hidden = !now;
+    $('asks').hidden = !now || !now.asks.length;
+    if (!now) return;
+    const say = (n, one, many) => (n === 1 ? room[one] : room[many].replace('%s', n));
+    $('room').textContent = say(now.guests, 'one', 'many') + (now.answers === null ? '' : ' · ' + say(now.answers, 'answer', 'answers'));
+    $('asks').querySelector('ul').replaceChildren(...now.asks.map((text) => { const li = document.createElement('li'); li.textContent = text; return li; }));
+  }
   async function look() {
     clearTimeout(timer);
     if (ended) return;
@@ -102,6 +117,7 @@
       if (!response.ok) throw new Error(response.status);
       const data = await response.json();
       misses = 0;
+      drawRoom(data.room);
       if (data.screen) { screen = data.screen; at = Date.now(); draw(); }
     } catch (error) { misses += 1; }
     $('lost').hidden = misses < 2;

@@ -520,6 +520,7 @@
             <div class="topic-document-actions">
               <a href="{{ talk_url }}" class="is-primary">Present</a>
               <a href="{{ talk_url }}?edit=1">Edit</a>
+              {% if talk.id in talks_with_audience %}<a href="{{ url_for('talk_audience.summary_page', slug=paper.slug, attachment_id=talk.id) }}">Summary</a>{% endif %}
               <form method="POST" action="{{ url_for('presentation.copy_talk', slug=paper.slug, attachment_id=talk.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Copy</button></form>
               {% if is_project_owner %}<form method="POST" action="{{ url_for('project_attachment_delete', slug=paper.slug, attachment_id=talk.id) }}" onsubmit='return confirm({{ ("Delete the presentation “" ~ talk.title ~ "” with its pictures and videos?")|tojson }});'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Delete</button></form>{% endif %}
             </div>

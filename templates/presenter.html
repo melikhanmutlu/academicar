@@ -124,6 +124,30 @@
     .is-references .p-text { justify-content:safe center; gap:calc(var(--fit, 1) * max(2cqw, 2.8cqmin)); }
     .is-references .p-text h2 { font-size:calc(var(--fit, 1) * var(--s-head, 1) * max(3.6cqw, 5.4cqmin)); }
     .is-references .p-text ol { padding-left:1.6em; display:grid; gap:.5em; font-size:calc(var(--fit, 1) * max(1.7cqw, 2.9cqmin)); }
+    /* A question for the audience. */
+    .p-text .p-options { list-style:none; padding:0; display:grid; gap:.42em; }
+    .p-options li { position:relative; isolation:isolate; display:flex; align-items:center; gap:.7em; padding:.42em .8em .42em .5em; border:max(1px, .12cqw) solid transparent; border-radius:.4em; background:var(--s-panel); color:var(--s-ink); line-height:1.3; overflow:hidden; }
+    .p-options li::after { content:""; position:absolute; inset:0 auto 0 0; z-index:-1; width:var(--share, 0%); background:var(--s-ink); opacity:.13; transition:width .7s; }
+    .p-options b { flex:none; display:grid; place-items:center; width:1.75em; height:1.75em; border-radius:.3em; background:var(--s-bg); color:var(--s-ink); font-size:.82em; font-weight:600; }
+    .p-options span { flex:1; min-width:0; }
+    .p-options em { flex:none; font-style:normal; font-size:.82em; font-weight:600; font-variant-numeric:tabular-nums; }
+    .p-options li.is-right { border-color:var(--s-accent); font-weight:600; }
+    .p-options li.is-right::after { background:var(--s-accent); opacity:.28; }
+    .p-options li.is-right b { background:var(--s-accent); color:#fff; }
+    .p-thumb .p-options li::before { display:none; }
+    /* Its own space below, so the text shrinks before the code reaches the edge. */
+    .is-live .p-text:has(> .p-join) { padding-bottom:0; }
+    .p-join { display:flex; align-items:center; gap:max(1.6cqw, 2cqmin); margin:calc(var(--fit, 1) * 1.2cqmin) 0 5cqmin; color:var(--s-ink); }
+    .p-join img { flex:none; width:clamp(84px, 21cqmin, 260px); aspect-ratio:1; border-radius:.5cqw; }
+    .p-join div { display:grid; gap:.5cqmin; min-width:0; }
+    .p-join strong { font-size:max(1.7cqw, 2.8cqmin); font-weight:500; line-height:1.3; }
+    .p-join b { font-size:max(2cqw, 3.4cqmin); font-weight:600; line-height:1.25; overflow-wrap:anywhere; }
+    .p-join small { color:var(--s-soft); font-size:max(1.4cqw, 2.4cqmin); font-variant-numeric:tabular-nums; }
+    .p-join.is-large img { width:clamp(110px, 40cqmin, 520px); }
+    .is-told .p-join :is(img, strong, b) { display:none; }
+    .p-wall { display:flex; flex-wrap:wrap; gap:calc(var(--fit, 1) * 1.6cqmin); font-size:calc(var(--fit, 1) * max(2.1cqw, 3.4cqmin)); line-height:1.35; }
+    .p-wall span { max-width:100%; box-sizing:border-box; padding:.5em .85em; border-radius:.6em; background:var(--s-panel); color:var(--s-ink); overflow-wrap:anywhere; }
+    .p-wall i { align-self:center; padding:.5em .2em; color:var(--s-soft); font-style:normal; }
     .p-media { position:absolute; display:flex; align-items:center; justify-content:center; overflow:hidden; }
     .p-media img, .p-media video { display:block; width:100%; height:100%; object-fit:contain; }
     .p-media.is-empty { border:max(1px, .15cqw) dashed var(--s-soft); border-radius:1.2cqw; color:var(--s-soft); font-size:max(1.8cqw, 3cqmin); opacity:.6; }
@@ -492,8 +516,8 @@
     .p-share summary::-webkit-details-marker { display:none; }
     .p-share summary::after { content:""; display:inline-block; width:6px; height:6px; margin:0 2px 3px 8px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
     .p-share > div { position:absolute; right:0; top:calc(100% + 8px); z-index:50; width:min(340px, calc(100vw - 24px)); padding:6px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 40px rgba(0,0,0,.12); }
-    .p-share button { appearance:none; display:block; width:100%; padding:10px 12px; border:0; border-radius:8px; background:none; font:inherit; text-align:left; color:var(--ink); cursor:pointer; }
-    .p-share button:hover, .p-share button:focus-visible { background:var(--mist); }
+    .p-share button, .p-share a { appearance:none; display:block; box-sizing:border-box; text-decoration:none; width:100%; padding:10px 12px; border:0; border-radius:8px; background:none; font:inherit; text-align:left; color:var(--ink); cursor:pointer; }
+    .p-share :is(button, a):hover, .p-share :is(button, a):focus-visible { background:var(--mist); }
     .p-share button:disabled { opacity:.5; cursor:default; }
     .p-share strong, .p-share small { display:block; }
     .p-share strong { font-size:14px; font-weight:600; }
@@ -567,6 +591,25 @@
     #remote-btn { position:relative; }
     #remote-btn[data-state="on"]::after, #remote-btn[data-state="lost"]::after { content:""; position:absolute; right:-1px; top:-1px; width:9px; height:9px; border-radius:50%; background:#2f9e57; }
     #remote-btn[data-state="lost"]::after { background:#d64a2e; }
+    #room-btn { position:relative; }
+    #room-btn[data-state="on"]::after, #room-btn[data-state="lost"]::after { content:attr(data-count); position:absolute; right:-3px; top:-3px; box-sizing:border-box; min-width:10px; height:10px; border-radius:999px; background:#2f9e57; color:#fff; font-size:10px; font-weight:600; line-height:16px; text-align:center; }
+    #room-btn[data-state="on"]:not([data-count=""])::after { right:-6px; top:-6px; min-width:16px; height:16px; padding:0 4px; background:#c8481a; }
+    #room-btn[data-state="lost"]::after { background:#d64a2e; }
+    #room-line { display:flex; align-items:center; gap:8px; margin:0; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; }
+    #room-line::before { content:""; flex:none; width:9px; height:9px; border-radius:50%; background:#2f9e57; }
+    #room-line[data-state="lost"]::before { background:#d64a2e; }
+    #form-text:has(~ #form-quiz:not([hidden])) #slide-text { min-height:112px; }
+    .p-room-code { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
+    .p-room-code img { flex:none; width:132px; height:132px; margin:-6px; }
+    .p-room-code > div { display:grid; gap:10px; justify-items:start; min-width:0; }
+    .p-room-code strong { font-size:17px; font-weight:600; overflow-wrap:anywhere; }
+    .p-room { max-height:min(320px, 38dvh); overflow:auto; }
+    .p-room h3 { margin:14px 0 4px; font-size:13px; font-weight:600; color:var(--muted); }
+    .p-room ul { list-style:none; margin:0; padding:0; }
+    .p-room li { display:flex; align-items:flex-start; gap:8px; padding:9px 0; border-top:1px solid var(--line); }
+    .p-room li span { flex:1; min-width:0; padding-top:3px; font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
+    .p-room .p-btn { flex:none; min-height:0; padding:4px 10px; font-size:13px; }
+    #room-dialog a.p-btn { color:var(--ink); text-decoration:none; }
     .p-audience { position:absolute; inset:0; z-index:18; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2.5vh; padding:24px; box-sizing:border-box; background:#fff; color:#202020; text-align:center; cursor:pointer; }
     .p-audience[hidden], .p-audience [hidden] { display:none; }
     .p-audience h2 { margin:0; font-size:clamp(22px, 4.4vh, 52px); font-weight:600; letter-spacing:-.02em; }
@@ -588,6 +631,7 @@
     .p-shell.is-presenting .p-nav { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); border:1px solid rgba(255,255,255,.12); border-radius:26px; background:rgba(32,32,32,.92); color:#fff; opacity:0; pointer-events:none; transition:opacity .2s; z-index:30; }
     .p-shell.is-presenting .p-nav:hover, .p-shell.is-presenting.show-nav .p-nav, .p-shell.is-presenting .p-nav:focus-within, .p-shell.is-presenting .p-nav.is-drawing { opacity:1; pointer-events:auto; }
     .p-shell.is-presenting .p-nav .p-btn { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
+    .p-shell.is-presenting .p-nav .p-views { background:rgba(255,255,255,.12); }
     .p-shell.is-presenting .p-nav .p-btn[aria-pressed="true"] { background:#fff; color:var(--ink); }
     .p-shell.is-presenting .p-count { color:#ddd; }
     .p-shell.is-presenting { position:fixed; inset:0; z-index:100; height:auto; }
@@ -667,6 +711,7 @@
           <button type="button" id="offline-btn"><strong>Make available offline</strong><small>Keeps the slides and 3D models in this browser, so the presentation runs here without internet.</small></button>
           <button type="button" id="package-btn"><strong>Download presentation</strong><small>One file with everything in it. Copy it to any computer and open it in Chrome or Edge, without internet.</small></button>
           <button type="button" id="pdf-btn"><strong>Save as PDF</strong><small>One page per slide, with a picture of each 3D view. Choose “Save as PDF” in the print window.</small></button>
+          <a href="{{ url_for('talk_audience.summary_page', slug=paper.slug, attachment_id=attachment.id) }}" target="_blank" rel="noopener"><strong>Audience summary</strong><small>Who joined, the answers to your questions, and what the audience asked.</small></a>
           <button type="button" id="share-btn"><strong>Viewer link</strong><small>An address where your audience can go through the presentation and turn the models.</small></button>
         </div>
       </details>
@@ -705,6 +750,10 @@
         <button type="button" data-layout="steps"><svg viewBox="0 0 64 36" aria-hidden="true"><circle cx="11" cy="14" r="4.6" fill="#ff682c"/><rect x="6" y="23" width="10" height="2" rx="1" fill="#9a9a9a"/><circle cx="25" cy="14" r="4.6" fill="#cfcfcf"/><rect x="20" y="23" width="10" height="2" rx="1" fill="#9a9a9a"/><circle cx="39" cy="14" r="4.6" fill="#cfcfcf"/><rect x="34" y="23" width="10" height="2" rx="1" fill="#9a9a9a"/><circle cx="53" cy="14" r="4.6" fill="#cfcfcf"/><rect x="48" y="23" width="10" height="2" rx="1" fill="#9a9a9a"/><path d="M16.5 14h3M30.5 14h3M44.5 14h3" stroke="#9a9a9a"/></svg><span>Steps</span></button>
         <button type="button" data-layout="quote"><svg viewBox="0 0 64 36" aria-hidden="true"><path d="M9 9h5v5l-3 4M17 9h5v5l-3 4" fill="none" stroke="#ff682c" stroke-width="2"/><rect x="9" y="21" width="44" height="3" rx="1" fill="#202020"/><rect x="9" y="27" width="30" height="3" rx="1" fill="#202020"/></svg><span>Quotation</span></button>
         <button type="button" data-layout="closing"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="16" y="11" width="32" height="5" rx="1" fill="#202020"/><rect x="22" y="20" width="20" height="2.4" rx="1" fill="#9a9a9a"/><rect x="25" y="25" width="14" height="2.4" rx="1" fill="#9a9a9a"/></svg><span>Closing</span></button>
+        <p>For the audience</p>
+        <button type="button" data-layout="question"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="5" width="34" height="3.6" rx="1" fill="#202020"/><rect x="8" y="12.5" width="48" height="5" rx="1.2" fill="#e6e6e6"/><rect x="8" y="12.5" width="14" height="5" rx="1.2" fill="#cfcfcf"/><rect x="8" y="19.5" width="48" height="5" rx="1.2" fill="#e6e6e6"/><rect x="8" y="19.5" width="34" height="5" rx="1.2" fill="#ff682c"/><rect x="8" y="26.5" width="48" height="5" rx="1.2" fill="#e6e6e6"/><rect x="8" y="26.5" width="20" height="5" rx="1.2" fill="#cfcfcf"/></svg><span>Multiple choice</span></button>
+        <button type="button" data-layout="open_question"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="8" y="5" width="34" height="3.6" rx="1" fill="#202020"/><rect x="8" y="13" width="22" height="7" rx="3.5" fill="#e6e6e6"/><rect x="33" y="13" width="16" height="7" rx="3.5" fill="#ff682c"/><rect x="8" y="23" width="15" height="7" rx="3.5" fill="#cfcfcf"/><rect x="26" y="23" width="28" height="7" rx="3.5" fill="#e6e6e6"/></svg><span>Open question</span></button>
+        <button type="button" data-layout="join"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="6" y="11" width="22" height="3.6" rx="1" fill="#202020"/><rect x="6" y="19" width="16" height="2.4" rx="1" fill="#9a9a9a"/><rect x="38" y="4" width="17" height="28" rx="2.5" fill="none" stroke="#202020" stroke-width="1.4"/><rect x="42" y="10" width="9" height="3" rx="1" fill="#cfcfcf"/><rect x="42" y="15.5" width="9" height="3" rx="1" fill="#ff682c"/><rect x="42" y="21" width="9" height="3" rx="1" fill="#cfcfcf"/></svg><span>Code to join</span></button>
         <p>Clinical</p>
         <button type="button" data-layout="before_after"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="5" y="9" width="26" height="18" rx="1.5" fill="#cfcfcf"/><rect x="33" y="9" width="26" height="18" rx="1.5" fill="#cfcfcf"/><rect x="12" y="30" width="12" height="2" rx="1" fill="#9a9a9a"/><rect x="40" y="30" width="12" height="2" rx="1" fill="#9a9a9a"/></svg><span>Before / after</span></button>
         <button type="button" data-layout="ct_model"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="5" y="6" width="26" height="24" rx="1.5" fill="#202020"/><ellipse cx="18" cy="18" rx="9" ry="7.5" fill="none" stroke="#cfcfcf" stroke-width="2"/><path d="M46 9l7.8 4.5v9l-7.8 4.5l-7.8-4.5v-9z" fill="none" stroke="#202020" stroke-width="1.2"/><path d="M46 18v9M46 18l7.8-4.5M46 18l-7.8-4.5" stroke="#202020" stroke-width="1.2"/></svg><span>CT + 3D</span></button>
@@ -763,6 +812,11 @@
       <p>Turn the 3D model yourself, from the angle on the screen.</p>
       <div id="audience-codes"></div>
       <p id="audience-private" hidden>This project is private, so visitors cannot open the model.</p>
+    </section>{% endif %}
+    {% if not public %}<section class="p-audience" id="room-board" aria-label="Code to join" hidden>
+      <h2>Join with your phone</h2>
+      <p>Answer the questions and send your own, without a name.</p>
+      <figure><img data-room-qr alt="QR code"><figcaption data-room-url></figcaption><small id="room-board-count"></small></figure>
     </section>{% endif %}
     <div class="p-black" id="black" aria-hidden="true"></div>
       <div class="p-toast" id="toast" role="alert" hidden></div>
@@ -866,11 +920,17 @@
           <div class="p-row" id="from-row" hidden><button type="button" class="p-btn" id="use-page" title="Shows the page exactly as it is in the file. Its texts and pictures cannot be changed then.">Use the original page</button></div>
         </div>
         <div class="p-form" id="form-text">
-          <label>Title <input id="slide-title" type="text" maxlength="200" autocomplete="off"></label>
+          <label><span id="title-label">Title</span> <input id="slide-title" type="text" maxlength="200" autocomplete="off"></label>
           <label><span id="text-label">Text</span> <textarea id="slide-text" maxlength="2000"></textarea></label>
           <label class="p-check" id="reveal-row"><input id="text-reveal" type="checkbox"> Show the lines one click at a time</label>
           <label class="p-check" id="tap-row" title="Line 1 shows the slide's own view, line 2 the view of the first click, and so on. Add the views under 3D model."><input id="text-tap" type="checkbox"> Clicking a line shows its view of the model</label>
           <div class="p-row"><button type="button" class="p-btn" id="text-from-scene" hidden>Use the scene's title and text</button></div>
+        </div>
+        <div class="p-form" id="form-quiz">
+          <h3>Question for the audience</h3>
+          <label>Kind of answer <select id="quiz-kind"><option value="choice">Multiple choice</option><option value="open">Written by the audience</option></select></label>
+          <label id="quiz-right-row">Correct answer <select id="quiz-right"></select></label>
+          <p class="p-note">When you present, a code appears on the slide and phones can answer without a name. The next click closes the question and shows the results. Without internet, only the correct answer is shown.</p>
         </div>
         <div class="p-form" id="form-media">
           <h3>Picture or video</h3>
@@ -1007,6 +1067,25 @@
     <p class="p-note">Both devices need internet. If it is lost, the presentation goes on from this computer. Do not show this code to the audience: whoever scans it can change your slides.</p>
     <div class="p-dialog-actions"><button type="button" class="p-btn" id="remote-stop" hidden>Turn off the remote</button><button type="button" class="p-btn is-primary" id="remote-close">Close</button></div>
   </dialog>
+  <dialog class="p-dialog" id="room-dialog" aria-labelledby="room-title">
+    <h2 id="room-title">Audience participation</h2>
+    <div id="room-off">
+      <p class="p-note">Listeners scan a code, answer the questions on your slides, send you their own and open the 3D models on their phones. No name or account is needed, and nobody can see who wrote what. It starts by itself when a question slide comes up.</p>
+      <div class="p-row" style="margin-top:14px"><button type="button" class="p-btn is-primary" id="room-start">Start</button></div>
+      <p class="p-note" id="room-off-note" role="status" style="margin-top:10px"></p>
+    </div>
+    <div id="room-on" hidden>
+      <p id="room-line" role="status"></p>
+      <div class="p-room-code"><img data-room-qr alt="QR code"><div><strong data-room-url></strong><button type="button" class="p-btn" id="room-show" title="Show the code on the screen (A)">Show on the screen</button></div></div>
+      <div class="p-room">
+        <h3>Questions from the audience</h3>
+        <p class="p-note" id="room-none">No questions yet.</p>
+        <ul id="room-asks"></ul>
+        <div id="room-written" hidden><h3>Answers to the open question</h3><ul id="room-texts"></ul></div>
+      </div>
+    </div>
+    <div class="p-dialog-actions"><a class="p-btn" href="{{ url_for('talk_audience.summary_page', slug=paper.slug, attachment_id=attachment.id) }}" target="_blank" rel="noopener">Summaries</a><button type="button" class="p-btn" id="room-end" hidden>End</button><button type="button" class="p-btn is-primary" id="room-close">Close</button></div>
+  </dialog>
   <dialog class="p-dialog" id="share-dialog" aria-labelledby="share-title">
     <h2 id="share-title">Viewer link</h2>
     <p id="share-state" role="status"></p>
@@ -1081,7 +1160,7 @@
     {% for heading, rows in [
       ('Slides', [('New slide', ['Ctrl+M']), ('Copy, cut, paste', ['Ctrl+C', 'Ctrl+X', 'Ctrl+V']), ('Duplicate', ['Ctrl+D']), ('Delete', ['Del']), ('Next or previous slide', ['↓', '↑']), ('Move the slide', ['Alt+↑', 'Alt+↓']), ('Choose several slides', ['Shift+click', 'Ctrl+click']), ('Choose all slides', ['Ctrl+A'])]),
       ('Elements on the slide', [('Copy, cut, paste', ['Ctrl+C', 'Ctrl+X', 'Ctrl+V']), ('Duplicate', ['Ctrl+D']), ('Delete', ['Del']), ('Move a little, or more', ['Arrow keys', 'Shift+arrow']), ('Write in it', ['Enter']), ('Choose all elements', ['Ctrl+A'])]),
-      ('General', [('Undo, redo', ['Ctrl+Z', 'Ctrl+Y']), ('Save now', ['Ctrl+S']), ('Full screen', ['F']), ('Slide, split, 3D', ['1', '2', '3']), ('This list', ['?'])]),
+      ('General', [('Undo, redo', ['Ctrl+Z', 'Ctrl+Y']), ('Save now', ['Ctrl+S']), ('Full screen', ['F']), ('Slide, split, 3D', ['1', '2', '3']), ('Code for the audience to join', ['A']), ('This list', ['?'])]),
     ] %}
       <h3>{{ heading }}</h3>
       <dl class="p-keys">{% for name, keys in rows %}<dt>{{ name }}</dt><dd>{% for key in keys %}<kbd>{{ key }}</kbd> {% endfor %}</dd>{% endfor %}</dl>
@@ -1126,7 +1205,8 @@
       </span>
       {% if not public %}<button type="button" class="p-icon" id="speaker-btn" aria-label="Speaker view" title="Speaker view: notes, next slide and clock in a second window (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M8 11v2.5M5 13.5h6M4 5.5h5M4 8h3"/></svg></button>
       <button type="button" class="p-icon" id="remote-btn" aria-label="Phone remote" title="Use your phone as the remote" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 12.4h2"/></svg></button>
-      <button type="button" class="p-icon" id="audience-btn" aria-label="Show the audience a code" title="Code that opens this 3D view on the audience's phones (Q)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h2v2h-2zM12.5 12.5H14V14M14 9.5v1M9.5 14h1"/></svg></button>{% endif %}
+      <button type="button" class="p-icon" id="audience-btn" aria-label="Show the audience a code" title="Code that opens this 3D view on the audience's phones (Q)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h2v2h-2zM12.5 12.5H14V14M14 9.5v1M9.5 14h1"/></svg></button>
+      <button type="button" class="p-icon" id="room-btn" aria-label="Audience participation" title="Audience participation: answers and questions from phones. Show the code to join: A" aria-pressed="false" data-count=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7.500L4.500 13.500V11H2zM5 7h.01M8 7h.01M11 7h.01"/></svg></button>{% endif %}
       <button type="button" class="p-icon" id="exit-btn" aria-label="Stop presenting" title="Stop presenting (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </span>
   </nav>
@@ -1156,6 +1236,7 @@
   "pdf_js": url_for('static', filename='js/presenter-pdf.js', v=asset_version),
   "live_url": '' if public else url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id),
   "live_js": url_for('static', filename='js/presenter-live.js', v=asset_version),
+  "room_js": url_for('static', filename='js/presenter-room.js', v=asset_version),
   "versions_url": '' if public else url_for('talk_versions.versions', slug=paper.slug, attachment_id=attachment.id),
   "editable_url": editable_url | default(None),
   "not_editable": not_editable | default(False),

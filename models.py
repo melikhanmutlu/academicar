@@ -277,6 +277,52 @@ class TalkLive(db.Model):
     commands = db.Column(db.JSON, nullable=True)
     view_key = db.Column(db.String(40), nullable=True, unique=True, index=True)
     views = db.Column(db.JSON, nullable=True)
+    join_key = db.Column(db.String(12), nullable=True, unique=True, index=True)
+
+
+class TalkSession(db.Model):
+    """One time a talk was given to an audience that took part (talk_audience.py)."""
+
+    __tablename__ = "talk_sessions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey("project_attachments.id", ondelete="CASCADE"), nullable=False, index=True)
+    started_at = db.Column(db.DateTime, nullable=False)
+    seen_at = db.Column(db.DateTime, nullable=False)  # when the presenter page was last there
+    ended_at = db.Column(db.DateTime, nullable=True)
+    now = db.Column(db.JSON, nullable=True)  # the question and the model on the screen
+    questions = db.Column(db.JSON, nullable=True)  # every question that was shown, as it was asked
+
+
+class TalkGuest(db.Model):
+    """One phone in the audience, without a name: ``token`` is a hash of its
+    random cookie and of the session."""
+
+    __tablename__ = "talk_guests"
+    __table_args__ = (db.UniqueConstraint("session_id", "token", name="uq_talk_guests_session_token"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey("talk_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    token = db.Column(db.String(64), nullable=False)
+    joined_at = db.Column(db.DateTime, nullable=False)
+    models = db.Column(db.JSON, nullable=True)  # ids of the models it opened
+
+
+class TalkReply(db.Model):
+    """What a phone sent: the answer to question ``qid`` (a choice or words), or,
+    without one, a question to the speaker."""
+
+    __tablename__ = "talk_replies"
+    __table_args__ = (db.UniqueConstraint("guest_id", "qid", name="uq_talk_replies_guest_qid"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey("talk_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    guest_id = db.Column(db.Integer, db.ForeignKey("talk_guests.id", ondelete="CASCADE"), nullable=False)
+    qid = db.Column(db.String(16), nullable=True)
+    choice = db.Column(db.Integer, nullable=True)
+    text = db.Column(db.String(300), nullable=True)
+    state = db.Column(db.String(8), nullable=False, default="new")  # new | done | hidden
+    created_at = db.Column(db.DateTime, nullable=False)
 
 
 class Model3D(db.Model):

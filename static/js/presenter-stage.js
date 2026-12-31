@@ -180,6 +180,11 @@ export function createStage(p) {
     .d-notes button { min-height:32px; padding:2px 12px; }
     #notes { flex:1; min-height:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; margin:0; }
     #notes.is-empty { color:#8a8a8a; }
+    .d-notes > #d-room { display:block; flex:none; max-height:45%; overflow:auto; border-top:1px solid #3a3a3a; padding-top:10px; }
+    .d-notes > #d-room[hidden] { display:none; }
+    #d-room ul { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:8px; }
+    #d-room li { display:flex; align-items:flex-start; gap:8px; }
+    #d-room li span { flex:1; overflow-wrap:anywhere; line-height:1.4; font-size:17px; }
     .d-bottom { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px; }
     .d-bottom .is-next { background:#fff; color:#202020; min-width:160px; }
     #tip { color:#a8a8a8; font-size:13px; }
@@ -212,7 +217,7 @@ export function createStage(p) {
         <button id="toggle">Start</button><button id="reset">Reset</button><span id="now"></span></div>
       <figure id="d-now"><figcaption id="d-count"></figcaption><div class="d-view"><div class="p-thumb"></div></div></figure>
       <figure id="d-next"><figcaption>Next</figcaption><div class="d-view"><div class="p-thumb"></div></div></figure>
-      <div class="d-notes"><div><figcaption>Notes</figcaption><button id="smaller" aria-label="Smaller notes">A−</button><button id="larger" aria-label="Larger notes">A+</button></div><p id="notes"></p></div>
+      <div class="d-notes"><div><figcaption>Notes</figcaption><button id="smaller" aria-label="Smaller notes">A−</button><button id="larger" aria-label="Larger notes">A+</button></div><p id="notes"></p><div id="d-room" hidden><figcaption></figcaption><ul></ul></div></div>
       <div class="d-bottom"><button id="d-prev">Previous</button><button id="d-go" class="is-next">Next</button><button id="d-black">Black screen</button><span id="tip"></span></div>
     </div>`;
     const on = (id, fn) => doc.getElementById(id).addEventListener('click', fn);
@@ -276,8 +281,19 @@ export function createStage(p) {
     const text = slide?.notes?.trim();
     if (notes.textContent !== text) { notes.textContent = text || 'No notes for this slide.'; notes.scrollTop = 0; }
     notes.classList.toggle('is-empty', !text);
+    drawRoom();
     doc.getElementById('tip').textContent = p.presenting ? '' : 'Move the other window to the projector and press Start presenting there.';
     tick();
+  }
+
+  // What the audience sent, for the speaker alone.
+  function drawRoom() {
+    if (!desk || desk.closed) return;
+    const box = desk.document.getElementById('d-room');
+    box.hidden = !p.room?.on;
+    if (box.hidden) return;
+    box.querySelector('figcaption').textContent = p.room.line();
+    box.querySelector('ul').replaceChildren(...p.room.askRows(desk.document));
   }
 
   $('speaker-btn')?.addEventListener('click', openDesk);
@@ -285,6 +301,7 @@ export function createStage(p) {
 
   return {
     changed() { drawInk(); drawDesk(); },
+    roomChanged: drawRoom,
     presenting(on) { if (on) startClock(); else setTool(null); drawDesk(); },
     // The pointer over a 3D viewer: its own window sees it, not this one.
     watch(frame) {

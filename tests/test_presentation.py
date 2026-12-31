@@ -926,3 +926,152 @@ def test_drafts_keep_their_pictures_and_are_for_editors(app, client):
     _login(stranger, "other@example.com")
     assert stranger.get(f"{base}/versions").status_code in {403, 404}
     assert stranger.post(f"{base}/versions/{draft['id']}", json={"do": "open"}).status_code in {403, 404}
+
+
+# --- the audience answers and asks (talk_audience.py) ------------------------
+
+QUESTION = {"id": "abc123def456", "kind": "choice", "right": 1, "title": "Which bone?", "options": ["Tibia", "Talus", "Ulna"]}
+
+
+def _room(app, client, with_glb=False):
+    model_id, paper_id, slug = _make_model(app, with_glb=with_glb)
+    base = f"/p/{slug}/materials/{_attachment(app, paper_id)}/present"
+    _login(client)
+    data = client.post(f"{base}/room", json={"on": True}).get_json()
+    return base, "/j/" + data["url"].rsplit("/j/", 1)[1], data["session"], model_id, paper_id
+
+
+def _phone(app, path):
+    phone = app.test_client()
+    assert phone.post(f"{path}/join", json={}).get_json()["on"]
+    return phone
+
+
+def test_question_slides_are_cleaned():
+    slides = [
+        {"layout": "text", "title": "Q", "text": "A\nB", "reveal": True, "quiz": {"id": "abc123", "kind": "choice", "right": 1, "x": 1}},
+        {"layout": "text", "title": "Q", "text": "A\nB", "quiz": {"id": "abc124", "kind": "choice", "right": 5}},
+        {"layout": "text", "title": "Q", "quiz": {"id": "abc125", "kind": "open", "right": 0}},
+        {"layout": "text", "title": "Q", "quiz": {"id": "<b>", "kind": "open"}},
+        {"layout": "title", "title": "Q", "quiz": {"id": "abc126", "kind": "open"}},
+        {"layout": "qr", "target": "audience"},
+    ]
+    cleaned = clean_talk({"v": 2, "slides": slides}, None, set())["slides"]
+    assert cleaned[0]["quiz"] == {"id": "abc123", "kind": "choice", "right": 1} and "reveal" not in cleaned[0]
+    assert cleaned[1]["quiz"] == {"id": "abc124", "kind": "choice"} and cleaned[2]["quiz"] == {"id": "abc125", "kind": "open"}
+    assert "quiz" not in cleaned[3] and "quiz" not in cleaned[4] and cleaned[5]["target"] == "audience"
+
+
+def test_audience_answers_a_question_without_a_name(app, client):
+    from models import TalkGuest
+
+    base, path, session, _, _ = _room(app, client)
+    page = app.test_client().get(path)
+    assert page.status_code == 200 and "noindex" in page.headers["X-Robots-Tag"]
+    one, two = _phone(app, path), _phone(app, path)
+    assert one.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 1}).status_code == 409  # nothing is asked yet
+
+    synced = client.post(f"{base}/room/sync", json={"session": session, "now": {"question": QUESTION, "told": False}}).get_json()
+    assert synced["guests"] == 2 and synced["question"]["answers"] == 0
+    state = one.get(f"{path}/state").get_json()
+    assert state["question"]["options"] == QUESTION["options"] and "right" not in state["question"] and "counts" not in state["question"]
+    assert one.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 0}).status_code == 200
+    assert one.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 1}).status_code == 200  # changed
+    assert two.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 2}).status_code == 200
+    for bad in (7, -1, True, "1", None):
+        assert two.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": bad}).status_code == 400
+    assert app.test_client().post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 1}).status_code == 409  # never joined
+
+    told = client.post(f"{base}/room/sync", json={"session": session, "now": {"question": QUESTION, "told": True}}).get_json()
+    assert told["question"]["counts"] == [0, 1, 1]
+    state = two.get(f"{path}/state").get_json()
+    assert state["question"]["right"] == 1 and state["question"]["counts"] == [0, 1, 1]
+    assert two.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": 1}).status_code == 409  # too late
+    assert one.post(f"{path}/join", json={}).get_json()["mine"] == {QUESTION["id"]: 1}  # the page was reloaded
+
+    with app.app_context():
+        cookie = one.get_cookie("talk_guest").value
+        assert TalkGuest.query.count() == 2 and all(cookie not in guest.token for guest in TalkGuest.query)
+
+
+def test_audience_writes_and_the_speaker_moderates(app, client):
+    base, path, session, model_id, paper_id = _room(app, client, with_glb=True)
+    phone = _phone(app, path)
+    opened = {"id": "open12345678", "kind": "open", "title": "Why?", "options": []}
+    client.post(f"{base}/room/sync", json={"session": session, "now": {"question": opened, "told": False, "model": model_id}})
+    assert phone.get(f"{path}/state").get_json()["model"]["id"] == model_id
+    assert phone.post(f"{path}/answer", json={"question": opened["id"], "text": "  "}).status_code == 400
+    assert phone.post(f"{path}/answer", json={"question": opened["id"], "text": "=1+1"}).status_code == 200
+    assert phone.post(f"{path}/ask", json={"text": "How long is the recovery?"}).status_code == 200
+    got = client.post(f"{base}/room/sync", json={"session": session}).get_json()
+    assert [a["text"] for a in got["asks"]] == ["How long is the recovery?"] and [a["text"] for a in got["question"]["texts"]] == ["=1+1"]
+    assert phone.get(f"{path}/model/{model_id}").status_code == 302
+
+    stranger = app.test_client()
+    assert stranger.post(f"{base}/room/reply", json={"id": got["asks"][0]["id"], "state": "done"}).status_code in {302, 401, 403, 404}
+    assert client.post(f"{base}/room/reply", json={"id": got["asks"][0]["id"], "state": "done"}).status_code == 200
+    page = client.get(f"{base}/summary").get_data(as_text=True)
+    assert "How long is the recovery?" in page and "=1+1" in page
+    table = client.get(f"{base}/summary/{session}.csv").get_data(as_text=True)
+    assert "'=1+1" in table and ";=1+1" not in table
+
+    for _ in range(19):
+        assert phone.post(f"{path}/ask", json={"text": "Again"}).status_code == 200
+    assert phone.post(f"{path}/ask", json={"text": "Again"}).status_code == 429
+
+    # The model of a private project is not offered.
+    with app.app_context():
+        paper = db.session.get(Paper, paper_id)
+        paper.visibility, paper.is_public = "private", False
+        db.session.commit()
+    client.post(f"{base}/room/sync", json={"session": session, "now": {"question": None, "told": False, "model": model_id}})
+    assert phone.get(f"{path}/state").get_json()["model"] is None
+
+
+def test_audience_summary_counts_and_is_for_editors(app, client):
+    from models import TalkGuest, TalkReply, TalkSession
+
+    base, path, session, _, _ = _room(app, client)
+    assert client.post(f"{base}/room", json={"on": True}).get_json()["session"] == session  # a reloaded page goes on
+    phones = [_phone(app, path) for _ in range(4)]
+    client.post(f"{base}/room/sync", json={"session": session, "now": {"question": QUESTION, "told": False}})
+    for phone, choice in zip(phones, (1, 1, 0)):
+        phone.post(f"{path}/answer", json={"question": QUESTION["id"], "choice": choice})
+    assert client.post(f"{base}/room", json={"on": False}).get_json()["kept"] is True
+    assert phones[0].post(f"{path}/ask", json={"text": "Late"}).status_code == 409
+    assert client.post(f"{base}/room/sync", json={"session": session}).get_json()["on"] is False
+
+    with app.app_context():
+        from talk_audience import summary
+
+        result = summary(db.session.get(TalkSession, session))
+    assert result["guests"] == 4 and result["took_part"] == 3 and result["questions"][0]["correct"] == 67
+    assert result["test"] == {"size": 1, "people": 3, "average": "0.7"}
+    page = client.get(f"{base}/summary").get_data(as_text=True)
+    assert "Which bone?" in page and "67% correct" in page
+    with app.app_context():
+        create_user(email="other@example.com", username="Other")
+    stranger = app.test_client()
+    _login(stranger, "other@example.com")
+    for address in ("summary", f"summary/{session}.csv"):
+        assert stranger.get(f"{base}/{address}").status_code in {403, 404}
+    assert stranger.post(f"{base}/room", json={"on": True}).status_code in {403, 404}
+
+    # A rehearsal nobody joined leaves nothing; deleting takes everything.
+    again = client.post(f"{base}/room", json={"on": True}).get_json()["session"]
+    assert again != session and client.post(f"{base}/room", json={"on": False}).get_json()["kept"] is False
+    client.post(f"{base}/summary/{session}/delete")
+    with app.app_context():
+        assert TalkSession.query.count() == TalkGuest.query.count() == TalkReply.query.count() == 0
+    assert "No summary yet" in client.get(f"{base}/summary").get_data(as_text=True)
+    assert app.test_client().get("/j/ZZZZZZ").status_code == 404
+
+
+def test_audience_pages_stay_in_the_language_of_the_phone(app, client):
+    base, path, session, model_id, _ = _room(app, client, with_glb=True)
+    phone = app.test_client()
+    turkish = {"Accept-Language": "tr-TR,tr;q=0.9"}
+    assert "Sunuma katılın" in phone.get(path, headers=turkish).get_data(as_text=True)
+    page = phone.get(f"/view/{model_id}", headers={**turkish, "Referer": f"http://localhost{path}"})
+    assert '<html lang="tr"' in page.get_data(as_text=True)
+    assert '<html lang="en"' in phone.get(path).get_data(as_text=True)

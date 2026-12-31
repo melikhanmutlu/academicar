@@ -95,6 +95,7 @@ from comparisons import comparisons_bp
 from promo_contents import SECTIONS as PROMO_SECTIONS
 from example_projects import example_projects_bp
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
+from talk_audience import heard_by_audience, talk_audience_bp
 from talk_live import opening_view, talk_live_bp
 from talk_import import make_slides, talk_import_bp, waiting
 from talk_library import library_media_paths, talk_library_bp
@@ -297,6 +298,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(uploads_bp)
     app.register_blueprint(presentation_bp)
     app.register_blueprint(talk_live_bp)
+    app.register_blueprint(talk_audience_bp)
     app.register_blueprint(talk_versions_bp)
     app.register_blueprint(talk_import_bp)
     app.register_blueprint(talk_library_bp)
@@ -11999,6 +12001,7 @@ def register_routes(app: Flask) -> None:
             upgraded_model=upgraded_model,
             upgraded_active=upgraded_active,
             project_role=project_role(paper),
+            talks_with_audience=heard_by_audience([a for a in paper.attachments if a.file_type == TALK_TYPE]),
         )
 
     @app.route("/projects/<slug>/collaborators", methods=["POST"])

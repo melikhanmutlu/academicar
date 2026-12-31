@@ -86,6 +86,15 @@ export function createCheck(p) {
       else settle(set, 'ok', 'Phones can open the address. They need internet.');
     }
 
+    const asking = shown.filter((slide) => slide.quiz);
+    if (asking.length) {
+      const set = row('Questions for the audience');
+      const short = asking.filter((slide) => !slide.title?.trim() || (slide.quiz.kind === 'choice' && p.optionsOf(slide).length < 2));
+      if (short.length) settle(set, 'warn', `Slide ${numbers(short)} needs a question and at least two answers.`, goTo(short[0]));
+      else if (p.packaged) settle(set, 'ok', 'In the downloaded file the audience cannot answer. The correct answer shows on a click.');
+      else settle(set, 'ok', 'Phones answer over the internet. Without it, the correct answer still shows on a click.');
+    }
+
     // Pictures and videos, played in this browser.
     const names = p.mediaNames();
     if (names.length) {

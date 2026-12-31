@@ -9369,3 +9369,31 @@ body.project-detail-page { overflow-x: clip; }
   .traffic-table col { width: 20%; }
   .traffic-table col.c-name { width: 60%; }
 }
+
+/* Audience summary of a presentation (templates/talk_summary.html) */
+.talk-summary .insights-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.talk-summary .insights-actions form { margin: 0; }
+.talk-summary .ins-card-head h2 { overflow-wrap: anywhere; }
+.talk-summary .ins-card-head span { flex: none; }
+.talk-sessions { display: flex; gap: 8px; margin-bottom: 16px; padding-bottom: 4px; overflow-x: auto; }
+.talk-sessions a { flex: none; padding: 7px 12px; border: 1px solid var(--color-light-pearl); border-radius: 8px; color: var(--color-dark-shale); font-size: 13px; text-decoration: none; }
+.talk-sessions a:hover { border-color: var(--color-dark-shale); }
+.talk-sessions a[aria-current] { border-color: var(--color-midnight-graphite); color: var(--color-midnight-graphite); font-weight: 600; }
+.talk-options, .talk-answers, .talk-models { list-style: none; margin: 0; padding: 0; }
+.talk-options { display: grid; gap: 14px; }
+.talk-options li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; font-size: 14px; }
+.talk-options b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--color-slate-mist); font-size: 12px; font-weight: 600; }
+.talk-options span { overflow-wrap: anywhere; }
+.talk-options em, .talk-models em { color: var(--color-dark-shale); font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.talk-options .ins-bar { grid-column: 2 / -1; }
+.talk-options .is-right { font-weight: 600; }
+.talk-options .is-right b { background: var(--color-sunset-orange); color: #fff; }
+.talk-options .is-right .ins-bar i { background: var(--color-sunset-orange); }
+.talk-options small, .talk-answers small { margin-left: 6px; color: var(--color-silver-ash); font-size: 12px; font-weight: 400; }
+.talk-answers li, .talk-models li { padding: 10px 0; border-top: 1px solid var(--color-light-pearl); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.talk-answers li:first-child, .talk-models li:first-child { padding-top: 0; border-top: 0; }
+.talk-answers li:last-child, .talk-models li:last-child { padding-bottom: 0; }
+.talk-models li { display: flex; justify-content: space-between; gap: 16px; }
+.talk-models span { min-width: 0; }
+.talk-summary-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+@media (max-width: 800px) { .talk-summary-pair { grid-template-columns: minmax(0, 1fr); gap: 0; } }

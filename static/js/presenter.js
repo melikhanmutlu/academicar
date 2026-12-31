@@ -37,6 +37,7 @@ let renderToken = 0;
 let stageTools = null; // presenter-stage.js: laser, drawing, speaker window
 let kit = null; // presenter-kit.js: fonts, shapes, icons, charts, slide changes
 let designs = null; // presenter-designs.js: the ready designs
+let room = null; // presenter-room.js: the audience's answers and questions (internet only)
 let live = null; // presenter-live.js: phone remote and the audience's code (internet only)
 
 let lastKey = 0;
@@ -67,7 +68,7 @@ const heldFrom = (slide) => (slide?.hold && !ownModel(slide)
   ? slides.slice(0, Math.max(0, slides.indexOf(slide))).reverse().find(ownModel) : null);
 const has3D = (slide) => Boolean(ownModel(slide) || heldFrom(slide));
 // A QR slide's code comes from the site like a picture; the viewer link may be off.
-const qrName = (slide) => (slide.layout === 'qr' && (slide.target !== 'talk' || data.links.talk) ? `qr-${slide.target}.png` : null);
+const qrName = (slide) => (slide.layout === 'qr' && (!['talk', 'audience'].includes(slide.target) || data.links[slide.target]) ? `qr-${slide.target}.png` : null);
 const qrLink = (slide) => data.links[slide.target] || modelsById[slide.target]?.link || '';
 const itemsOf = (slide) => slide?.items || [];
 // The model stands on the slide itself, in slide.box, instead of beside it.
@@ -88,12 +89,19 @@ function buildSequence(keep) {
 // ---- click steps ---------------------------------------------------------
 
 const linesOf = (slide) => (slide.text || '').split('\n').map((line) => line.trim()).filter(Boolean);
+// A question for the audience (`quiz`): its lines are the answers to choose from.
+const MAX_OPTIONS = 6;
+const optionsOf = (slide) => (slide?.quiz?.kind === 'choice' ? linesOf(slide).slice(0, MAX_OPTIONS) : []);
+const rightOf = (slide) => (Number.isInteger(slide?.quiz?.right) && slide.quiz.right < optionsOf(slide).length ? slide.quiz.right : null);
+// The last click shows the correct answer, and what the audience chose or wrote.
+const tells = (slide) => Boolean(slide?.quiz) && (rightOf(slide) !== null || Boolean(room?.on));
+const isTold = (slide) => tells(slide) && step === stepCount(slide) - 1;
 const viewsOf = (slide) => (modelsById[slide?.model_id] && slide.layout !== 'compare' ? [slide, ...(slide.steps || [])] : []);
 
 // Line n of a slide and scene n of its viewer arrive on the same click.
 // An element with `at` arrives on that click, and leaves on the one in `out`; with `tap` every line is a click of its own.
 const stepCount = (slide) => Math.max(1, slide?.reveal || slide?.tap ? linesOf(slide).length : 1, viewsOf(slide).length,
-  ...itemsOf(slide).map((item) => Math.max(item.at || 0, item.out || 0) + 1));
+  ...itemsOf(slide).map((item) => Math.max(item.at || 0, item.out || 0) + 1)) + (tells(slide) ? 1 : 0);
 
 function showCount() {
   const total = stepCount(sequence[index]);
@@ -112,6 +120,7 @@ function goToStep(n) {
   editor?.stepped(step);
   stageTools?.changed();
   live?.changed();
+  room?.changed();
 }
 
 // ---- layout --------------------------------------------------------------
@@ -529,7 +538,21 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
   if (wantsText) {
     addText('h2', slide.title.trim(), 'title', lines.length ? '' : 'Title');
     if (['title', 'section', 'media'].includes(slide.layout)) lines.forEach((line) => addText('p', line, 'text'));
-    else if (slide.layout === 'references' ? lines.length : lines.length > 1) {
+    else if (slide.quiz?.kind === 'choice') {
+      const list = document.createElement('ol');
+      list.className = 'p-options';
+      list.dataset.field = 'text';
+      list.append(...optionsOf(slide).map((line, n) => {
+        const li = document.createElement('li');
+        const [letter, words, count] = ['b', 'span', 'em'].map((tag) => document.createElement(tag));
+        letter.textContent = 'ABCDEF'[n];
+        words.textContent = line;
+        li.append(letter, words, count);
+        return li;
+      }));
+      text.append(list);
+      el.classList.add('is-quiz');
+    } else if (slide.layout === 'references' ? lines.length : lines.length > 1) {
       const list = document.createElement(slide.layout === 'references' ? 'ol' : 'ul');
       list.dataset.field = 'text';
       list.append(...lines.map((line) => { const li = document.createElement('li'); li.textContent = line; return li; }));
@@ -638,7 +661,7 @@ function fitBox(box) {
 function revealLines(slide) {
   if (!slide) return;
   slideEl?.querySelectorAll('.p-text li, .p-text p:not(.p-address)').forEach((line, n) => {
-    line.classList.toggle('is-waiting', Boolean(slide.reveal) && n > step);
+    line.classList.toggle('is-waiting', Boolean(slide.reveal && !slide.quiz) && n > step);
     line.classList.toggle('is-now', n === step);
   });
   slideEl?.querySelectorAll('[data-item]').forEach((el) => {
@@ -646,6 +669,9 @@ function revealLines(slide) {
     el.classList.toggle('is-waiting', at > step);
     el.classList.toggle('is-gone', Boolean(out) && step >= out);
   });
+  const told = isTold(slide);
+  slideEl?.classList.toggle('is-told', told);
+  slideEl?.querySelectorAll('.p-options li').forEach((li, n) => li.classList.toggle('is-right', told && n === rightOf(slide)));
   slideEl?.classList.toggle('is-tap', Boolean(slide.tap) && linesOf(slide).length > 1);
   showLayers();
   slideEl?.classList.toggle('is-editing', isEditing()); // lines still to come stay readable while editing
@@ -726,6 +752,7 @@ async function show(i, atStep) {
   editor?.shown(slide);
   stageTools?.changed();
   live?.changed();
+  joinIn(slide);
 }
 
 const filesOf = (slide) => [slide.media || qrName(slide), slide.bg?.media, ...itemsOf(slide).map((item) => item.media)].filter(Boolean);
@@ -1094,6 +1121,8 @@ function setPresenting(on) {
   shell.classList.toggle('is-presenting', on);
   buildSequence(); // hidden and empty slides leave the talk while presenting
   stageTools?.presenting(on);
+  roomEnded = false;
+  if (!on) room?.left();
   live?.refresh();
   requestAnimationFrame(() => { fitSlide(); show(index); });
 }
@@ -1150,7 +1179,9 @@ function handleKey(key) {
   else if (key === 'Home') show(0, 0);
   else if (key === 'End') show(sequence.length - 1);
   else if (key === 'f' || key === 'F') togglePresenting();
+  else if (key === 'Escape' && room?.showing) room.hideCode();
   else if (key === 'Escape' && live?.showing) live.hideCodes();
+  else if ((key === 'a' || key === 'A') && data.live_url) withRoom((tools) => tools.toggleCode());
   else if ((key === 'q' || key === 'Q') && audienceBtn) withLive((tools) => tools.toggleCodes());
   else if (key === 'Escape' && presenting && !document.fullscreenElement) togglePresenting();
   else if (key === 'b' || key === 'B' || key === '.') toggleBlack();
@@ -1308,7 +1339,7 @@ async function toggleEditor(open = !editor?.open) {
     const [{ createEditor }, { createItems }] = await Promise.all([import(data.editor_js), import(data.items_js)]);
     editor = createEditor({
       post, postJson,
-      kit, colorOf, canvasShape, createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, onSlide, placeModel, looks, lookKey,
+      kit, colorOf, canvasShape, createItems, pageOver, itemsOf, percent, fitText, cropped, stepCount, optionsOf, rightOf, onSlide, placeModel, looks, lookKey,
       get editing() { return isEditing(); },
       redraw() { show(index); },
       // The change to this slide, once, to see how it looks.
@@ -1541,9 +1572,9 @@ document.getElementById('check-btn')?.addEventListener('click', async () => {
     const { createCheck } = await import(data.check_js);
     checker = createCheck({
       filesOf, itemsOf, mediaNames, mediaUrl, isVideo, hasNothing, has3D, lostModel, openViewer, makeOffline, offlineReady: checkOffline,
-      packaged: Boolean(data.package), qrName,
+      packaged: Boolean(data.package), qrName, optionsOf,
       qrProblem: (slide) => (slide.layout !== 'qr' ? '' : slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so the QR slide is left out.'
-        : slide.target !== 'talk' && (modelsById[slide.target] ? modelsById[slide.target].private : data.private) ? 'The project is private: phones that scan the code cannot open it.' : ''),
+        : !['talk', 'audience'].includes(slide.target) && (modelsById[slide.target] ? modelsById[slide.target].private : data.private) ? 'The project is private: phones that scan the code cannot open it.' : ''),
       // Only what the talk shows: a talk without 3D needs no graphics.
       shownModels: () => (slides.some(ownModel) ? viewerModels() : []),
       get slides() { return slides; },
@@ -1665,6 +1696,27 @@ async function withLive(then) {
   }
   then(live);
 }
+// Answers and questions from the audience, the same way.
+let loadingRoom = null;
+let roomEnded = false; // the speaker ended it: it does not begin again by itself
+async function withRoom(then, quiet = false) {
+  try {
+    loadingRoom ||= import(data.room_js).then(({ createRoom }) => createRoom(stageKit));
+    room = await loadingRoom;
+  } catch {
+    loadingRoom = null;
+    if (!quiet) notify('This needs internet. Check the connection and try again.');
+    return;
+  }
+  then(room);
+}
+// A question on the screen opens the talk to the audience's phones by itself.
+function joinIn(slide) {
+  if (room?.on || !data.live_url || !presenting || !slide.quiz || roomEnded || !navigator.onLine) room?.changed();
+  else withRoom((tools) => tools.start().catch(() => {}), true);
+}
+document.getElementById('room-btn')?.addEventListener('click', () => withRoom((tools) => tools.open()));
+
 if (data.live_url) {
   remoteBtn?.addEventListener('click', () => withLive((tools) => tools.openRemote()));
   audienceBtn?.addEventListener('click', () => withLive((tools) => tools.toggleCodes()));
@@ -1681,7 +1733,17 @@ async function start() {
     const { createStage } = await import(data.stage_js);
     stageTools = createStage(stageKit = {
       stage: document.getElementById('stage'), forwardKeys, placeNav, wakeNav, renderPage, pageOver, drawMade, has3D, stepCount, next, prev, black: toggleBlack, notify, resetView,
-      modelsById, liveUrl: data.live_url, postJson,
+      modelsById, liveUrl: data.live_url, postJson, optionsOf, rightOf, isTold,
+      modelOf: (slide) => ownModel(slide) || ownModel(heldFrom(slide)) || null,
+      refit: () => fitText(slideEl),
+      // The number of clicks on a question changes with the room.
+      recount() { step = Math.min(step, stepCount(sequence[index]) - 1); revealLines(sequence[index]); showCount(); stageTools.changed(); },
+      ended() { roomEnded = true; },
+      get slideEl() { return slideEl; },
+      get editing() { return isEditing(); },
+      get room() { return room; },
+      get links() { return data.links; },
+      roomChanged() { stageTools.roomChanged(); },
       get isBlack() { return blackEl.classList.contains('is-on'); },
       get clock() { return stageTools.clock; },
       get deck() { return deck; },
@@ -1707,6 +1769,9 @@ async function start() {
     let resume = false;
     try { resume = Boolean(data.live_url && sessionStorage.getItem(`academicar-remote:${location.pathname}`)); } catch { /* private mode */ }
     if (resume) withLive((tools) => tools.resume());
+    let joined = false;
+    try { joined = Boolean(data.live_url && sessionStorage.getItem(`academicar-room:${location.pathname}`)); } catch { /* private mode */ }
+    if (joined) withRoom((tools) => tools.start().catch(() => {}), true);
   } catch (error) {
     console.error(error);
     const msg = slidePane.querySelector('#loading-msg');

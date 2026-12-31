@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Audience summary - AcademicAR{% endblock %}
+{% block content %}
+{% set r = result %}
+{% macro when(s) %}<time datetime="{{ s.started_at.isoformat() }}Z" data-when>{{ s.started_at.strftime('%b %d, %Y %H:%M') }} UTC</time>{% endmacro %}
+<main class="app-shell py-8 insights-page talk-summary">
+  <a class="ins-back" href="{{ url_for('project_detail', slug=paper.slug, _anchor='talks') }}">&larr; Back to the project</a>
+  <header class="dashboard-header">
+    <div>
+      <h1>Audience summary</h1>
+      <p class="ins-subtitle-line" title="{{ attachment.title }}">{{ attachment.title }}</p>
+      {% if chosen %}<p class="ins-meta">{{ when(chosen) }} &middot; {% if running %}Still open{% elif r.minutes == 1 %}1 minute{% else %}{{ r.minutes }} minutes{% endif %}</p>{% endif %}
+    </div>
+    {% if chosen %}<div class="insights-actions">
+      <a class="detail-action" href="{{ url_for('talk_audience.summary_csv', slug=paper.slug, attachment_id=attachment.id, session_id=chosen.id) }}">Download as CSV</a>
+      <form method="POST" action="{{ url_for('talk_audience.summary_delete', slug=paper.slug, attachment_id=attachment.id, session_id=chosen.id) }}" onsubmit="return confirm('Delete this summary with every answer and question in it?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="detail-action">Delete</button></form>
+    </div>{% endif %}
+  </header>
+
+  {% if not chosen %}
+  <section class="ins-card"><div class="ins-card-head"><h2>No summary yet</h2></div>
+    <p class="ins-empty">Add a question from “+ Slide” or press “Audience participation” while presenting. When listeners join with their phones, their answers and questions are collected here.</p>
+    <p class="ins-empty"><a class="ins-link" href="{{ url_for('presentation.present_material', slug=paper.slug, attachment_id=attachment.id) }}?edit=1">Open the presentation</a></p>
+  </section>
+  {% else %}
+  {% if sessions|length > 1 %}
+  <nav class="talk-sessions" aria-label="Other times it was given">
+    {% for s in sessions %}<a href="{{ url_for('talk_audience.summary_page', slug=paper.slug, attachment_id=attachment.id, session=s.id) }}"{% if s.id == chosen.id %} aria-current="page"{% endif %}>{{ when(s) }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  <section class="ins-kpis">
+    <div class="ins-kpi"><span class="ins-kpi-label">Participants</span><strong>{{ r.guests }}</strong><span class="ins-kpi-sub">phones that opened the code</span></div>
+    <div class="ins-kpi"><span class="ins-kpi-label">Took part</span><strong>{{ r.took_part }}</strong><span class="ins-kpi-sub">answered or asked something</span></div>
+    {% if r.test %}<div class="ins-kpi"><span class="ins-kpi-label">Average score</span><strong>{{ r.test.average }} / {{ r.test.size }}</strong><span class="ins-kpi-sub">correct answers of each person</span></div>
+    {% else %}<div class="ins-kpi"><span class="ins-kpi-label">Answers</span><strong>{{ r.answers }}</strong><span class="ins-kpi-sub">to your questions</span></div>{% endif %}
+    <div class="ins-kpi"><span class="ins-kpi-label">Opened a 3D model</span><strong>{{ r.opened }}</strong><span class="ins-kpi-sub">on their own phone</span></div>
+  </section>
+
+  {% for q in r.questions %}
+  <section class="ins-card">
+    <div class="ins-card-head"><h2>{{ loop.index }}. {{ q.title or 'Question without a title' }}</h2><span>{% if q.answers == 1 %}1 answer{% else %}{{ q.answers }} answers{% endif %}{% if q.correct is defined and q.correct is not none %} &middot; {{ q.correct }}% correct{% endif %}</span></div>
+    {% if q.kind == 'choice' %}
+    <ol class="talk-options">
+      {% for o in q.rows %}<li{% if o.right %} class="is-right"{% endif %}>
+        <b>{{ o.letter }}</b><span>{{ o.text }}{% if o.right %} <small>Correct answer</small>{% endif %}</span><em>{{ o.count }} &middot; {{ o.share }}%</em>
+        <i class="ins-bar"><i style="width: {{ o.share }}%"></i></i>
+      </li>{% endfor %}
+    </ol>
+    {% elif q.texts %}<ul class="talk-answers">{% for text in q.texts %}<li>{{ text }}</li>{% endfor %}</ul>
+    {% else %}<p class="ins-empty">Nobody answered this question.</p>{% endif %}
+  </section>
+  {% endfor %}
+
+  <div class="talk-summary-pair">
+    <section class="ins-card">
+      <div class="ins-card-head"><h2>Questions from the audience</h2><span>{{ r.asks|length }}</span></div>
+      {% if r.asks %}<ul class="talk-answers">{% for ask in r.asks %}<li>{{ ask.text }}{% if ask.answered %} <small>Answered</small>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p class="ins-empty">Nobody sent a question.</p>{% endif %}
+    </section>
+    <section class="ins-card">
+      <div class="ins-card-head"><h2>3D models opened on phones</h2>{% if r.models %}<span>People</span>{% endif %}</div>
+      {% if r.models %}<ul class="talk-models">{% for name, count in r.models %}<li><span>{{ name }}</span><em>{{ count }}</em></li>{% endfor %}</ul>
+      {% else %}<p class="ins-empty">Nobody opened a model from the code.</p>{% endif %}
+    </section>
+  </div>
+  <p class="ins-empty">Answers are anonymous: no name, account or address is stored.</p>
+  {% endif %}
+</main>
+<script>
+  document.querySelectorAll('[data-when]').forEach((el) => {
+    el.textContent = new Date(el.dateTime).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+  });
+</script>
+{% endblock %}

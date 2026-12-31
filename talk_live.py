@@ -209,6 +209,8 @@ def remote_page(key):
 
 @talk_live_bp.route("/r/<key>/state")
 def remote_state(key):
+    from talk_audience import room_for_remote
+
     row = _remote_or_404(key)
     if not row.phone_at or _now() - row.phone_at > timedelta(seconds=PHONE_SECONDS / 3):
         row.phone_at = _now()
@@ -217,7 +219,7 @@ def remote_state(key):
     if screen.get("running"):
         screen["elapsed"] += max(0, int((_now().timestamp() - screen["at"]) * 1000))
     screen.pop("at", None)
-    response = jsonify({"ok": True, "screen": screen or None})
+    response = jsonify({"ok": True, "screen": screen or None, "room": room_for_remote(row.attachment_id)})
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -241,10 +243,13 @@ def remote_do(key):
 @talk_live_bp.route("/l/<key>")
 @talk_live_bp.route("/l/<key>/<int:n>")
 def audience_view(key, n=0):
+    from talk_audience import _latest, saw_model
+
     row = TalkLive.query.filter_by(view_key=key).first()
     views = row.views if row else None
     if not views or n >= len(views):
         abort(404)
+    saw_model(_latest(row.attachment_id), views[n]["model_id"])
     return redirect(url_for("view_model", model_id=views[n]["model_id"], live=f"{key}.{n}"))
 
 

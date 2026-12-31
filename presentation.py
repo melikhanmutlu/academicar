@@ -48,6 +48,7 @@ from licensing import model_access_status, project_supports_feature
 from localization import translate, translate_shown
 from models import ConversionJob, Model3D, Paper, ProjectAttachment, TalkVersion, db
 from services.r2_mirror import ensure_local, mirror_delete, mirror_file
+from talk_audience import join_url
 from talk_import import ask_for_slides, is_powerpoint, make_slides, waiting
 from talk_versions import keep_before_editing
 from utils.security import require_model_editor
@@ -68,7 +69,7 @@ MAX_CLICK_STEPS = 12
 MAX_NOTES = 4000
 LAYOUTS = ("page", "title", "section", "text", "text_media", "media", "blank", "model", "compare", "references", "qr")
 VIEWER_LAYOUTS = ("page", "text", "blank", "model")  # may carry the viewer; "compare" carries two
-QR_TARGETS = ("project", "talk")
+QR_TARGETS = ("project", "talk", "audience")
 # Elements placed on a slide by hand, and where the layout's own parts were moved to.
 ITEM_TYPES = ("text", "media", "rect", "ellipse", "shape", "icon", "line", "arrow", "table", "chart", "layer")
 ITEM_ENTRANCES = ("fade", "rise", "zoom", "drop", "left", "right", "wipe", "pop", "blur")
@@ -97,6 +98,9 @@ MAX_TABLE = (12, 8)  # rows, columns
 MAX_CELL_TEXT = 200
 MAX_PINS = 12
 MAX_PIN_TEXT = 80
+QUIZ_KINDS = ("choice", "open")
+QUIZ_ID = re.compile(r"[0-9a-z]{6,16}")
+MAX_OPTIONS = 6
 MOTIONS = ("turn", "closer", "sweep", "explode")
 TRANSITIONS = ("none", "fade", "push", "cover", "wipe", "circle", "zoom", "flip", "morph")
 MOVE_SPEEDS = ("none", "fast", "normal", "slow")
@@ -299,7 +303,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     Instead of a saved scene a slide, a step or ``b`` can hold its own ``view``,
     set with "Use the view on screen" (``clean_view(model_id, state)`` whitelists
     it). ``qr`` shows the code of its ``target``: "project", "talk" (the viewer
-    link) or a model id.
+    link), "audience" (where listeners join, talk_audience.py) or a model id.
     ``items`` (any layout with a slide of its own) are elements placed by hand
     (``_clean_item``), ``place`` the boxes of the layout's own parts once they
     were moved; both in percent of the slide.
@@ -307,6 +311,7 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     beside it. ``pins``: labels on the model, ``[{"p", "n", "text"}]`` with the
     point and its normal in the viewer's space. ``tap``: a click on text line n
     goes to click n.
+    ``quiz`` (text): a question for the audience (``clean_quiz``).
     ``section``: the opening of a part, numbered by itself.
     ``blank``: only elements; one made from a PowerPoint slide keeps that
     slide's ``shape`` (width by height) and the page it was (``from``).
@@ -407,6 +412,12 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
                 slide["pins"] = pins
             if item.get("tap") is True and layout == "text":
                 slide["tap"] = True
+        if layout == "text":
+            quiz = clean_quiz(item.get("quiz"), len([line for line in slide["text"].split("\n") if line.strip()]))
+            if quiz:
+                slide["quiz"] = quiz
+                slide.pop("reveal", None)
+                slide.pop("tap", None)
         if layout not in ("model", "compare"):
             given = item.get("items") if isinstance(item.get("items"), list) else []
             items = [i for i in (_clean_item(i, media) for i in given[:MAX_ITEMS]) if i]
@@ -431,6 +442,22 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
     return {"v": 2, "deck": deck, "slides": slides}
+
+
+def clean_quiz(raw, options: int) -> dict | None:
+    """``quiz`` of a slide that asks the audience something (talk_audience.py):
+    the title is the question. ``choice``: every line of the text is an answer to
+    choose, ``right`` the number of the correct one (without it: a poll).
+    ``open``: the audience writes. ``id`` ties the answers to the question."""
+    if not isinstance(raw, dict) or raw.get("kind") not in QUIZ_KINDS:
+        return None
+    if not isinstance(raw.get("id"), str) or not QUIZ_ID.fullmatch(raw["id"]):
+        return None
+    quiz = {"id": raw["id"], "kind": raw["kind"]}
+    right = raw.get("right")
+    if raw["kind"] == "choice" and isinstance(right, int) and not isinstance(right, bool) and 0 <= right < min(options, MAX_OPTIONS):
+        quiz["right"] = right
+    return quiz
 
 
 def _color(value, names=ITEM_COLORS) -> str | None:
@@ -1115,7 +1142,7 @@ def present_material(slug, attachment_id):
         save_url=url_for("presentation.save_talk", **base),
         media_url=url_for("presentation.upload_talk_media", **base),
         insert_url=url_for("talk_import.insert_file", **base),
-        links={"project": project_landing_url(project, absolute=True), "talk": _share_url(attachment)},
+        links={"project": project_landing_url(project, absolute=True), "talk": _share_url(attachment), "audience": join_url(attachment)},
         private=project_visibility(project) == "private",
         share_url=url_for("presentation.share_talk", **base) if project.user_id == current_user.id else None,
         public=False,
@@ -1252,6 +1279,8 @@ def _qr_image(project: Paper, attachment: ProjectAttachment, name: str, models: 
         url = project_landing_url(project, absolute=True)
     elif target == "talk":
         url = _share_url(attachment)
+    elif target == "audience":
+        url = join_url(attachment)
     else:  # a model just chosen is not in the saved talk yet
         model = next((m for m in models if m.id == target), None)
         if model is None and current_user.is_authenticated and len(target) == 36:

@@ -6,11 +6,13 @@
 const MAX_STEPS = 12;
 const HISTORY = 100;
 const MAX_SLIDES = 400; // presentation.MAX_SLIDES
-const PLAIN = ['title', 'section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
+const PLAIN = ['title', 'section', 'text', 'question', 'text_media', 'media', 'blank', 'model', 'compare', 'qr', 'references'];
 const NAMES = {
   page: 'PDF page', title: 'Title', section: 'Section title', text: 'Text', text_media: 'Text + picture', media: 'Picture or video',
   blank: 'Empty slide', model: '3D model', compare: 'Two models', qr: 'QR code', references: 'References',
+  question: 'Question for the audience',
 };
+const lookOf = (slide) => (slide.quiz ? 'question' : slide.layout); // a question is a text slide with `quiz`
 const TEXT_LABEL = { title: 'Subtitle', section: 'Subtitle', media: 'Caption', references: 'References (one per line)' };
 const $ = (id) => document.getElementById(id);
 
@@ -268,7 +270,10 @@ export function createEditor(p) {
     } : {}),
     ...(layout === 'references' ? { title: 'References' } : {}),
     ...(layout === 'qr' ? { title: 'Open it on your phone', target: models[0]?.id || 'project' } : {}),
+    ...(layout === 'question' ? { layout: 'text', quiz: { id: questionId(), kind: 'choice' } } : {}),
   });
+  // Ties the answers to their question: every copy of a slide gets its own.
+  const questionId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => (n % 36).toString(36)).join('');
 
   // Ready slides made of ordinary elements: everything on them can be moved,
   // written over or removed. Empty picture frames never reach the audience.
@@ -278,6 +283,9 @@ export function createEditor(p) {
   const small = { align: 'center', color: 'soft' };
   const numeral = (text, x, y, w, size, more = {}) => words(text, x, y, w, size, { font: 'heading', color: 'accent', bold: true, ...more });
   const ready = {
+    question: () => ({ ...fresh('question'), title: 'Write your question here', text: 'First answer\nSecond answer\nThird answer' }),
+    open_question: () => ({ ...fresh('question'), title: 'Write your question here', quiz: { id: questionId(), kind: 'open' } }),
+    join: () => ({ ...fresh('qr'), title: 'Join with your phone', text: 'Answer the questions and send your own, without a name.', target: 'audience' }),
     agenda: () => ({
       ...fresh('text'), title: 'Contents', place: heading,
       items: ['First topic', 'Second topic', 'Third topic', 'Fourth topic'].flatMap((topic, n) => [
@@ -355,7 +363,7 @@ export function createEditor(p) {
   function put(added, { first = false } = {}) {
     if (!added.length) return;
     if (p.slides.length + added.length > MAX_SLIDES) { p.notify(`A presentation holds at most ${MAX_SLIDES} slides.`); return; }
-    const own = added.map((slide) => p.withKey(slide));
+    const own = added.map((slide) => p.withKey(slide.quiz ? { ...slide, quiz: { ...slide.quiz, id: questionId() } } : slide));
     picked.clear();
     change(() => {
       if (own.some((slide) => slide.box)) p.ensureSplit();
@@ -378,7 +386,7 @@ export function createEditor(p) {
     setMenu(false);
     put([ready[layout] ? JSON.parse(JSON.stringify(ready[layout]())) : fresh(layout)]);
     tab(['model', 'compare', 'ct_model'].includes(layout) ? 'model' : 'slide');
-    if (['title', 'section', 'closing', 'text', 'text_media', 'qr'].includes(layout)) $('slide-title').focus();
+    if (['title', 'section', 'closing', 'text', 'text_media', 'qr', 'question', 'open_question', 'join'].includes(layout)) $('slide-title').focus();
   }
   $('add-slide').addEventListener('click', () => setMenu(menu.hidden));
   document.addEventListener('pointerdown', (event) => {
@@ -575,7 +583,7 @@ export function createEditor(p) {
   };
   Object.entries(does).forEach(([id, run]) => $(id).addEventListener('click', run));
   // The next slide, with the layout of this one where that makes sense.
-  const another = () => add(['section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'references'].includes(p.current?.layout) ? p.current.layout : 'text');
+  const another = () => add(['section', 'text', 'text_media', 'media', 'blank', 'model', 'compare', 'references'].includes(p.current?.layout) ? lookOf(p.current) : 'text');
 
   // ---- the keyboard ----
   const mac = /Mac|iP(hone|ad)/.test(navigator.platform);
@@ -669,7 +677,10 @@ export function createEditor(p) {
   layoutSelect.append(...PLAIN.map((layout) => new Option(NAMES[layout], layout)));
   layoutSelect.addEventListener('change', () => change((slide) => {
     // Text, pictures and models stay with the slide where the new layout has them.
-    const kept = { ...fresh(layoutSelect.value), ...slide, layout: layoutSelect.value };
+    const start = fresh(layoutSelect.value);
+    const kept = { ...start, ...slide, layout: start.layout };
+    if (!start.quiz) delete kept.quiz;
+    else { delete kept.reveal; delete kept.tap; }
     if (!['text', 'blank', 'model', 'compare'].includes(kept.layout)) ['model_id', 'scene_id', 'view', 'motion', 'steps', 'b'].forEach((key) => delete kept[key]);
     if (!['text', 'blank'].includes(kept.layout)) ['hold', 'box'].forEach((key) => delete kept[key]);
     if (kept.layout !== 'text') delete kept.tap;
@@ -689,6 +700,13 @@ export function createEditor(p) {
   for (const [id, key] of [['slide-title', 'title'], ['slide-text', 'text']]) {
     $(id).addEventListener('input', () => change((slide) => { slide[key] = $(id).value; }, { field: key }));
   }
+  $('quiz-kind').addEventListener('change', (event) => change((slide) => {
+    slide.quiz.kind = event.target.value;
+    delete slide.quiz.right;
+  }));
+  $('quiz-right').addEventListener('change', (event) => change((slide) => {
+    if (event.target.value) slide.quiz.right = Number(event.target.value); else delete slide.quiz.right;
+  }));
   $('text-reveal').addEventListener('change', (event) => {
     change((slide) => { if (event.target.checked) slide.reveal = true; else delete slide.reveal; });
     p.goToStep(0);
@@ -1139,7 +1157,7 @@ export function createEditor(p) {
     show('form-layout', !page);
     show('editable-row', page && Boolean(data.editable_url));
     show('from-row', layout === 'blank' && slide.from >= 1 && slide.from <= p.pageCount);
-    if (!page) layoutSelect.value = layout;
+    if (!page) layoutSelect.value = lookOf(slide);
     show('form-text', !page && !['blank', 'model', 'compare'].includes(layout));
     $('slide-transition').value = slide.transition || '';
     show('form-ground', !page && !['model', 'compare'].includes(layout));
@@ -1151,22 +1169,31 @@ export function createEditor(p) {
     if (!page) {
       setValue($('slide-title'), slide.title);
       setValue($('slide-text'), slide.text);
-      $('text-label').textContent = TEXT_LABEL[layout] || 'Text (one line per bullet)';
-      show('reveal-row', ['text', 'text_media', 'references'].includes(layout));
+      $('text-label').textContent = slide.quiz ? (slide.quiz.kind === 'choice' ? 'Answers (one per line, up to 6)' : 'Note under the question') : TEXT_LABEL[layout] || 'Text (one line per bullet)';
+      $('title-label').textContent = slide.quiz ? 'Question' : 'Title';
+      show('reveal-row', !slide.quiz && ['text', 'text_media', 'references'].includes(layout));
       $('text-reveal').checked = Boolean(slide.reveal);
-      show('tap-row', layout === 'text' && Boolean(modelsById[slide.model_id]));
+      show('tap-row', !slide.quiz && layout === 'text' && Boolean(modelsById[slide.model_id]));
       $('text-tap').checked = Boolean(slide.tap);
       show('text-from-scene', layout === 'text' && Boolean(modelsById[slide.model_id]?.scenes.some((s) => s.id === slide.scene_id)));
     }
     setValue($('slide-notes'), slide.notes || '');
+    show('form-quiz', Boolean(slide.quiz));
+    if (slide.quiz) {
+      $('quiz-kind').value = slide.quiz.kind;
+      show('quiz-right-row', slide.quiz.kind === 'choice');
+      const right = p.rightOf(slide);
+      fill($('quiz-right'), [new Option('None (a poll)', ''), ...p.optionsOf(slide).map((line, n) => new Option(`${'ABCDEF'[n]}) ${line}`, String(n)))], right === null ? '' : String(right));
+    }
     show('form-qr', layout === 'qr');
     if (layout === 'qr') {
       const own = modelsById[slide.target];
       fill($('qr-target'), [
-        ...models.map((model) => new Option(model.name, model.id)), new Option('The project page', 'project'),
+        ...models.map((model) => new Option(model.name, model.id)), new Option('The project page', 'project'), new Option('Where the audience joins', 'audience'),
         ...(data.links.talk || slide.target === 'talk' ? [new Option('This presentation (viewer link)', 'talk')] : []),
       ], slide.target);
       $('qr-note').textContent = slide.target === 'talk' && !data.links.talk ? 'The viewer link is off, so this slide is left out. Turn it on under Save and share.'
+        : slide.target === 'audience' ? 'Phones that scan it answer your questions and send their own. The address stays the same, so you can also print it.'
         : slide.target !== 'talk' && (own ? own.private : data.private) ? 'This project is private: phones that scan the code cannot open it. Change its visibility before the presentation.' : '';
     }
     const media = ['text_media', 'media'].includes(layout);
