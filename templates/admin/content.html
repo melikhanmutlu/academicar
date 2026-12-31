@@ -29,6 +29,11 @@
       {% if request.args %}<a href="{{ url_for('admin_dashboard', admin_page='content') }}" class="admin-btn admin-btn-secondary">Clear</a>{% endif %}
       <a href="{{ url_for('admin_content_export', **export_args) }}" class="admin-btn admin-btn-secondary is-end">Download CSV</a>
     </form>
+    <form method="POST" action="{{ url_for('example_projects.add_example_projects') }}" class="admin-filter-bar">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><input type="checkbox" name="compliance_confirm" value="yes" required> The example models are anonymized and may be shared with their sources named</label>
+      <button type="submit" class="admin-btn admin-btn-secondary is-end">Add example projects</button>
+    </form>
     {% if papers %}
       {% if only_deleted %}{{ bulk_bar("projects-permanent", "Permanently delete the selected projects with their models and files? They cannot be restored.") }}
       {% else %}{{ bulk_bar("projects", "Delete the selected projects? Their pages, models and QR codes go offline for visitors. You can restore them later.") }}{% endif %}

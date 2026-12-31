@@ -93,6 +93,7 @@ from embed_config import effective_embed_config, clean_embed_config, embed_setti
 from model_media import model_media_bp
 from comparisons import comparisons_bp
 from promo_contents import SECTIONS as PROMO_SECTIONS
+from example_projects import example_projects_bp
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from talk_live import opening_view, talk_live_bp
 from talk_import import make_slides, talk_import_bp, waiting
@@ -299,6 +300,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(talk_versions_bp)
     app.register_blueprint(talk_import_bp)
     app.register_blueprint(talk_library_bp)
+    app.register_blueprint(example_projects_bp)
 
     @app.context_processor
     def inject_globals():

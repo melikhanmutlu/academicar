@@ -1042,6 +1042,7 @@ def copy_talk(slug, attachment_id):
         slides = json.loads(used.replace(f'"talk_{talk.id}_', f'"talk_{copy.id}_'))
         if isinstance(slides, dict):
             slides.pop("share", None)
+            slides.pop("listed", None)
             slides.pop("draft", None)  # drafts stay with the presentation they were made in
         copy.model_slides = slides or None
         db.session.commit()
@@ -1139,7 +1140,7 @@ def save_talk(slug, attachment_id):
         return jsonify({"ok": False, "error": "The slides are invalid."}), 400
     keep_before_editing(attachment, talk)
     raw = attachment.model_slides if isinstance(attachment.model_slides, dict) else {}
-    attachment.model_slides = {**talk, **{key: raw[key] for key in ("share", "draft") if raw.get(key)}}
+    attachment.model_slides = {**talk, **{key: raw[key] for key in ("share", "draft", "listed") if raw.get(key)}}
     title = payload.get("title")
     if isinstance(title, str) and title.strip():
         attachment.title = title.strip()[:300]
@@ -1280,6 +1281,16 @@ def _share_url(attachment: ProjectAttachment) -> str | None:
 
     token = _share_token(attachment)
     return public_url("presentation.shared_talk", key=f"{attachment.id}-{token}") if token else None
+
+
+@presentation_bp.app_template_global()
+def listed_talks(project: Paper) -> list[dict]:
+    """The presentations a public project shows its visitors: only those of the
+    example projects (example_projects.py), and only while their viewer link is on."""
+    return [
+        {"title": talk.title, "url": _share_url(talk)} for talk in project.attachments
+        if talk.file_type == TALK_TYPE and isinstance(talk.model_slides, dict) and talk.model_slides.get("listed") and _share_token(talk)
+    ]
 
 
 @presentation_bp.route("/p/<slug>/materials/<int:attachment_id>/present/share", methods=["POST"])

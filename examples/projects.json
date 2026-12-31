@@ -1,0 +1,1634 @@
+[
+ {
+  "title": "Temporal kemik ve orta kulak",
+  "field": "Medicine",
+  "department": "Kulak burun boğaz",
+  "file": "temporal.glb",
+  "lighting": {
+   "preset": "flat",
+   "exposure": 0.7,
+   "shadow_intensity": 0.5,
+   "shadow_softness": 1
+  },
+  "model_name": "Temporal kemik, 13 katman",
+  "model_description": "Temporal kemik, işitme kemikçikleri, iç kulak, fasiyal sinir ve internal karotis arter ayrı katmanlardadır.",
+  "abstract": "Temporal kemiğin ve kemik içindeki yapıların 13 katmanlı 3 boyutlu modeli. İşitme kemikçikleri, iç kulak, fasiyal sinir ve internal karotis arter ayrı ayrı açılıp kapatılabilir.\n\nKaynak: OpenEar kütüphanesi, ALPHA örneği (Sieber ve ark.), CC BY 4.0. Yüzeyler sadeleştirilmiş, katmanlara Türkçe ad ve temsilî yüzey dokusu verilmiştir.",
+  "source": {
+   "title": "OpenEar kütüphanesi, ALPHA örneği (kaynak veri, CC BY 4.0)",
+   "authors": "Sieber DM, Erfurt P, John S, Ribeiro dos Santos G, Schurzig D, Sørensen MS, Lenarz T",
+   "doi": "10.5281/zenodo.1473724"
+  },
+  "talk": {
+   "title": "Temporal kemik ve orta kulak: örnek sunum",
+   "v": 2,
+   "deck": {
+    "design": "anatomy",
+    "transition": "fade"
+   },
+   "slides": [
+    {
+     "layout": "text",
+     "title": "Temporal kemik ve orta kulak",
+     "text": "Katmanlı 3 boyutlu model ile anatomi\nÖrnek sunum",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnternal karotis arter": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Temporal kemik": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "-25deg 80deg 0.14m",
+       "target": "0m 0m 0m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "Örnek sunum. Model her slaytta canlıdır, fare veya parmakla çevrilebilir.",
+     "motion": "turn"
+    },
+    {
+     "layout": "text",
+     "title": "Kemik içindeki yapılar",
+     "text": "Kadavra örneğinden 3 boyutlu model\nAyrı ayrı açılabilen 13 katman",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnternal karotis arter": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Temporal kemik": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 80deg 0.13m",
+       "target": "0m 0m 0m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "Bir sonraki tıklamada kemik katmanı kapanır, içindeki yapılar yerlerinde kalır.",
+     "steps": [
+      {
+       "view": {
+        "v": 1,
+        "layers": {
+         "Dış kulak yolu": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Fasiyal sinir": {
+          "visible": true,
+          "opacity": 1
+         },
+         "İnkus": {
+          "visible": true,
+          "opacity": 1
+         },
+         "İnternal karotis arter": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Korda timpani": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Kulak zarı": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Malleus": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Skala timpani": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Skala vestibuli ve yarım daire kanalları": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Stapes": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Temporal kemik": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Vestibülokoklear sinir": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Yuvarlak pencere": {
+          "visible": true,
+          "opacity": 1
+         }
+        },
+        "camera": {
+         "orbit": "0deg 80deg 0.095m",
+         "target": "0m -0.002m 0m",
+         "fov": "28deg"
+        },
+        "lighting": {
+         "preset": "flat",
+         "exposure": 0.7,
+         "shadow_intensity": 0.5,
+         "shadow_softness": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "Orta kulak kemikçikleri",
+     "text": "Malleus: kulak zarı ile bağlantı\nİnkus: malleus ile stapes arasında\nStapes: oval pencerede sonlanma",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": true,
+        "opacity": 0.18
+       },
+       "İnternal karotis arter": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": true,
+        "opacity": 0.18
+       },
+       "Temporal kemik": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": false,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 80deg 0.034m",
+       "target": "0.001m 0.003m -0.001m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "Her tıklama bir sonraki kemikçiği öne çıkarır.",
+     "steps": [
+      {
+       "view": {
+        "v": 1,
+        "layers": {
+         "Dış kulak yolu": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Fasiyal sinir": {
+          "visible": false,
+          "opacity": 1
+         },
+         "İnkus": {
+          "visible": true,
+          "opacity": 1
+         },
+         "İnternal karotis arter": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Korda timpani": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Kulak zarı": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "Malleus": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "Skala timpani": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Skala vestibuli ve yarım daire kanalları": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Stapes": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "Temporal kemik": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Vestibülokoklear sinir": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Yuvarlak pencere": {
+          "visible": false,
+          "opacity": 1
+         }
+        },
+        "camera": {
+         "orbit": "0deg 80deg 0.034m",
+         "target": "0.001m 0.003m -0.001m",
+         "fov": "28deg"
+        },
+        "lighting": {
+         "preset": "flat",
+         "exposure": 0.7,
+         "shadow_intensity": 0.5,
+         "shadow_softness": 1
+        }
+       }
+      },
+      {
+       "view": {
+        "v": 1,
+        "layers": {
+         "Dış kulak yolu": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Fasiyal sinir": {
+          "visible": false,
+          "opacity": 1
+         },
+         "İnkus": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "İnternal karotis arter": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Korda timpani": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Kulak zarı": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "Malleus": {
+          "visible": true,
+          "opacity": 0.18
+         },
+         "Skala timpani": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Skala vestibuli ve yarım daire kanalları": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Stapes": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Temporal kemik": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Vestibülokoklear sinir": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Yuvarlak pencere": {
+          "visible": false,
+          "opacity": 1
+         }
+        },
+        "camera": {
+         "orbit": "0deg 80deg 0.034m",
+         "target": "0.001m 0.003m -0.001m",
+         "fov": "28deg"
+        },
+        "lighting": {
+         "preset": "flat",
+         "exposure": 0.7,
+         "shadow_intensity": 0.5,
+         "shadow_softness": 1
+        }
+       }
+      }
+     ],
+     "tap": true
+    },
+    {
+     "layout": "text",
+     "title": "Fasiyal sinirin seyri",
+     "text": "Oval pencere ve stapes komşuluğu\nMastoid segmentte aşağı yönlü seyir\nKorda timpani dalı",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "İnternal karotis arter": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Temporal kemik": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 80deg 0.062m",
+       "target": "0m 0.002m -0.002m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "Etiketler modelle birlikte döner.",
+     "pins": [
+      {
+       "p": [
+        -0.00387,
+        -0.0075,
+        0.00544
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Fasiyal sinir"
+      },
+      {
+       "p": [
+        -0.00249,
+        -0.00199,
+        0.00471
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Korda timpani"
+      },
+      {
+       "p": [
+        0.00029,
+        0.00457,
+        -0.00159
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Stapes"
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "İç kulak",
+     "text": "Koklea: skala timpani ve skala vestibuli\nÜç yarım daire kanalı\nYuvarlak pencere",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": false,
+        "opacity": 1
+       },
+       "İnternal karotis arter": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Temporal kemik": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "35deg 75deg 0.05m",
+       "target": "-0.004m 0.008m -0.004m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "Bir sonraki tıklamada vestibülokoklear sinir eklenir.",
+     "steps": [
+      {
+       "view": {
+        "v": 1,
+        "layers": {
+         "Dış kulak yolu": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Fasiyal sinir": {
+          "visible": false,
+          "opacity": 1
+         },
+         "İnkus": {
+          "visible": false,
+          "opacity": 1
+         },
+         "İnternal karotis arter": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Korda timpani": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Kulak zarı": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Malleus": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Skala timpani": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Skala vestibuli ve yarım daire kanalları": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Stapes": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Temporal kemik": {
+          "visible": false,
+          "opacity": 1
+         },
+         "Vestibülokoklear sinir": {
+          "visible": true,
+          "opacity": 1
+         },
+         "Yuvarlak pencere": {
+          "visible": true,
+          "opacity": 1
+         }
+        },
+        "camera": {
+         "orbit": "180deg 80deg 0.055m",
+         "target": "-0.005m 0.007m -0.008m",
+         "fov": "28deg"
+        },
+        "lighting": {
+         "preset": "flat",
+         "exposure": 0.7,
+         "shadow_intensity": 0.5,
+         "shadow_softness": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "İnternal karotis arter",
+     "text": "Petröz kemik içinde karotis kanalı\nKoklea ile yakın komşuluk",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Dış kulak yolu": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Fasiyal sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "İnkus": {
+        "visible": false,
+        "opacity": 1
+       },
+       "İnternal karotis arter": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Korda timpani": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kulak zarı": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Malleus": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Skala timpani": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Skala vestibuli ve yarım daire kanalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Stapes": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Temporal kemik": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Vestibülokoklear sinir": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Yuvarlak pencere": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "40deg 80deg 0.075m",
+       "target": "0m 0.001m -0.01m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        0.00237,
+        -0.00499,
+        -0.009
+       ],
+       "n": [
+        0.639,
+        0.0,
+        0.769
+       ],
+       "text": "İnternal karotis arter"
+      },
+      {
+       "p": [
+        0.00071,
+        0.00597,
+        -0.00706
+       ],
+       "n": [
+        0.639,
+        0.0,
+        0.769
+       ],
+       "text": "Koklea"
+      }
+     ]
+    },
+    {
+     "layout": "qr",
+     "title": "Modelin telefonda incelenmesi",
+     "text": "Karekod, modeli tarayıcıda açar.\nUygulama ve üyelik gerekmez.",
+     "target": "@model",
+     "notes": "Dinleyiciler modeli kendi telefonlarında çevirebilir ve katmanlarını tek tek açabilir."
+    },
+    {
+     "layout": "references",
+     "title": "Kaynak",
+     "text": "Sieber DM, Erfurt P, John S, Ribeiro dos Santos G, Schurzig D, Sørensen MS, Lenarz T. OpenEar kütüphanesi, ALPHA örneği. Zenodo. doi:10.5281/zenodo.1473724 (CC BY 4.0)"
+    }
+   ]
+  }
+ },
+ {
+  "title": "Pelvis, bel omurları ve iliak arterler",
+  "field": "Medicine",
+  "department": "Ortopedi ve travmatoloji",
+  "file": "pelvis.glb",
+  "lighting": {
+   "preset": "flat",
+   "exposure": 0.7,
+   "shadow_intensity": 0.5,
+   "shadow_softness": 1
+  },
+  "model_name": "Pelvis ve iliak arterler, 5 katman",
+  "model_description": "Bel omurları, sakrum, kalça kemikleri, femurlar ve arterler ayrı katmanlardadır.",
+  "abstract": "Kemik pelvis, bel omurları ve iliak arterlerin 5 katmanlı 3 boyutlu modeli. Kemik ve damar katmanları ayrı ayrı açılıp kapatılabilir.\n\nKaynak: TotalSegmentator veri seti (Wasserthal ve ark.), CC BY 4.0. Yüzeyler yumuşatılmış, damar parçaları birleştirilmiş, katmanlara Türkçe ad ve temsilî yüzey dokusu verilmiştir.",
+  "source": {
+   "title": "TotalSegmentator veri seti (kaynak veri, CC BY 4.0)",
+   "authors": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, ve ark.",
+   "year": 2023,
+   "doi": "10.1148/ryai.230024"
+  },
+  "talk": {
+   "title": "Pelvis ve iliak arterler: örnek sunum",
+   "v": 2,
+   "deck": {
+    "design": "clinic",
+    "transition": "fade"
+   },
+   "slides": [
+    {
+     "layout": "title",
+     "title": "Pelvis, bel omurları ve iliak arterler",
+     "text": "Katmanlı 3 boyutlu model ile anatomi\nÖrnek sunum",
+     "notes": "Örnek sunum. Model her slaytta canlıdır, fare veya parmakla çevrilebilir."
+    },
+    {
+     "layout": "text",
+     "title": "Kemik pelvis",
+     "text": "Sakrum\nKalça kemikleri\nFemurlar",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve iliak arterler": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Bel omurları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Femurlar": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalça kemikleri": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Sakrum": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 85deg 1.0m",
+       "target": "0m -0.12m 0m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": ""
+    },
+    {
+     "layout": "text",
+     "title": "Lumbosakral geçiş",
+     "text": "L5 omuru ve sakrum\nBeş bel omuru\nİntervertebral foramenler",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve iliak arterler": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Bel omurları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Femurlar": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kalça kemikleri": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Sakrum": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "90deg 85deg 0.78m",
+       "target": "0m -0.062m -0.01m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": ""
+    },
+    {
+     "layout": "text",
+     "title": "Aort ve iliak arterler",
+     "text": "Abdominal aort\nAort çatallanması\nAna ve eksternal iliak arterler",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve iliak arterler": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Bel omurları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Femurlar": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalça kemikleri": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Sakrum": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 85deg 1.0m",
+       "target": "0m -0.12m 0.03m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        0.00948,
+        0.02432,
+        0.06566
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Abdominal aort"
+      },
+      {
+       "p": [
+        -0.01134,
+        -0.05736,
+        0.06185
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Aort çatallanması"
+      },
+      {
+       "p": [
+        0.0646,
+        -0.17595,
+        0.06405
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Eksternal iliak arter"
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "Arterlerin kemik komşuluğu",
+     "text": "Bel omurlarının ön yüzü\nSakral promontoryum\nPelvis girişi",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve iliak arterler": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Bel omurları": {
+        "visible": true,
+        "opacity": 0.25
+       },
+       "Femurlar": {
+        "visible": true,
+        "opacity": 0.25
+       },
+       "Kalça kemikleri": {
+        "visible": true,
+        "opacity": 0.25
+       },
+       "Sakrum": {
+        "visible": true,
+        "opacity": 0.25
+       }
+      },
+      "camera": {
+       "orbit": "35deg 80deg 1.0m",
+       "target": "0m -0.12m 0.02m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": ""
+    },
+    {
+     "layout": "text",
+     "title": "Kalça eklemi",
+     "text": "Asetabulum\nFemur başı ve boynu\nBüyük trokanter",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve iliak arterler": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Bel omurları": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Femurlar": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalça kemikleri": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Sakrum": {
+        "visible": false,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 85deg 0.95m",
+       "target": "0m -0.18m 0m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        0.09391,
+        -0.20537,
+        0.04405
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Femur başı"
+      },
+      {
+       "p": [
+        -0.1501,
+        -0.22409,
+        0.01175
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Büyük trokanter"
+      }
+     ]
+    },
+    {
+     "layout": "qr",
+     "title": "Modelin telefonda incelenmesi",
+     "text": "Karekod, modeli tarayıcıda açar.\nUygulama ve üyelik gerekmez.",
+     "target": "@model",
+     "notes": "Dinleyiciler modeli kendi telefonlarında çevirebilir ve katmanlarını tek tek açabilir."
+    },
+    {
+     "layout": "references",
+     "title": "Kaynak",
+     "text": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, et al. TotalSegmentator: Robust segmentation of 104 anatomic structures in CT images. Radiology: Artificial Intelligence. 2023;5(5):e230024. doi:10.1148/ryai.230024\nVeri seti: Zenodo, CC BY 4.0"
+    }
+   ]
+  }
+ },
+ {
+  "title": "Kalp ve büyük damarlar",
+  "field": "Medicine",
+  "department": "Kalp ve damar cerrahisi",
+  "file": "kalp.glb",
+  "lighting": {
+   "preset": "flat",
+   "exposure": 0.7,
+   "shadow_intensity": 0.5,
+   "shadow_softness": 1
+  },
+  "model_name": "Kalp ve büyük damarlar, 4 katman",
+  "model_description": "Kalp, aort ve ark dalları, pulmoner venler ve superior vena kava ayrı katmanlardadır.",
+  "abstract": "Kalbin ve büyük damarların 4 katmanlı 3 boyutlu modeli. Aort ve ark dalları, pulmoner venler, superior vena kava ve brakiosefalik venler ayrı ayrı açılıp kapatılabilir.\n\nKaynak: TotalSegmentator veri seti (Wasserthal ve ark.), CC BY 4.0. Yüzeyler yumuşatılmış, damar parçaları birleştirilmiş, katmanlara Türkçe ad ve temsilî yüzey dokusu verilmiştir. Koroner damarlar modelde yer almaz.",
+  "source": {
+   "title": "TotalSegmentator veri seti (kaynak veri, CC BY 4.0)",
+   "authors": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, ve ark.",
+   "year": 2023,
+   "doi": "10.1148/ryai.230024"
+  },
+  "talk": {
+   "title": "Kalp ve büyük damarlar: örnek sunum",
+   "v": 2,
+   "deck": {
+    "design": "cardiology",
+    "transition": "fade"
+   },
+   "slides": [
+    {
+     "layout": "title",
+     "title": "Kalp ve büyük damarlar",
+     "text": "Katmanlı 3 boyutlu model ile anatomi\nÖrnek sunum",
+     "notes": "Örnek sunum. Model her slaytta canlıdır, fare veya parmakla çevrilebilir."
+    },
+    {
+     "layout": "text",
+     "title": "Ön görünüm",
+     "text": "Kalp\nAort ve ark dalları\nSuperior vena kava",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve ark dalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalp": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Pulmoner venler": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Superior vena kava ve brakiosefalik venler": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 85deg 0.85m",
+       "target": "0.01m 0.155m 0.04m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": ""
+    },
+    {
+     "layout": "text",
+     "title": "Aort arkusu ve dalları",
+     "text": "Brakiosefalik trunkus\nSol ana karotis arter\nSol subklavyen arter",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve ark dalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalp": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Pulmoner venler": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Superior vena kava ve brakiosefalik venler": {
+        "visible": false,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "0deg 80deg 0.75m",
+       "target": "0.012m 0.18m 0.03m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        -0.0095,
+        0.22402,
+        0.05101
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Brakiosefalik trunkus"
+      },
+      {
+       "p": [
+        0.03552,
+        0.30281,
+        0.04093
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Sol ana karotis a."
+      },
+      {
+       "p": [
+        0.05012,
+        0.26585,
+        0.02425
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Sol subklavyen a."
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "Superior vena kava",
+     "text": "Sağ ve sol brakiosefalik venler\nSağ atriyuma dökülme",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve ark dalları": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kalp": {
+        "visible": true,
+        "opacity": 0.35
+       },
+       "Pulmoner venler": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Superior vena kava ve brakiosefalik venler": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "-20deg 85deg 0.62m",
+       "target": "0.01m 0.13m 0.05m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        -0.02054,
+        0.15586,
+        0.05646
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Superior vena kava"
+      },
+      {
+       "p": [
+        0.00219,
+        0.20471,
+        0.07291
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Sol brakiosefalik ven"
+      },
+      {
+       "p": [
+        -0.03387,
+        0.22809,
+        0.05396
+       ],
+       "n": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "text": "Sağ brakiosefalik ven"
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "Pulmoner venler",
+     "text": "Sol atriyum arka duvarı\nSağ ve sol pulmoner venler",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve ark dalları": {
+        "visible": false,
+        "opacity": 1
+       },
+       "Kalp": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Pulmoner venler": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Superior vena kava ve brakiosefalik venler": {
+        "visible": false,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "180deg 80deg 0.42m",
+       "target": "0.01m 0.09m 0.03m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": "",
+     "pins": [
+      {
+       "p": [
+        -0.03922,
+        0.10752,
+        -0.00636
+       ],
+       "n": [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       "text": "Sağ pulmoner venler"
+      },
+      {
+       "p": [
+        0.04099,
+        0.07974,
+        -0.00166
+       ],
+       "n": [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       "text": "Sol pulmoner venler"
+      }
+     ]
+    },
+    {
+     "layout": "text",
+     "title": "İnen aort",
+     "text": "Kalbin arkasında aşağı yönlü seyir",
+     "model_id": "@model",
+     "view": {
+      "v": 1,
+      "layers": {
+       "Aort ve ark dalları": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Kalp": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Pulmoner venler": {
+        "visible": true,
+        "opacity": 1
+       },
+       "Superior vena kava ve brakiosefalik venler": {
+        "visible": true,
+        "opacity": 1
+       }
+      },
+      "camera": {
+       "orbit": "100deg 85deg 0.85m",
+       "target": "0.01m 0.155m 0.03m",
+       "fov": "28deg"
+      },
+      "lighting": {
+       "preset": "flat",
+       "exposure": 0.7,
+       "shadow_intensity": 0.5,
+       "shadow_softness": 1
+      }
+     },
+     "box": {
+      "x": 44,
+      "y": 3,
+      "w": 55,
+      "h": 94
+     },
+     "notes": ""
+    },
+    {
+     "layout": "qr",
+     "title": "Modelin telefonda incelenmesi",
+     "text": "Karekod, modeli tarayıcıda açar.\nUygulama ve üyelik gerekmez.",
+     "target": "@model",
+     "notes": "Dinleyiciler modeli kendi telefonlarında çevirebilir ve katmanlarını tek tek açabilir."
+    },
+    {
+     "layout": "references",
+     "title": "Kaynak",
+     "text": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, et al. TotalSegmentator: Robust segmentation of 104 anatomic structures in CT images. Radiology: Artificial Intelligence. 2023;5(5):e230024. doi:10.1148/ryai.230024\nVeri seti: Zenodo, CC BY 4.0"
+    }
+   ]
+  }
+ }
+]

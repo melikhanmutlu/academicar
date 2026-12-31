@@ -36,7 +36,7 @@ def content(raw) -> dict | None:
     """The slides alone, without what belongs to the presentation itself."""
     if not isinstance(raw, dict) or not raw.get("slides"):
         return None
-    return {key: value for key, value in raw.items() if key not in ("share", "draft", "editable")}
+    return {key: value for key, value in raw.items() if key not in ("share", "draft", "editable", "listed")}
 
 
 def _versions(attachment: ProjectAttachment) -> list[TalkVersion]:
@@ -133,7 +133,7 @@ def version(slug, attachment_id, version_id):
             current = _open_draft(attachment, every)
             _keep(attachment, now, current.name if current else "")
         attachment.model_slides = {
-            **chosen.talk, **({"share": raw["share"]} if raw.get("share") else {}), **({} if chosen.auto else {"draft": chosen.id}),
+            **chosen.talk, **{key: raw[key] for key in ("share", "listed") if raw.get(key)}, **({} if chosen.auto else {"draft": chosen.id}),
         }
     elif do == "save" and now and not chosen.auto:
         chosen.talk, chosen.saved_at = now, _now()

@@ -29,7 +29,7 @@ SCRIPTS = ("js/chunked-upload.js", "js/powerpoint-download.js", "js/present-pack
            "js/presenter-kit.js", "js/presenter-library.js", "js/presenter-live.js", "js/presenter-pdf.js", "js/presenter-stage.js", "js/presenter-versions.js", "js/presenter.js")
 # Modules whose messages reach visitors (flashes, JSON errors, emails, job errors).
 MESSAGE_FILES = (
-    "app.py", "auth.py", "collaborators.py", "comparisons.py", "embed_config.py", "institution_panel.py",
+    "app.py", "auth.py", "collaborators.py", "comparisons.py", "embed_config.py", "example_projects.py", "institution_panel.py",
     "institutions.py", "layer_editor.py", "licensing.py", "lifecycle.py", "model_media.py", "payments.py",
     "presentation.py", "scenes.py", "signup_guard.py", "talk_import.py", "talk_library.py", "talk_versions.py", "uploads.py", "viewer_lighting.py", "worker.py",
     "services/storage_service.py", "services/qr_assets.py",

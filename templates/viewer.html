@@ -2950,6 +2950,7 @@
         opacity: typeof layer.opacity === 'number' ? layer.opacity : 1,
       }));
       let mats = null; // per layer: [{ material, mode, cutoff, factor, applied }]
+      let matsOf = null; // the loaded model they belong to
       const toSrgbHex = (rgba) => '#' + rgba.slice(0, 3).map((c) => {
         const v = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
         return Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
@@ -2960,6 +2961,7 @@
       const formatLength = (mm) => mm < 1 ? `${mm.toFixed(2)} mm` : mm < 100 ? `${mm.toFixed(1)} mm` : `${(mm / 10).toFixed(1)} cm`;
       const resolveMaterials = () => {
         if (mats || !viewer.model) return mats;
+        matsOf = viewer.model;
         const byName = new Map();
         viewer.model.materials.forEach((m) => { if (!byName.has(m.name)) byName.set(m.name, []); byName.get(m.name).push(m); });
         mats = layerData.map((layer) => (layer.materials || [layer.name]).flatMap((name) => byName.get(name) || []).map((material) => ({
@@ -3394,7 +3396,8 @@
         markDirty();
       });
       const applyViewColors = () => viewColors.forEach((hex, i) => { if (hex) paintLayer(i, hex); });
-      const onLoad = () => { mats = null; resolveMaterials(); refreshSwatches(); applyViewColors(); applyAll(); };
+      // A view can hide layers just before "load" arrives: captured again then, a hidden layer's look would count as its own and it would never come back.
+      const onLoad = () => { if (matsOf !== viewer.model) mats = null; resolveMaterials(); refreshSwatches(); applyViewColors(); applyAll(); };
       if (viewer.loaded) onLoad();
       viewer.addEventListener('load', onLoad);
       // Keyed by layer name so a saved view survives a model replacement that

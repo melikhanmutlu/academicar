@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% set presentation_enabled = project_supports_feature(paper, 'presentation_library') %}
-{% set materials = paper.attachments|rejectattr('file_type', 'equalto', 'talk')|list if presentation_enabled else [] %}{# talks are for the project's editors #}
+{% set materials = paper.attachments|rejectattr('file_type', 'equalto', 'talk')|list if presentation_enabled else [] %}{# talks are for the project's editors, except the example projects' own #}
+{% set talks = listed_talks(paper) if presentation_enabled else [] %}
 {% block title %}{{ paper.title }} - AcademicAR{% endblock %}
 {% block meta_description %}{{ (paper.abstract or 'Interactive 3D project with browser and AR-ready models.')|striptags|truncate(160) }}{% endblock %}
 {# Link preview: base.html renders the og:/twitter: tags from these blocks
@@ -37,9 +38,11 @@
         </div>
       {% endif %}
       {% set first_pdf_article = (paper.articles or [])|selectattr('pdf_path')|first %}
-      {% if first_pdf_article or materials or paper.pdf_path %}
+      {% if first_pdf_article or materials or paper.pdf_path or talks %}
       <div class="public-hero-actions">
-        {% if first_pdf_article %}
+        {% if talks %}
+          <a href="{{ talks[0].url }}" target="_blank" rel="noopener" class="detail-action detail-action-primary">Open presentation</a>
+        {% elif first_pdf_article %}
           <a href="{{ url_for('project_article_reader', slug=paper.slug, article_id=first_pdf_article.id) }}" class="detail-action detail-action-primary">{{ 'View first article' if first_pdf_article == paper.articles[0] else 'View article PDF' }}</a>
         {% elif materials %}
           <a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=materials[0].id) }}" class="detail-action detail-action-primary">Open materials</a>
@@ -148,9 +151,9 @@
     {% endif %}
   </section>
 
-  {% if paper.articles or materials %}
+  {% if paper.articles or materials or talks %}
   <section class="topic-library surface rounded-xl p-5 sm:p-6 mb-8">
-    <div class="section-heading-row"><div><h2>Articles &amp; presentation materials</h2></div><span>{{ paper.articles|length + materials|length }} items</span></div>
+    <div class="section-heading-row"><div><h2>Articles &amp; presentation materials</h2></div><span>{{ paper.articles|length + materials|length + talks|length }} items</span></div>
     {% if paper.articles %}
       <div class="topic-document-list">
         {% for article in paper.articles %}
@@ -162,8 +165,9 @@
         {% endfor %}
       </div>
     {% endif %}
-    {% if materials %}
+    {% if materials or talks %}
       <div class="topic-material-list">
+        {% for talk in talks %}<a href="{{ talk.url }}" target="_blank" rel="noopener"><span class="topic-material-type">3D</span><span><strong>{{ talk.title }}</strong><small>Presentation with live 3D models</small></span><span class="topic-material-open">Open</span></a>{% endfor %}
         {% for material in materials %}<a href="{{ url_for('project_attachment_reader', slug=paper.slug, attachment_id=material.id) }}"><span class="topic-material-type">{{ material.file_type|upper }}</span><span><strong>{{ material.title or material.original_filename }}</strong><small>{{ 'PDF preview ready' if material.preview_pdf_path else ('Preparing preview' if material.preview_status in ('pending', 'processing') else 'Download original') }}</small></span><span class="topic-material-open">Open</span></a>{% endfor %}
       </div>
     {% endif %}

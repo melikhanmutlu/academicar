@@ -142,11 +142,11 @@ function placeModel(box = null) {
   const on = split.dataset.mode === 'over';
   const slide = sequence[index];
   const sheet = on && slideEl?.querySelector('.p-canvas');
-  const back = backs.lastElementChild;
   if (!on) { viewerPane.removeAttribute('style'); return; }
   const all = split.getBoundingClientRect();
-  if (back) {
-    const ground = slideEl.getBoundingClientRect();
+  // Every ground: the new one lies under the one that is still fading out.
+  const ground = slideEl?.getBoundingClientRect();
+  if (ground) for (const back of backs.children) {
     Object.assign(back.style, { left: `${ground.left - all.left}px`, top: `${ground.top - all.top}px`, width: `${ground.width}px`, height: `${ground.height}px` });
   }
   if (!sheet || !slide?.box) return;
