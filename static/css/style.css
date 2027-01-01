@@ -8612,7 +8612,7 @@ body.nav-menu-open {
   .article-collection { padding: 12px; }
   .topic-document-row,
   .inst-publication-row { grid-template-columns: 34px minmax(0, 1fr); }
-  .topic-document-actions { grid-column: 2; justify-content: flex-start; }
+  .topic-document-actions { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; row-gap: 6px; }
 }
 
 /* Touch screens: grow hit areas to roughly 44px without changing the desktop
@@ -8833,7 +8833,7 @@ body.nav-menu-open {
 .paper-detail-layout .topic-document-actions a,
 .paper-detail-layout .topic-document-actions button,
 .paper-detail-layout .topic-material-open { font-size: 13px; }
-.paper-detail-layout .topic-document-actions { gap: 18px; }
+.paper-detail-layout .topic-document-actions { column-gap: 18px; }
 .paper-detail-layout .talk-empty { font-size: 14px; color: var(--color-dark-shale); }
 .project-team { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .project-team .collaborator-list { margin-top: 16px; }
