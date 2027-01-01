@@ -455,6 +455,8 @@
   "1 question": "1 soru",
   "Answer on your phone": "Telefonunuzdan yanıtlayın",
   "Answered": "Yanıtlandı",
+  "Copied": "Kopyalandı",
+  "Copy the link": "Bağlantıyı kopyala",
   "End and see the summary": "Bitir ve özeti gör",
   "Ended. Nobody had joined, so there is no summary.": "Bitirildi. Kimse katılmadığı için özet oluşmadı.",
   "Hide": "Gizle",
@@ -463,6 +465,7 @@
   "No connection. The presentation goes on, answers return with the internet.": "Bağlantı yok. Sunum devam eder, yanıtlar internet gelince yeniden görünür.",
   "Open": "Aç",
   "Preparing the code…": "Kod hazırlanıyor…",
+  "Press Ctrl+C": "Ctrl+C'ye basın",
   "QR code": "QR kodu",
   "The audience can no longer send anything. The summary is ready.": "Dinleyiciler artık bir şey gönderemez. Özet hazır.",
   "The audience can still send questions.": "Dinleyiciler hâlâ soru gönderebilir.",
@@ -546,6 +549,8 @@
   "{0} slides": "{0} slayt"
  },
  "js/presenter.js": {
+  "3D model": "3D model",
+  "3D model on the screen": "Ekrandaki 3D model",
   "3D viewer: {0}": "3D görüntüleyici: {0}",
   "Changed since last offline save": "Son çevrimdışı kayıttan sonra değişti",
   "Click {0} of {1} on this slide": "Bu slaytta {0}. tıklama (toplam {1})",
@@ -562,6 +567,7 @@
   "Offline: this change is kept until you reload.": "Çevrimdışısınız: bu değişiklik sayfa yenilenene kadar tutulur.",
   "Page {0}": "{0}. sayfa",
   "Picture or video": "Görsel veya video",
+  "Play the video": "Videoyu oynat",
   "Presentation": "Sunum",
   "Presentation downloaded · {0} MB": "Sunum indirildi · {0} MB",
   "Press Ctrl+C": "Ctrl+C'ye basın",
@@ -694,6 +700,7 @@
   "Sent. You can change it until the speaker closes the question.": "Gönderildi. Konuşmacı soruyu kapatana kadar değiştirebilirsiniz.",
   "The question is closed.": "Soru kapandı.",
   "The question is closed. You did not answer it.": "Soru kapandı. Bu soruyu yanıtlamadınız.",
+  "The slide on the screen": "Ekrandaki slayt",
   "This could not be sent. Try again.": "Gönderilemedi. Yeniden deneyin.",
   "Your answer is in. You can change it until the results are shown.": "Yanıtınız alındı. Sonuçlar gösterilene kadar değiştirebilirsiniz.",
   "Your question reached the speaker.": "Sorunuz konuşmacıya ulaştı."

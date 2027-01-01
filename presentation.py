@@ -440,6 +440,8 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
     minutes = given.get("minutes")
     if isinstance(minutes, int) and not isinstance(minutes, bool) and 1 <= minutes <= 600:
         deck["minutes"] = minutes  # length of the talk, for the speaker's clock
+    if given.get("follow") is True:
+        deck["follow"] = True  # listeners may follow on their phones (talk_follow.py)
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
     brand = clean_brand(given.get("brand"), media) if deck.get("design") == "own" else None
@@ -1364,25 +1366,33 @@ def present_viewer(slug, attachment_id, model_id):
 def _qr_image(project: Paper, attachment: ProjectAttachment, name: str, models: list[Model3D]):
     """``qr-project.png``, ``qr-talk.png`` or ``qr-<model id>.png``: served
     like the talk's pictures, so it is saved offline and packed the same way."""
-    import qrcode
-
-    from app import model_resolver_url, project_landing_url
-
     target = name[3:].removesuffix(".png")
-    if target == "project":
-        url = project_landing_url(project, absolute=True)
-    elif target == "talk":
-        url = _share_url(attachment)
-    elif target == "audience":
-        url = join_url(attachment)
-    else:  # a model just chosen is not in the saved talk yet
-        model = next((m for m in models if m.id == target), None)
-        if model is None and current_user.is_authenticated and len(target) == 36:
-            model = db.session.get(Model3D, target)
-            model = model if model is not None and _can_borrow(model) else None
-        url = model_resolver_url(model) if model else None
+    if target not in QR_TARGETS and not any(m.id == target for m in models) and current_user.is_authenticated and len(target) == 36:
+        model = db.session.get(Model3D, target)  # one just chosen is not in the saved talk yet
+        models = [model] if model is not None and _can_borrow(model) else []
+    url = _qr_target(project, attachment, target, models)
     if not url:
         abort(404)
+    return _qr_png(url)
+
+
+def _qr_target(project: Paper, attachment: ProjectAttachment, target: str, models: list[Model3D]) -> str | None:
+    """The address in a QR slide's code."""
+    from app import model_resolver_url, project_landing_url
+
+    if target == "project":
+        return project_landing_url(project, absolute=True)
+    if target == "talk":
+        return _share_url(attachment)
+    if target == "audience":
+        return join_url(attachment)
+    model = next((m for m in models if m.id == target), None)
+    return model_resolver_url(model) if model else None
+
+
+def _qr_png(url: str):
+    import qrcode
+
     code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=16, border=2)
     code.add_data(url)
     code.make(fit=True)

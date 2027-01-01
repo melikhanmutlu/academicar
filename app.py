@@ -96,6 +96,7 @@ from promo_contents import SECTIONS as PROMO_SECTIONS
 from example_projects import example_projects_bp
 from presentation import TALK_TYPE, presentation_bp, process_powerpoint_glb_job, talk_media_paths
 from talk_audience import heard_by_audience, talk_audience_bp
+from talk_follow import talk_follow_bp
 from talk_live import opening_view, talk_live_bp
 from talk_export import talk_export_bp
 from talk_import import make_slides, talk_import_bp, waiting
@@ -302,6 +303,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(presentation_bp)
     app.register_blueprint(talk_live_bp)
     app.register_blueprint(talk_audience_bp)
+    app.register_blueprint(talk_follow_bp)
     app.register_blueprint(talk_versions_bp)
     app.register_blueprint(talk_import_bp)
     app.register_blueprint(talk_library_bp)
@@ -365,7 +367,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         # those responses only; every other page stays frame-denied.
         embed_viewer = request.endpoint == "view_model" and request.args.get("embed")
         # The presenter's own viewer (split view) is framed by the presenter page only.
-        presenter_viewer = request.endpoint in {"presentation.present_viewer", "presentation.shared_talk_viewer"}
+        presenter_viewer = request.endpoint in {"presentation.present_viewer", "presentation.shared_talk_viewer", "talk_follow.follow_page"}
         if presenter_viewer:
             response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         elif not embed_viewer:
@@ -392,7 +394,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                     "connect-src 'self'", "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
                 ) + "; media-src 'self' blob:"  # videos on slides are played from memory (they work offline too)
             elif presenter_viewer:
-                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'") + "; media-src 'self' blob:"
             response.headers.setdefault(header_name, policy)
         return apply_analytics_cookie(response)
 

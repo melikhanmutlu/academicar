@@ -330,6 +330,7 @@
  "js/presenter-room.js": [
   ".p-join, .p-wall",
   ".p-options li",
+  "Content-Type",
   "room{0} {1}"
  ],
  "js/presenter-stage.js": [
@@ -368,6 +369,7 @@
   ".p-options li",
   ".p-text li, .p-text p",
   ".p-text li, .p-text p:not(.p-address)",
+  "600 15px Inter, system-ui, sans-serif",
   ":scope > canvas",
   "Arrow",
   "ArrowDown",
@@ -400,6 +402,7 @@
   "p-slide is-made is-{0}",
   "p-text is-placed{0}",
   "page {0}",
+  "rgb({0} {1} {2})",
   "safe center",
   "safe flex-end",
   "select, input, textarea",

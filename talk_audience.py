@@ -4,7 +4,8 @@ A slide with ``quiz`` asks a question with answers to choose from, or an open
 one. While the talk is given with internet the presenter page keeps a
 ``TalkSession`` open: listeners scan the code of ``/j/<key>`` (one address for
 each presentation, so it can be printed), answer the question on the screen,
-send questions of their own and open the 3D models. Afterwards
+send questions of their own, open the 3D models and, if the speaker allows it,
+follow the slides (talk_follow.py). Afterwards
 ``.../present/summary`` shows the editors what came in.
 
 Listeners are anonymous: no name, no address, no account. A random cookie tells
@@ -34,6 +35,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from extensions import csrf, limiter
 from localization import language, translate
 from models import Model3D, ProjectAttachment, TalkGuest, TalkLive, TalkReply, TalkSession, db
+from talk_follow import clean_show, shown_show, view_missing
 from talk_live import _live, _now, _qr, _save, _text
 
 logger = logging.getLogger(__name__)
@@ -172,7 +174,8 @@ def room_sync(slug, attachment_id):
         session.seen_at = _now()
     if isinstance(body.get("now"), dict):
         question = clean_question(body["now"].get("question"))
-        session.now = {"question": question, "told": body["now"].get("told") is True, "model": _model_id(body["now"].get("model"), attachment)}
+        session.now = {"question": question, "told": body["now"].get("told") is True, "model": _model_id(body["now"].get("model"), attachment),
+                       "follow": body["now"].get("follow") is True, "show": clean_show(body["now"].get("show"), attachment)}
         if question:
             kept = [q for q in session.questions or [] if q["id"] != question["id"]]
             before = next((q for q in session.questions or [] if q["id"] == question["id"]), None)
@@ -180,11 +183,16 @@ def room_sync(slug, attachment_id):
                 session.questions = [*kept, question]
             elif before is not None and before != question:
                 session.questions = [question if q["id"] == question["id"] else q for q in session.questions]
-        live = TalkLive.query.filter_by(attachment_id=attachment.id).first()
-        _states.pop(live.join_key if live else None, None)
+        forget_state(attachment.id)
     if not _save():
         return jsonify({"ok": False}), 503
-    return jsonify({"ok": True, "on": True, **_room(session)})
+    return jsonify({"ok": True, "on": True, "view_missing": view_missing(session), **_room(session)})
+
+
+def forget_state(attachment_id: int) -> None:
+    """Something on the screen changed: the phones hear of it at once."""
+    live = TalkLive.query.filter_by(attachment_id=attachment_id).first()
+    _states.pop(live.join_key if live else None, None)
 
 
 def _model_id(value, attachment) -> str | None:
@@ -319,7 +327,11 @@ def join_state(key):
         if len(_states) > 500:
             _states.clear()
         kept = _states[key] = (time.monotonic(), _shown_state(_room_or_404(key)))
-    return _no_store(jsonify(kept[1]))
+    state = kept[1]
+    show = state.get("show")
+    if show and show["id"] == request.args.get("v"):  # this phone has the slide already
+        state = {**state, "show": {"id": show["id"], "view": show["view"]}}
+    return _no_store(jsonify(state))
 
 
 def _shown_state(session: TalkSession | None) -> dict:
@@ -337,6 +349,7 @@ def _shown_state(session: TalkSession | None) -> dict:
     return {
         "ok": True, "on": True, "session": session.id, "question": question, "told": told,
         "model": {"id": model.id, "name": model.display_name or model.original_filename or "3D model"} if model else None,
+        "follow": bool(now.get("follow")), "show": shown_show(session),
     }
 
 

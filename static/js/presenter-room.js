@@ -45,8 +45,39 @@ export function createRoom(p) {
       question: slide ? { ...slide.quiz, title: slide.title || '', options: p.optionsOf(slide) } : null,
       told: Boolean(slide) && p.isTold(slide),
       model: p.presenting ? p.modelOf(p.current) : null,
+      follow: Boolean(p.deck.follow),
+      show: p.deck.follow ? p.onScreen() : null,
     };
   }
+
+  // Listeners who follow see the 3D view as a picture, taken when it has come
+  // to rest (a first one at once), or every five seconds while it keeps turning.
+  // None while nobody is there.
+  const view = { at: '', last: '', sent: '', since: 0, busy: false };
+  async function lookAtView() {
+    if (!on || !p.deck.follow || !p.presenting || !guests || misses || view.busy) return;
+    const mark = p.viewMark();
+    if (!mark) return;
+    const { at } = p.onScreen();
+    const now = at + mark;
+    if (now !== view.last) {
+      view.last = now;
+      view.since ||= Date.now();
+      if (at === view.at && Date.now() - view.since < 5000) return;
+    }
+    view.since = 0;
+    if (now === view.sent) return;
+    view.busy = true;
+    try {
+      const picture = await p.viewPicture();
+      if (picture && p.onScreen()?.at === at) {
+        const response = await p.post(`${base}/view?session=${session}&at=${encodeURIComponent(at)}`, { headers: { 'Content-Type': picture.type }, body: picture });
+        if (response.ok) { view.sent = now; view.at = at; }
+      }
+    } catch { /* the next look tries again */ }
+    view.busy = false;
+  }
+  setInterval(lookAtView, 1000);
   async function sync() {
     clearTimeout(timer);
     if (!on) return;
@@ -59,6 +90,7 @@ export function createRoom(p) {
       sent = mark;
       misses = 0;
       ({ guests, asks } = data);
+      if (data.view_missing && !view.busy) view.sent = view.at = '';
       if (data.question) answers[data.question.id] = data.question;
     } catch (error) {
       misses += 1;
@@ -153,7 +185,15 @@ export function createRoom(p) {
   const written = () => (asking()?.quiz.kind === 'open' ? answers[asking().quiz.id]?.texts || [] : []);
   const askRows = (doc) => [...rows(written(), false, doc), ...rows(asks, true, doc)];
 
+  const follows = $('room-follow');
+  follows.addEventListener('change', () => {
+    if (follows.checked) p.deck.follow = true; else delete p.deck.follow;
+    p.saveSoon();
+    draw();
+    soon();
+  });
   function drawDialog() {
+    follows.checked = Boolean(p.deck.follow);
     $('room-off').hidden = on;
     $('room-on').hidden = !on;
     $('room-end').hidden = !on;
@@ -172,6 +212,7 @@ export function createRoom(p) {
     button.setAttribute('aria-pressed', String(on));
     button.dataset.state = !on ? '' : misses > 1 ? 'lost' : 'on';
     button.dataset.count = on && asks.length ? String(Math.min(99, asks.length)) : '';
+    document.querySelectorAll('[data-follow]').forEach((el) => { el.hidden = (el.dataset.follow === 'on') !== Boolean(p.deck.follow); });
     if (!board.hidden) $('room-board-count').textContent = people(guests);
     drawSlide();
     drawDialog();
@@ -188,8 +229,7 @@ export function createRoom(p) {
       sent = '';
       misses = 0;
       remember(true);
-      document.querySelectorAll('[data-room-qr]').forEach((image) => { image.src = qr; });
-      document.querySelectorAll('[data-room-url]').forEach((el) => { el.textContent = shortUrl(); });
+      showAddress();
       p.recount();
       draw();
       sync();
@@ -228,7 +268,22 @@ export function createRoom(p) {
     }
     $('room-start').disabled = false;
   }
+  // The address is always the same one: it can be shared before the talk.
+  function showAddress() {
+    document.querySelectorAll('[data-room-url]').forEach((el) => { el.textContent = shortUrl(); });
+    document.querySelectorAll('[data-room-qr]').forEach((image) => { image.src = qr; });
+  }
+  $('room-copy').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    try { await navigator.clipboard.writeText(url); button.textContent = 'Copied'; } catch { button.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { button.textContent = 'Copy the link'; }, 2000);
+  });
   function open() {
+    if (!url && p.links.audience) {
+      url = p.links.audience;
+      p.mediaUrl('qr-audience.png').then((image) => { qr ||= image; showAddress(); }).catch(() => {});
+      showAddress();
+    }
     $('room-off-note').textContent = '';
     dialog.showModal();
     draw();

@@ -39,6 +39,7 @@ let kit = null; // presenter-kit.js: fonts, shapes, icons, charts, slide changes
 let designs = null; // presenter-designs.js: the ready designs
 let room = null; // presenter-room.js: the audience's answers and questions (internet only)
 let live = null; // presenter-live.js: phone remote and the audience's code (internet only)
+let follow = null; // on a listener's phone: what the speaker shows now (followSlide)
 
 let lastKey = 0;
 const withKey = (slide) => { lastKey += 1; slide._k = lastKey; return slide; };
@@ -94,7 +95,7 @@ const MAX_OPTIONS = 6;
 const optionsOf = (slide) => (slide?.quiz?.kind === 'choice' ? linesOf(slide).slice(0, MAX_OPTIONS) : []);
 const rightOf = (slide) => (Number.isInteger(slide?.quiz?.right) && slide.quiz.right < optionsOf(slide).length ? slide.quiz.right : null);
 // The last click shows the correct answer, and what the audience chose or wrote.
-const tells = (slide) => Boolean(slide?.quiz) && (rightOf(slide) !== null || Boolean(room?.on));
+const tells = (slide) => (follow ? follow.told : Boolean(slide?.quiz) && (rightOf(slide) !== null || Boolean(room?.on)));
 const isTold = (slide) => tells(slide) && step === stepCount(slide) - 1;
 const viewsOf = (slide) => (modelsById[slide?.model_id] && slide.layout !== 'compare' ? [slide, ...(slide.steps || [])] : []);
 
@@ -251,6 +252,7 @@ function mediaElement(slide, thumb) {
     box.dataset.field = 'media';
     return box;
   }
+  if (data.follow && isVideo(slide.media) && !thumb) { box.append(videoOnAsking(slide)); return box; }
   const el = document.createElement(isVideo(slide.media) ? 'video' : 'img');
   if (el.localName === 'video') {
     Object.assign(el, { muted: true, playsInline: true, loop: Boolean(slide.loop), autoplay: !thumb, preload: 'auto', controls: !thumb });
@@ -261,6 +263,22 @@ function mediaElement(slide, thumb) {
   });
   box.append(el);
   return box;
+}
+
+// A whole hall on phones does not load a video nobody asked for.
+function videoOnAsking(slide) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'p-play';
+  button.textContent = 'Play the video';
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    mediaUrl(slide.media).then((url) => {
+      const video = Object.assign(document.createElement('video'), { src: url, controls: true, playsInline: true, loop: Boolean(slide.loop), autoplay: true });
+      button.replaceWith(video);
+    }).catch(() => { button.disabled = false; });
+  });
+  return button;
 }
 
 // ---- elements placed by hand ----
@@ -570,7 +588,7 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
   if (slide.layout === 'section' && !own) {
     const count = document.createElement('div');
     count.className = 'p-nth';
-    count.textContent = String(Math.max(0, slides.filter((one) => one.layout === 'section').findIndex((one) => one._k === slide._k)) + 1).padStart(2, '0');
+    count.textContent = String(follow?.nth || nthOf(slide)).padStart(2, '0');
     parts.push(count);
   }
   if (slide.layout === 'media' || slide.layout === 'text_media') parts.push(mediaElement(slide, thumb));
@@ -619,6 +637,9 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
   fitText(el);
   readyFonts(slide, el, set).then((news) => { if (news) fitText(el); });
 }
+
+// Which part a section slide opens.
+const nthOf = (slide) => Math.max(0, slides.filter((one) => one.layout === 'section').findIndex((one) => one._k === slide._k)) + 1;
 
 // The text of a slide with the model on it takes the wider side of the model.
 function keepClear(text, box) {
@@ -934,6 +955,7 @@ async function keepLook(slide, win) {
 }
 
 function showViewers(slide, replay = false) {
+  if (data.follow) { showPicture(); return; }
   const shown = slide;
   const free = !has3D(slide); // opened by the speaker: it stays as they leave it
   if (free) slide = { layout: slide.layout, model_id: talkModel(slide), scene_id: null };
@@ -996,6 +1018,7 @@ const isOnly3D = (slide) => has3D(slide) && ['model', 'compare'].includes(slide.
 let turned = null; // { k, mode }: beside or full size for a model that stands on its slide, until the slide is left
 
 function modeOf(slide) { // slide | split | model | compare | over
+  if (follow) return follow.mode;
   if (isOnly3D(slide)) return slide.layout;
   if (onSlide(slide)) return turned?.k === slide._k ? turned.mode : 'over';
   if (has3D(slide)) return layoutMode;
@@ -1168,7 +1191,7 @@ slidePane.addEventListener('click', (event) => {
   }
 });
 
-const toggleBlack = () => { blackEl.classList.toggle('is-on'); live?.refresh(); };
+const toggleBlack = () => { blackEl.classList.toggle('is-on'); live?.refresh(); room?.changed(); };
 blackEl.addEventListener('click', toggleBlack);
 
 // A finger swipes to the next slide; the 3D viewer keeps its own gestures.
@@ -1188,6 +1211,7 @@ split.addEventListener('touchend', (event) => {
 }, { passive: true });
 
 function handleKey(key) {
+  if (data.follow) return false;
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) next();
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) prev();
   else if (key === 'Home') show(0, 0);
@@ -1614,6 +1638,147 @@ document.getElementById('check-btn')?.addEventListener('click', async () => {
   checker.open();
 });
 
+// ---- listeners following on their phones (talk_follow.py) -----------------
+
+// The speaker's side: what is on the screen now. A model held from an earlier slide goes along as its own.
+function onScreen() {
+  const slide = sequence[index];
+  if (!presenting || !slide) return null;
+  const { _k, notes, skip, hold, ...rest } = slide;
+  const held = heldFrom(slide);
+  return {
+    deck, slide: { ...rest, ...(held ? { model_id: ownModel(held) } : {}) },
+    at: [_k, ...(split.dataset.mode === 'slide' ? [] : active.map((frame) => frame.id.slice(0, 8)))].join(' '),
+    step, told: isTold(slide), nth: slide.layout === 'section' ? nthOf(slide) : 0,
+    mode: split.dataset.mode, black: blackEl.classList.contains('is-on'),
+  };
+}
+
+// The 3D view as it stands on the screen: a mark to see whether it moves, and a picture of it.
+function viewMark() {
+  if (split.dataset.mode === 'slide' || !active.length || !active.every((frame) => frame.loaded && frame.el.classList.contains('is-ready'))) return null;
+  try { return JSON.stringify(active.map((frame) => [frame.id, frame.labels, frame.el.clientWidth, frame.el.contentWindow.viewerView.getState()])); } catch { return null; }
+}
+async function viewPicture() {
+  const frameBox = viewerPane.getBoundingClientRect();
+  const over = split.dataset.mode === 'over';
+  const scale = Math.min(1.5, 1280 / Math.max(frameBox.width, frameBox.height));
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(frameBox.width * scale), height: Math.round(frameBox.height * scale) });
+  const pen = canvas.getContext('2d');
+  pen.scale(scale, scale);
+  for (const frame of [...active]) {
+    const win = frame.el.contentWindow;
+    const box = frame.el.getBoundingClientRect();
+    const url = await win.viewerMotion.picture();
+    if (!url) return null;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    pen.save();
+    pen.translate(box.left - frameBox.left, box.top - frameBox.top);
+    if (!over) { pen.fillStyle = viewGround(win, pen, box); pen.fillRect(0, 0, box.width, box.height); }
+    pen.drawImage(image, 0, 0, box.width, box.height);
+    drawLabels(pen, win.viewerMotion.spots(JSON.parse(frame.labels || '[]')), box);
+    pen.restore();
+  }
+  const type = over ? 'image/png' : 'image/jpeg';
+  const blob = (kind) => new Promise((resolve) => { canvas.toBlob(resolve, kind, 0.82); });
+  const small = await blob('image/webp');
+  return small?.type === 'image/webp' ? small : blob(type); // Safari writes no WebP
+}
+// What the viewer stands on: a colour, or its studio light from the middle outwards.
+function viewGround(win, pen, { width, height }) {
+  for (let el = win.document.querySelector('model-viewer'); el; el = el.parentElement) {
+    const { backgroundColor: color, backgroundImage: image } = win.getComputedStyle(el);
+    const colors = image.startsWith('radial-gradient') ? image.match(/rgba?\([^)]*\)/g) : null;
+    if (colors?.length > 1) {
+      const light = pen.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width, height) / 2);
+      colors.forEach((stop, n) => light.addColorStop(n / (colors.length - 1), stop));
+      return light;
+    }
+    if (!/, 0\)$|^transparent$/.test(color)) return color;
+  }
+  return '#fff';
+}
+function drawLabels(pen, spots, box) {
+  pen.font = '600 15px Inter, system-ui, sans-serif';
+  pen.textBaseline = 'middle';
+  for (const spot of spots.filter((one) => one.facing && one.x > 0 && one.x < 100 && one.y > 0 && one.y < 100)) {
+    const [x, y, wide] = [(spot.x * box.width) / 100, (spot.y * box.height) / 100, pen.measureText(spot.text).width + 18];
+    const left = x + 13 + wide > box.width ? x - 13 - wide : x + 13;
+    pen.fillStyle = '#1e1e1e';
+    pen.beginPath();
+    pen.roundRect(left, y - 13, wide, 26, 7);
+    pen.fill();
+    pen.fillStyle = '#fff';
+    pen.fillText(spot.text, left + 9, y + 1);
+    pen.beginPath(); pen.arc(x, y, 6, 0, 7); pen.fill();
+    pen.fillStyle = '#ff682c';
+    pen.beginPath(); pen.arc(x, y, 3.8, 0, 7); pen.fill();
+  }
+}
+
+// The listener's side: this page without its tools, inside /j/<key>. It draws
+// the one slide it is told, and the picture of the 3D view beside or on it.
+let pdfFrom = '';
+async function followSlide(told) {
+  const { slide, deck: itsDeck } = told;
+  if (slide.layout === 'page' && pdfFrom !== told.page) {
+    data.pdf_url = told.page;
+    await openPdf();
+    pdfFrom = told.page;
+  }
+  const { quiz, ...drawn } = slide;
+  const key = JSON.stringify([told.at, drawn, itsDeck]);
+  const same = key === follow?.key && follow.mode === told.mode;
+  const moved = same && follow.step !== told.step;
+  const toldNow = same && follow.told !== told.told;
+  follow = { ...told, key };
+  deck = deckOf(itsDeck);
+  if (slide.target) data.links[slide.target] = told.link;
+  for (const id of [slide.model_id, slide.b?.model_id]) if (id) modelsById[id] ||= { id, name: '3D model', scenes: [] };
+  blackEl.classList.toggle('is-on', told.black);
+  if (same) {
+    slides[0].quiz = quiz;
+    if (moved || toldNow) goToStep(told.step); else if (told.mode !== 'slide') showPicture();
+  } else {
+    slides = sequence = [withKey({ ...slide, ...(slide.layout === 'page' ? { page: 1 } : {}) })];
+    document.getElementById('stage').style.background = slide.layout === 'page' ? '' : groundOf(slide);
+    await show(0, told.step);
+  }
+  return told.mode === 'split' || told.mode === 'model' || told.mode === 'compare' || !slideEl ? 16 / 9 : slideAspect || 16 / 9;
+}
+function showPicture() {
+  const before = viewerPane.querySelector('img:last-of-type');
+  if (!follow.view) {
+    if (before?.dataset.at !== follow.at) viewerPane.replaceChildren();
+    return;
+  }
+  if (before?.dataset.src === follow.view) return;
+  const picture = new Image();
+  picture.alt = '3D model on the screen';
+  Object.assign(picture.dataset, { src: follow.view, at: follow.at });
+  picture.src = follow.view;
+  viewerPane.append(picture);
+  const settle = () => { while (viewerPane.firstElementChild && viewerPane.firstElementChild !== picture && picture.isConnected) viewerPane.firstElementChild.remove(); matchPane(picture); };
+  picture.decode().then(settle, () => picture.remove());
+}
+// The room a picture leaves beside it takes the colour of its edge.
+function matchPane(picture) {
+  const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+  pen.drawImage(picture, 0, 0, 2, 2, 0, 0, 1, 1);
+  const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+  split.style.setProperty('--pane', follow.mode !== 'over' && a === 255 ? `rgb(${r} ${g} ${b})` : '');
+}
+async function startFollowing() {
+  presenting = true;
+  shell.classList.add('is-presenting', 'is-following');
+  [kit, designs] = await Promise.all([import(data.kit_js), import(data.designs_js)]);
+  let turn = Promise.resolve(); // one slide after the other
+  window.talkFollow = (told) => { turn = turn.catch(() => {}).then(() => followSlide(told)); return turn; };
+  window.parent.postMessage('talk-follow-ready', location.origin);
+}
+
 // ---- the viewer link and the PDF -----------------------------------------
 
 const shareDialog = document.getElementById('share-dialog');
@@ -1756,9 +1921,9 @@ async function withRoom(then, quiet = false) {
   }
   then(room);
 }
-// A question on the screen opens the talk to the audience's phones by itself.
+// A question on the screen, or slides that may be followed, open the talk to the audience's phones by themselves.
 function joinIn(slide) {
-  if (room?.on || !data.live_url || !presenting || !slide.quiz || roomEnded || !navigator.onLine) room?.changed();
+  if (room?.on || !data.live_url || !presenting || !(slide.quiz || deck.follow) || roomEnded || !navigator.onLine) room?.changed();
   else withRoom((tools) => tools.start().catch(() => {}), true);
 }
 document.getElementById('room-btn')?.addEventListener('click', () => withRoom((tools) => tools.open()));
@@ -1770,6 +1935,7 @@ if (data.live_url) {
 
 async function start() {
   if (!data.ready) return;
+  if (data.follow) { startFollowing(); return; }
   const asked = new URLSearchParams(location.search);
   const wantsEditor = asked.get('edit') === '1' && Boolean(editBtn);
   // The address without ?edit=1 is the one saved offline.
@@ -1785,6 +1951,7 @@ async function start() {
       // The number of clicks on a question changes with the room.
       recount() { step = Math.min(step, stepCount(sequence[index]) - 1); revealLines(sequence[index]); showCount(); stageTools.changed(); },
       ended() { roomEnded = true; },
+      onScreen, viewMark, viewPicture, saveSoon, mediaUrl, post,
       get slideEl() { return slideEl; },
       get editing() { return isEditing(); },
       get room() { return room; },

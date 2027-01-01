@@ -623,6 +623,12 @@
     .p-room-code img { flex:none; width:132px; height:132px; margin:-6px; }
     .p-room-code > div { display:grid; gap:10px; justify-items:start; min-width:0; }
     .p-room-code strong { font-size:17px; font-weight:600; overflow-wrap:anywhere; }
+    .p-dialog .p-follow { display:flex; align-items:flex-start; gap:12px; margin:16px 0; padding:14px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+    .p-follow input { appearance:none; position:relative; flex:none; width:36px; height:20px; margin:1px 0 0; border-radius:999px; background:#cfcfcf; cursor:pointer; transition:background .15s; }
+    .p-follow input::after { content:""; position:absolute; left:2px; top:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:translate .15s; }
+    .p-follow input:checked { background:var(--ink); } .p-follow input:checked::after { translate:16px 0; }
+    .p-follow input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .p-follow strong { display:block; font-size:14px; line-height:1.4; } .p-follow small { display:block; margin-top:4px; color:var(--muted); font-size:13px; line-height:1.5; }
     .p-room { max-height:min(320px, 38dvh); overflow:auto; }
     .p-room h3 { margin:14px 0 4px; font-size:13px; font-weight:600; color:var(--muted); }
     .p-room ul { list-style:none; margin:0; padding:0; }
@@ -660,6 +666,15 @@
     .p-shell.is-presenting .p-nav .p-icon { background:transparent; color:#fff; border-color:rgba(255,255,255,.25); }
     .p-shell.is-presenting .p-nav .p-icon[aria-pressed="true"] { background:#fff; color:var(--ink); }
     .p-shell.is-presenting #model-pick { background:#333; color:#fff; border-color:rgba(255,255,255,.25); }
+    /* On a listener's phone (talk_follow.py): only the slide, no tools. */
+    .is-following .p-nav, .is-following .p-split .p-divider { display:none; }
+    .is-following .p-split { pointer-events:none; }
+    .is-following .p-split[data-mode="over"] :is(.p-text > *, .p-media, .p-qr) { pointer-events:none; }
+    .is-following .p-split .p-media { pointer-events:auto; }
+    .is-following .p-split:not([data-mode="over"]) .p-pane-3d { background:var(--pane, #111); }
+    .is-following .p-pane-3d img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+    .p-play { align-self:center; margin:auto; padding:.7em 1.2em; border:1px solid currentColor; border-radius:999px; background:#fff; color:#202020; font:600 15px/1.2 Inter, system-ui, sans-serif; }
+    .is-following #loading-msg { color:#bbb; } .is-following #loading-msg strong { color:#fff; }
     /* Too narrow for one row: the arrows get the last one, at the bottom edge. */
     @media (min-width: 761px) and (max-width: 1240px) { .p-bench > [data-add] { gap:4px; font-size:0; } } /* pictures alone; their names are in the titles */
     @media (hover: none) { .p-ctx kbd { display:none; } }
@@ -709,6 +724,7 @@
       .p-actions { gap:6px; }
       .p-actions .p-btn { padding:6px 11px; font-size:13px; }
     }
+    @media (min-width: 560px) { .is-following .p-split { flex-direction:row; } }
   </style>
 </head>
 <body>
@@ -836,7 +852,8 @@
     </section>{% endif %}
     {% if not public %}<section class="p-audience" id="room-board" aria-label="Code to join" hidden>
       <h2>Join with your phone</h2>
-      <p>Answer the questions and send your own, without a name.</p>
+      <p data-follow="off">Answer the questions and send your own, without a name.</p>
+      <p data-follow="on" hidden>Follow the slides, answer the questions and send your own, without a name.</p>
       <figure><img data-room-qr alt="QR code"><figcaption data-room-url></figcaption><small id="room-board-count"></small></figure>
     </section>{% endif %}
     <div class="p-black" id="black" aria-hidden="true"></div>
@@ -1090,6 +1107,8 @@
   </dialog>
   <dialog class="p-dialog" id="room-dialog" aria-labelledby="room-title">
     <h2 id="room-title">Audience participation</h2>
+    <div class="p-room-code"><img data-room-qr alt="QR code"><div><strong data-room-url></strong><span class="p-row"><button type="button" class="p-btn" id="room-show" title="Show the code on the screen (A)">Show on the screen</button><button type="button" class="p-btn" id="room-copy">Copy the link</button></span></div></div>
+    <label class="p-follow"><input type="checkbox" id="room-follow"><span><strong>Listeners can follow the slides on their phone or tablet</strong><small>They see the slide on the screen and a picture of the 3D view, only while you are presenting. Your notes, hidden slides and the slides to come are never sent. The code opens by itself when you start presenting; A shows it on the screen.</small></span></label>
     <div id="room-off">
       <p class="p-note">Listeners scan a code, answer the questions on your slides, send you their own and open the 3D models on their phones. No name or account is needed, and nobody can see who wrote what. It starts by itself when a question slide comes up.</p>
       <div class="p-row" style="margin-top:14px"><button type="button" class="p-btn is-primary" id="room-start">Start</button></div>
@@ -1097,7 +1116,6 @@
     </div>
     <div id="room-on" hidden>
       <p id="room-line" role="status"></p>
-      <div class="p-room-code"><img data-room-qr alt="QR code"><div><strong data-room-url></strong><button type="button" class="p-btn" id="room-show" title="Show the code on the screen (A)">Show on the screen</button></div></div>
       <div class="p-room">
         <h3>Questions from the audience</h3>
         <p class="p-note" id="room-none">No questions yet.</p>
@@ -1278,6 +1296,7 @@
   "links": links,
   "private": private,
   "public": public,
+  "follow": follow | default(False),
   "share_url": share_url,
   "other_models_url": other_models_url,
   "items_js": url_for('static', filename='js/presenter-items.js', v=asset_version),

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import trimesh
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
 
 from converters.glb_optimize import glb_has_draco, optimize_glb
 from converters.powerpoint_export import build_powerpoint_glb, count_triangles
@@ -611,7 +612,7 @@ def test_viewer_link_is_the_owners_choice_and_hides_what_is_private(app, client)
     assert "Scan" in html and mid in html
     for private in ("Whisper", "Hiddentitle", 'id="edit-btn"', 'id="share-dialog"', "csrf_token", f"/materials/{aid}"):
         assert private not in html
-    from pypdf import PdfReader
+    from pypdf import PdfReader, PdfWriter
 
     raw = visitor.get(f"{path}/slides.pdf").data
     text = [p.extract_text() for p in PdfReader(io.BytesIO(raw)).pages]
@@ -1065,6 +1066,95 @@ def test_audience_summary_counts_and_is_for_editors(app, client):
         assert TalkSession.query.count() == TalkGuest.query.count() == TalkReply.query.count() == 0
     assert "No summary yet" in client.get(f"{base}/summary").get_data(as_text=True)
     assert app.test_client().get("/j/ZZZZZZ").status_code == 404
+
+
+def _view_picture():
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(out, "WEBP")
+    return out.getvalue()
+
+
+def test_listeners_follow_only_the_slide_on_the_screen(app, client):
+    import talk_audience
+    from models import TalkSession
+
+    base, path, session, model_id, paper_id = _room(app, client, with_glb=True)
+    attachment_id = int(re.search(r"/materials/(\d+)/", base)[1])
+    folder = app.config["PDF_FOLDER"]
+    os.makedirs(folder, exist_ok=True)
+    writer = PdfWriter()
+    for _ in range(2):
+        writer.add_blank_page(width=320, height=180)
+    writer.write(os.path.join(folder, "talk.pdf"))
+    for letter in "ab":
+        Image.effect_noise((2000, 1500), 90).save(os.path.join(folder, f"talk_{attachment_id}_{letter * 32}.png"))
+    shown, other = f"talk_{attachment_id}_{'a' * 32}.png", f"talk_{attachment_id}_{'b' * 32}.png"
+    phone = _phone(app, path)
+
+    def tell(show, **now):
+        return client.post(f"{base}/room/sync", json={"session": session, "now": {"follow": True, "show": show, **now}}).get_json()
+
+    def heard(v=""):
+        return phone.get(f"{path}/state?v={v}").get_json()["show"]
+
+    assert heard() is None and phone.get(f"{path}/media/{shown}").status_code == 404  # off until the speaker wants it
+    frame = phone.get(f"{path}/slide")
+    assert frame.status_code == 200 and frame.headers["X-Frame-Options"] == "SAMEORIGIN" and "noindex" in frame.headers["X-Robots-Tag"]
+    assert '"follow": true' in frame.get_data(as_text=True)
+
+    slide = {"layout": "media", "title": "One", "text": "", "media": shown, "notes": "Secret", "skip": True, "evil": 1}
+    assert tell({"at": "1", "slide": slide, "deck": {"theme": "dark", "minutes": 20}, "step": 0, "mode": "slide"})["view_missing"] is False
+    got = heard()
+    assert got["slide"] == {"layout": "media", "title": "One", "text": "", "media": shown} and got["deck"] == {"theme": "dark"}
+    assert heard(got["id"]) == {"id": got["id"], "view": None}  # nothing twice
+    small = phone.get(f"{path}/media/{shown}")
+    assert small.status_code == 200 and small.mimetype == "image/webp" and len(small.data) < 2_000_000
+    assert phone.get(f"{path}/media/{other}").status_code == 404 and phone.get(f"{path}/media/qr-project.png").status_code == 404
+
+    tell({"at": "2", "slide": {"layout": "page", "page": 1}, "deck": {}, "mode": "slide"})
+    page = phone.get(f"{path}/page/1.pdf")
+    assert page.status_code == 200 and len(PdfReader(io.BytesIO(page.data)).pages) == 1
+    assert phone.get(f"{path}/page/2.pdf").status_code == 404
+    assert phone.get(f"{path}/media/{shown}").status_code == 404  # no longer on the screen
+
+    tell({"at": "3", "slide": {"layout": "qr", "title": "", "text": "", "target": "project"}, "deck": {}, "mode": "slide"})
+    assert heard()["link"] and phone.get(f"{path}/media/qr-project.png").mimetype == "image/png"
+
+    quiz = {"layout": "text", "title": "Which?", "text": "A\nB", "quiz": {"id": "abc123", "kind": "choice", "right": 1}}
+    tell({"at": "4", "slide": quiz, "deck": {}, "mode": "slide", "told": False})
+    assert "right" not in heard()["slide"]["quiz"]
+    tell({"at": "4", "slide": quiz, "deck": {}, "mode": "slide", "told": True})
+    assert heard()["slide"]["quiz"]["right"] == 1
+
+    # The 3D view goes as a picture, and only with the slide it was taken on.
+    model = {"layout": "model", "title": "", "text": "", "model_id": model_id, "scene_id": None}
+    assert tell({"at": "5", "slide": model, "deck": {}, "mode": "model"})["view_missing"] is True
+    send = f"{base}/room/view?session={session}"
+    assert client.post(f"{send}&at=5", data=b"<svg>").status_code == 400
+    assert phone.post(f"{send}&at=5", data=_view_picture()).status_code in {302, 401}
+    assert client.post(f"{send}&at=5", data=_view_picture()).status_code == 200
+    view = heard()["view"]
+    assert phone.get(f"{path}/view/{view}").mimetype == "image/webp" and phone.get(f"{path}/view/0").status_code == 404
+    assert tell({"at": "6", "slide": model, "deck": {}, "mode": "model"})["view_missing"] is True and heard()["view"] is None
+
+    # Nothing once the speaker stopped, or was not heard of for a while.
+    with app.app_context():
+        row = db.session.get(TalkSession, session)
+        row.seen_at = row.seen_at - timedelta(seconds=200)
+        db.session.commit()
+    talk_audience._states.clear()
+    assert heard() is None and phone.get(f"{path}/view/{view}").status_code == 404
+    tell({"at": "3", "slide": {"layout": "qr", "title": "", "text": "", "target": "project"}, "deck": {}, "mode": "slide"})
+    assert heard()
+    tell(None)
+    state = phone.get(f"{path}/state").get_json()
+    assert state["show"] is None and state["follow"] is True and phone.get(f"{path}/media/qr-project.png").status_code == 404
+
+
+def test_following_is_saved_with_the_talk():
+    talk = {"v": 2, "slides": [{"layout": "title", "title": "A", "text": ""}]}
+    assert clean_talk({**talk, "deck": {"follow": True}}, None, set())["deck"] == {"follow": True}
+    assert clean_talk({**talk, "deck": {"follow": "yes"}}, None, set())["deck"] == {}
 
 
 def test_audience_pages_stay_in_the_language_of_the_phone(app, client):
