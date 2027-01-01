@@ -271,7 +271,7 @@ export async function makePptx(p, lay) {
         return out.push({
           t: 'chart', ...box, kind: item.kind, rows: item.rows, size: round((item.size * boxOf(el.parentElement).h) / 100), font: fontName(style.fontFamily), fill,
           color: colorOf(getComputedStyle(svg).color), soft: ink('--s-soft'), rule: ink('--s-line'),
-          series: p.seriesOf(item).map((value) => colorOf(value.startsWith('var(') ? getComputedStyle(el).getPropertyValue('--s-accent').trim() || '#ff682c' : value)),
+          series: p.seriesOf(item).map((value) => colorOf(value.replace(/^var\((--[\w-]+), (#\w+)\)$/, (_, name, own) => getComputedStyle(el).getPropertyValue(name).trim() || own))),
         });
       }
       if (item.type === 'table') {

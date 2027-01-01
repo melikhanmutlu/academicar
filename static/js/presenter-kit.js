@@ -182,7 +182,7 @@ export const curveOf = ({ x, y, x2, y2, bend }, shape) => {
 // ---- charts --------------------------------------------------------------
 // rows: a first line of series names, then a label and its numbers on each line.
 
-const SERIES = ['var(--s-accent, #ff682c)', '#2f6fed', '#1f9254', '#b98a1c', '#7c4ddb', '#d32f4f', '#5b8c9e', '#8a8a8a'];
+const SERIES = ['var(--s-accent, #ff682c)', 'var(--s-series, #2f6fed)', '#1f9254', '#b98a1c', '#7c4ddb', '#d32f4f', '#5b8c9e', '#8a8a8a'];
 const numberOf = (text) => {
   const value = parseFloat(String(text).replace(/\s|%/g, '').replace(',', '.'));
   return Number.isFinite(value) ? value : null;

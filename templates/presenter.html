@@ -178,6 +178,13 @@
     .is-designed:is(.is-text, .is-text-media, .is-references) .p-text:not(.is-placed) { justify-content:flex-start; padding-top:max(8.5cqh, 8cqmin); padding-bottom:max(7cqh, 7cqmin); }
     .is-designed.is-text-media .p-media:not(.is-placed) { inset:9.5cqh 6cqw 9.5cqh 52cqw; }
     .is-designed.has-no-bar .p-text::before { content:none; }
+    /* An institution's own template: its boxes, and one text size on all its slides. */
+    .is-own :is([data-align="center"], [data-align="center"] .p-options) { text-align:center; } .is-own [data-align="right"] { text-align:right; }
+    .is-own [data-align="center"] :is(ul, ol:not(.p-options)) { width:fit-content; margin:0 auto; text-align:left; }
+    .is-own:is(.is-text-media, .is-qr, .is-references) .p-text h2 { font-size:calc(var(--fit, 1) * max(5cqw, 7cqmin)); }
+    .is-own.is-text-media .p-text :is(p, ul) { font-size:calc(var(--fit, 1) * max(2.5cqw, 3.9cqmin)); }
+    .p-bg.is-right img { object-position:right; } .is-own > .p-bg:not(.is-right) img { object-position:left; }
+    .p-bg.is-half { right:50%; }
     .is-at-low .p-text { justify-content:flex-end; padding-bottom:12cqmin; }
     .is-at-top .p-text { justify-content:flex-start; padding-top:12cqmin; }
     .is-at-center .p-text { align-items:center; padding:20cqmin 12cqw; text-align:center; }
@@ -461,6 +468,12 @@
     .p-design { appearance:none; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px; width:100%; padding:5px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
     .p-design:hover, .p-design:focus-visible { border-color:#9a9a9a; } .p-design[aria-pressed="true"] { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
     .p-design .p-thumb { border:0; box-shadow:0 0 0 1px var(--line); border-radius:3px; pointer-events:none; } .p-design .p-thumb:first-child { grid-column:1 / -1; }
+    .p-template-add, .p-template-wait { display:grid; align-content:center; gap:6px; box-sizing:border-box; width:100%; min-height:150px; height:100%; padding:20px; border:1px dashed #b5b5b5; border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:14px; line-height:1.45; text-align:left; }
+    .p-template-add { cursor:pointer; } .p-template-add:hover, .p-template-add:focus-visible { border-color:var(--ink); background:var(--mist); }
+    .p-template-add b { font-size:15px; font-weight:600; } .p-library > li .p-template-add span { display:block; color:#4a4a4a; }
+    .p-template-add em { font-style:normal; font-weight:600; } .p-template-add em:empty { display:none; } .p-template-add em.is-error, .p-template-wait.is-error { color:#b91c1c; }
+    .p-library > li:has(> .p-template-add) { align-content:stretch; }
+    .p-template-wait { border-style:solid; border-color:var(--line); color:#4a4a4a; }
     .p-library > li { display:grid; gap:6px; align-content:start; min-width:0; }
     .p-library-pick { padding:0; border:0; border-radius:6px; background:none; cursor:pointer; }
     .p-library-pick:hover .p-thumb, .p-library-pick:focus-visible .p-thumb { border-color:var(--ink); }
@@ -1114,8 +1127,9 @@
   <dialog class="p-dialog p-wide p-designs" id="design-dialog" aria-labelledby="design-title">
     <h2 id="design-title">Choose a design</h2>
     <p>Colours, fonts and artwork for every slide. Your words, pictures and models stay as they are, and you can change the design at any time.</p>
-    <div class="p-chips" id="design-fields" role="group" aria-label="Field">{% for value, label in [('', 'All'), ('medicine', 'Medicine'), ('engineering', 'Engineering'), ('science', 'Science'), ('architecture', 'Architecture'), ('general', 'General')] %}<button type="button" class="p-btn" data-value="{{ value }}">{{ label }}</button>{% endfor %}</div>
+    <div class="p-chips" id="design-fields" role="group" aria-label="Field">{% for value, label in [('', 'All'), ('own', 'My templates'), ('medicine', 'Medicine'), ('engineering', 'Engineering'), ('science', 'Science'), ('architecture', 'Architecture'), ('general', 'General')] %}<button type="button" class="p-btn" data-value="{{ value }}">{{ label }}</button>{% endfor %}</div>
     <ul class="p-library p-design-list" id="design-list"></ul>
+    <input type="file" id="template-file" accept=".pptx,.potx,.ppt" hidden>
     <div class="p-dialog-actions"><button type="button" class="p-btn is-primary" id="design-close">Done</button></div>
   </dialog>
   <dialog class="p-dialog p-wide" id="library-dialog" aria-labelledby="library-title">
@@ -1254,6 +1268,9 @@
   "not_editable": not_editable | default(False),
   "library_url": '' if public else url_for('talk_library.library', slug=paper.slug, attachment_id=attachment.id),
   "library_media": '' if public else url_for('talk_library.library_media', name='x')[:-2],
+  "templates_url": '' if public else url_for('talk_templates.templates', slug=paper.slug, attachment_id=attachment.id),
+  "template_media": '' if public else url_for('talk_templates.template_media', name='x')[:-2],
+  "templates_js": url_for('static', filename='js/presenter-templates.js', v=asset_version),
   "insert_url": insert_url | default(None),
   "insert_js": url_for('static', filename='js/presenter-insert.js', v=asset_version),
   "library_js": url_for('static', filename='js/presenter-library.js', v=asset_version),

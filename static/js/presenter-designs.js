@@ -504,7 +504,70 @@ export const designs = Object.entries(DESIGN).map(([key, { name, field }]) => ({
 export const designOf = (key) => (Object.hasOwn(DESIGN, key || '') ? DESIGN[key] : null);
 
 const kindOf = (slide) => (['title', 'section'].includes(slide?.layout) ? slide.layout : 'plain');
-export const colorsOf = (key, slide) => ({ ...DESIGN[key].colors, ...(DESIGN[key][kindOf(slide)] || {}) });
+export const colorsOf = (design, slide) => ({ ...design.colors, ...(design[kindOf(slide)] || {}) });
+
+// ---- an institution's own template (deck.brand, made by pptx_template.py) ----
+const made = new WeakMap();
+function ownDesign(brand) {
+  if (!made.has(brand)) {
+    const { title, section, plain } = brand.kinds;
+    made.set(brand, {
+      brand, font: brand.font, heading: brand.heading || brand.font, at: 'own', bar: false,
+      colors: plain.colors, title: title?.colors, section: (section || title)?.colors,
+    });
+  }
+  return made.get(brand);
+}
+// The design of a presentation, or of other choices to try on.
+export const designFor = (set) => (set.design === 'own' ? set.brand && ownDesign(set.brand) : designOf(set.design)) || null;
+
+// What the template says about a slide: its picture, and where title and text
+// stand. null for slides that are all picture, page or 3D, or have a ground of their own.
+export function brandOf(design, slide) {
+  if (!design?.brand || ['page', 'media', 'model', 'compare'].includes(slide.layout) || slide.bg || slide.shape) return null;
+  const { kinds } = design.brand;
+  const kind = kindOf(slide);
+  return kinds[kind] || (kind === 'section' && kinds.title) || kinds.plain;
+}
+// A box that gives way to the model on the slide, to its wider side.
+function beside(box, other) {
+  if (!other || box.x >= other.x + other.w || other.x >= box.x + box.w || box.y >= other.y + other.h || other.y >= box.y + box.h) return box;
+  const left = other.x - box.x - 2;
+  const right = box.x + box.w - other.x - other.w - 2;
+  if (Math.max(left, right) < 20) return box;
+  return left >= right ? { ...box, w: left } : { ...box, x: other.x + other.w + 2, w: right };
+}
+// Boxes of the slide's own parts as the template has them, like slide.place.
+// half: only one side of the template is seen, beside the 3D view.
+export function brandPlace(design, slide, half) {
+  const kind = brandOf(design, slide);
+  if (!kind) return null;
+  const { shape, side } = design.brand;
+  let title = kind.boxes.title || { x: 7, y: 7, w: 86, h: 14 };
+  const top = title.y + title.h + (kind === design.brand.kinds.plain ? 3 : 7);
+  let text = kind.boxes.text || { x: title.x, y: Math.min(top, 80), w: title.w, h: Math.max(12, (kind === design.brand.kinds.plain ? 90 : Math.min(90, top + 20)) - top), align: title.align };
+  if (half) {
+    const seen = Math.min(100, ((8 / 9) / shape) * 100);
+    const from = side === 'right' ? 100 - seen : 0;
+    const fit = (box) => {
+      const start = Math.max(6, ((box.x - from) / seen) * 100);
+      const end = Math.min(94, ((box.x + box.w - from) / seen) * 100);
+      return end - start < 45 ? { ...box, x: 6, w: 88 } : { ...box, x: start, w: end - start };
+    };
+    [title, text] = [fit(title), fit(text)];
+  }
+  [title, text] = [title, text].map((box) => beside(box, slide.box));
+  const place = { title, text };
+  if (slide.layout === 'text_media') {
+    place.text = { ...text, w: text.w / 2 - 2 };
+    place.media = { x: text.x + text.w / 2 + 1, y: text.y, w: text.w / 2 - 1, h: text.h };
+  } else if (slide.layout === 'qr') {
+    const tall = Math.min(text.h, text.w * 0.42 * shape);
+    place.text = { ...text, w: text.w - tall / shape - 4 };
+    place.qr = { x: text.x + text.w - tall / shape, y: text.y + (text.h - tall) / 2, w: tall / shape, h: tall };
+  }
+  return place;
+}
 
 // The artwork behind a slide, or null. Drawn once, then copied.
 const drawn = new Map();

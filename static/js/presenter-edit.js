@@ -119,7 +119,7 @@ export function createEditor(p) {
     const { scrollTop, scrollLeft } = list;
     list.replaceChildren(...p.slides.map((slide, n) => {
       // Only what changed is drawn again.
-      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.design, slide.layout === 'section' && p.slides.filter((s) => s.layout === 'section').indexOf(slide), p.deck.theme, p.deck.accent, p.deck.font, p.deck.heading, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
+      const sign = JSON.stringify([slide, p.ownModel(p.heldFrom(slide)), slide.layout === 'page' && pageThumbs.get(slide.page)?.dataset.ready, p.deck.design, p.deck.brand?.kinds, slide.layout === 'section' && p.slides.filter((s) => s.layout === 'section').indexOf(slide), p.deck.theme, p.deck.accent, p.deck.font, p.deck.heading, p.deck.logo, p.onSlide(slide) && (p.looks.get(p.lookKey(slide)) || '').length]);
       let li = known.get(sign);
       if (!li) {
         li = document.createElement('li');
@@ -1034,10 +1034,11 @@ export function createEditor(p) {
 
   // ---- the whole talk ----
   // Ready designs: every card shows this presentation's own first slide in it.
-  const designName = (key) => p.designs.designs.find((one) => one.key === key)?.name || '';
+  const designName = (key) => (key === 'own' ? p.deck.brand?.name || 'My template' : p.designs.designs.find((one) => one.key === key)?.name || '');
   let field = '';
   const wear = (key) => change(() => {
     if ((p.deck.design || '') === key) return;
+    delete p.deck.brand;
     Object.assign(p.deck, key ? { design: key, theme: null, accent: null, font: null, heading: null } : { design: null, theme: 'light', accent: 'orange', font: 'sans', heading: null });
   });
   const drawCards = new IntersectionObserver((entries) => entries.forEach(({ isIntersecting, target }) => {
@@ -1045,14 +1046,17 @@ export function createEditor(p) {
     drawCards.unobserve(target);
     target.draw();
   }), { rootMargin: '200px' });
-  function designCard(key, name) {
+  let templates = null; // presenter-templates.js: the person's own
+  const wearOwn = (brand) => {
+    change(() => Object.assign(p.deck, { design: 'own', brand, theme: null, accent: null, font: null, heading: null }));
+    drawDesigns(true);
+  };
+  function designCard(name, set, worn, wearIt) {
     const card = document.createElement('li');
     const pick = document.createElement('button');
     Object.assign(pick, { type: 'button', className: 'p-design' });
-    pick.dataset.value = key;
     pick.setAttribute('aria-label', name);
-    pick.setAttribute('aria-pressed', String((p.deck.design || '') === key));
-    const set = key ? { design: key } : { theme: 'light', accent: 'orange', font: 'sans' };
+    pick.setAttribute('aria-pressed', String(worn));
     const own = p.slides.find((slide) => slide.layout === 'title' && !slide.bg && !slide.items);
     const first = { layout: 'title', title: own?.title?.trim() || $('talk-title').value.trim(), text: own?.text || '' };
     const examples = [first, { layout: 'section', title: 'Results', text: '' }, { layout: 'text', title: 'Findings', text: 'First finding\nSecond finding\nThird finding' }, ready.figures()];
@@ -1060,7 +1064,7 @@ export function createEditor(p) {
     pick.append(...boxes);
     pick.draw = () => examples.forEach((slide, n) => p.drawMade(slide, boxes[n].firstChild, { thumb: true, set }));
     pick.addEventListener('click', () => {
-      wear(key);
+      wearIt();
       $('design-list').querySelectorAll('.p-design').forEach((one) => one.setAttribute('aria-pressed', String(one === pick)));
     });
     const label = document.createElement('strong');
@@ -1068,16 +1072,27 @@ export function createEditor(p) {
     card.append(pick, label);
     return card;
   }
-  function drawDesigns() {
+  const readyCard = ({ key, name }) => designCard(name, key ? { design: key } : { theme: 'light', accent: 'orange', font: 'sans' }, (p.deck.design || '') === key, () => wear(key));
+  function drawDesigns(stay = false) {
+    const at = stay ? $('design-list').scrollTop : 0;
     $('design-fields').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === field)));
-    const cards = p.designs.designs.filter((one) => !field || one.field === field).map((one) => designCard(one.key, one.name));
-    $('design-list').replaceChildren(...(field ? [] : [designCard('', 'Plain')]), ...cards);
-    $('design-list').scrollTop = 0;
+    const cards = p.designs.designs.filter((one) => !field || one.field === field).map(readyCard);
+    $('design-list').replaceChildren(...(!field || field === 'own' ? templates?.cards() || [] : []), ...(field ? [] : [readyCard({ key: '', name: 'Plain' })]), ...cards);
+    $('design-list').scrollTop = at;
     $('design-list').querySelectorAll('.p-design').forEach((pick) => drawCards.observe(pick));
   }
   function chooseDesign() {
     $('design-dialog').showModal();
     drawDesigns();
+    if (!templates) {
+      import(data.templates_js).then(({ createTemplates }) => {
+        templates = createTemplates({
+          data, post: p.post, postJson: p.postJson, draw: () => { if (!$('design-list').querySelector('input')) drawDesigns(true); }, wear: wearOwn,
+          card: (set, name, worn, wearIt) => designCard(name, set, worn, wearIt), worn: () => (p.deck.design === 'own' ? p.deck.brand?.id : null),
+        });
+        templates.open();
+      }).catch(() => {}); // without internet the ready designs are there
+    } else templates.open();
     $('design-list').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }
   editor.chooseDesign = chooseDesign;

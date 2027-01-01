@@ -262,6 +262,20 @@ class LibrarySlide(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
 
+class TalkTemplate(db.Model):
+    """A PowerPoint template a person brought as a design (talk_templates.py)."""
+
+    __tablename__ = "talk_templates"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False, default="")
+    file = db.Column(db.String(120), nullable=False, default="")  # only until it is read
+    state = db.Column(db.String(12), nullable=False, default="waiting", index=True)  # waiting, working, ready, failed
+    brand = db.Column(db.JSON, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+
 class TalkLive(db.Model):
     """One talk while it is given with internet (talk_live.py): the phone
     remote's key, screen and taps, and the 3D views behind the audience's QR code."""

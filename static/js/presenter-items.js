@@ -77,7 +77,7 @@ export function createItems(p, change, upload) {
   };
 
   const slide = () => p.current;
-  const sheet = () => pane.querySelector('.p-slide:not(.is-leaving) .p-canvas');
+  const sheet = () => pane.querySelector('.p-slide:not(.is-leaving) .p-canvas:not(.p-bg)');
   const holds = (s) => Boolean(s) && !['model', 'compare'].includes(s.layout);
   const numbers = () => chosen?.many || (chosen?.item !== undefined ? [chosen.item] : []);
   const chosenItem = () => (chosen?.item !== undefined ? slide()?.items?.[chosen.item] : null);
@@ -150,7 +150,7 @@ export function createItems(p, change, upload) {
         box.y -= mark;
         box.h += mark + 1.5;
         const fit = parseFloat(nodes[0].closest('.p-text').style.getPropertyValue('--fit')) || 1;
-        if (fit < 1) box.s = fit;
+        if (fit !== 1) box.s = fit;
         if (s.layout === 'media') { // a caption's dark ground ends with its words
           const words = document.createRange();
           words.setStartBefore(nodes[0]);
@@ -1206,7 +1206,7 @@ export function createItems(p, change, upload) {
     if ((text || layer || box) && $('item-text').value !== (item.text || '')) $('item-text').value = item.text || '';
     if (words || layer || table || chart || (box && item.text)) {
       $('item-size-label').textContent = part ? 'Text size (%)' : 'Text size';
-      const size = String(part ? Math.round((s.place?.[part]?.s || 1) * 100) : round(item.size));
+      const size = String(part ? Math.round((s.place?.[part]?.s || Number(partNodes(part)[0]?.closest('.p-text')?.dataset.scale) || 1) * 100) : round(item.size));
       if (document.activeElement !== $('item-size')) $('item-size').value = size;
     }
     if (!item) return;

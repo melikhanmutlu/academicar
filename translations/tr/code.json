@@ -264,6 +264,7 @@
   "More": "Diğer işlemler",
   "Move closer": "Yaklaşma",
   "Movement on click {0}": "{0}. tıklamadaki hareket",
+  "My template": "Şablonum",
   "Name, source, year": "Ad, kaynak, yıl",
   "Name\\nInstitution · e-mail": "Ad Soyad\\nKurum · e-posta",
   "No connection. The file was not uploaded.": "Bağlantı yok. Dosya yüklenmedi.",
@@ -490,6 +491,20 @@
   "Start": "Başlat",
   "Your browser blocked the speaker window. Allow pop-ups for this page and try again.": "Tarayıcınız konuşmacı penceresini engelledi. Bu sayfa için açılır pencerelere izin verip yeniden deneyin.",
   "· click {0} of {1}": "· {0}. tıklama (toplam {1})"
+ },
+ "js/presenter-templates.js": {
+  "Add your institution’s template": "Kurumunuzun şablonunu ekleyin",
+  "Choose a PowerPoint file (PPTX, POTX or PPT).": "Bir PowerPoint dosyası seçin (PPTX, POTX veya PPT).",
+  "Choose its PowerPoint file (PPTX or POTX). Colours, fonts, logo and backgrounds come from it.": "Şablonun PowerPoint dosyasını seçin (PPTX veya POTX). Renkler, yazı tipleri, logo ve zeminler bu dosyadan alınır.",
+  "Delete": "Sil",
+  "Delete for good": "Kalıcı olarak sil",
+  "Name of the template": "Şablonun adı",
+  "Reading the file… This usually takes less than a minute.": "Dosya okunuyor… Genellikle bir dakikadan kısa sürer.",
+  "Rename": "Yeniden adlandır",
+  "The file could not be uploaded. Try again.": "Dosya yüklenemedi. Yeniden deneyin.",
+  "This file could not be used as a template. Save it again in PowerPoint as PPTX and try once more.": "Bu dosya şablon olarak kullanılamadı. Dosyayı PowerPoint’te yeniden PPTX olarak kaydedip bir kez daha deneyin.",
+  "This needs internet. Check the connection and try again.": "Bunun için internet gerekiyor. Bağlantıyı denetleyip yeniden deneyin.",
+  "Uploading the file…": "Dosya yükleniyor…"
  },
  "js/presenter-tour.js": {
   "Add one with “+ Slide”, drag to reorder. A right click, or “…”, copies, hides or deletes a slide.": "“+ Slayt” ile ekleyin, sürükleyerek sıralayın. Sağ tık veya “…” ile kopyalayın, gizleyin ya da silin.",

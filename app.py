@@ -100,6 +100,7 @@ from talk_live import opening_view, talk_live_bp
 from talk_export import talk_export_bp
 from talk_import import make_slides, talk_import_bp, waiting
 from talk_library import library_media_paths, talk_library_bp
+from talk_templates import talk_templates_bp, template_media_paths
 from talk_use import talk_use_bp, talk_use_snapshot
 from talk_versions import talk_versions_bp
 from scenes import (
@@ -134,7 +135,7 @@ from institutions import (
     reapply_model_license,
     renew_institution_contract,
 )
-from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LibrarySlide, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, User, db
+from models import AnalyticsEvent, AuditLog, BlogPost, ConversionJob, Coupon, Institution, InstitutionInvite, InstitutionMember, LibrarySlide, LicensePlanConfig, Model3D, ModelAnnotation, ModelScene, ModelVersion, Paper, PaperSlugAlias, Payment, ProjectArticle, ProjectAttachment, ProjectCollaborator, QRLink, TalkTemplate, User, db
 from services.r2_mirror import _is_enabled as r2_mirror_enabled
 from services.r2_mirror import mirror_file, mirror_file_sync, mirror_directory, mirror_directory_sync, mirror_delete, ensure_local
 from services.r2_mirror import delete_all_versions, list_offsite_objects, purge_hidden_versions
@@ -306,6 +307,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(talk_library_bp)
     app.register_blueprint(talk_export_bp)
     app.register_blueprint(talk_use_bp)
+    app.register_blueprint(talk_templates_bp)
     app.register_blueprint(example_projects_bp)
 
     @app.context_processor
@@ -10889,6 +10891,12 @@ def register_routes(app: Flask) -> None:
         flash(f"Account reactivated: {user.email}.", "success")
         return redirect(url_for("admin_user_detail", user_id=user.id))
 
+    def _own_slide_files(user_id) -> tuple[list[tuple[str, str]], list[str]]:
+        """Files and offsite keys of a person's slide library and PowerPoint templates."""
+        paths = [path for row in LibrarySlide.query.filter_by(user_id=user_id) for path in library_media_paths(row.id)]
+        paths += [path for row in TalkTemplate.query.filter_by(user_id=user_id) for path in template_media_paths(row.id)]
+        return [("file", path) for path in paths], [f"pdfs/{os.path.basename(path)}" for path in paths]
+
     def delete_user_account(user) -> bool:
         """Delete a user and everything they own (single and bulk admin delete).
         Returns False, after a rollback, when the database delete fails."""
@@ -10902,11 +10910,12 @@ def register_routes(app: Flask) -> None:
 
         uid = user.id
         user_email = user.email
-        library = [path for row in LibrarySlide.query.filter_by(user_id=uid) for path in library_media_paths(row.id)]
-        files_to_remove += library
-        r2_keys += [f"pdfs/{os.path.basename(path)}" for path in library]
+        own_files, own_keys = _own_slide_files(uid)
+        files_to_remove += own_files
+        r2_keys += own_keys
         try:
             LibrarySlide.query.filter_by(user_id=uid).delete()
+            TalkTemplate.query.filter_by(user_id=uid).delete()
             # Preserve the financial + audit trail: detach these rows (nullable
             # user_id) instead of deleting them, so revenue/audit history survives.
             ConversionJob.query.filter_by(user_id=uid).update({"user_id": None})
@@ -11659,7 +11668,12 @@ def register_routes(app: Flask) -> None:
 
         user_id = current_user.id
         user_email = current_user.email
+        own_files, own_keys = _own_slide_files(user_id)
+        files_to_remove += own_files
+        r2_keys += own_keys
         try:
+            LibrarySlide.query.filter_by(user_id=user_id).delete()
+            TalkTemplate.query.filter_by(user_id=user_id).delete()
             log_audit("account_deleted", user_id=user_id, details={"email": user_email})
             ConversionJob.query.filter_by(user_id=user_id).update({"user_id": None})
             Payment.query.filter_by(user_id=user_id).update({"user_id": None})

@@ -26,12 +26,12 @@ SKIP = ("home_designs/b", "home_designs/c", "home_designs/d", "home_designs/e", 
         "landing.html", "tanitim.html", "icerikler.html", "demo_dashboard_admin")
 SCRIPTS = ("js/chunked-upload.js", "js/powerpoint-download.js", "js/present-package.js", "js/presenter-check.js",
            "js/presenter-designs.js", "js/presenter-edit.js", "js/presenter-insert.js", "js/presenter-items.js",
-           "js/presenter-kit.js", "js/presenter-library.js", "js/presenter-live.js", "js/presenter-pdf.js", "js/presenter-pptx.js", "js/presenter-tour.js", "js/presenter-room.js", "js/presenter-stage.js", "js/presenter-versions.js", "js/presenter.js")
+           "js/presenter-kit.js", "js/presenter-library.js", "js/presenter-live.js", "js/presenter-pdf.js", "js/presenter-pptx.js", "js/presenter-templates.js", "js/presenter-tour.js", "js/presenter-room.js", "js/presenter-stage.js", "js/presenter-versions.js", "js/presenter.js")
 # Modules whose messages reach visitors (flashes, JSON errors, emails, job errors).
 MESSAGE_FILES = (
     "app.py", "auth.py", "collaborators.py", "comparisons.py", "embed_config.py", "example_projects.py", "institution_panel.py",
     "institutions.py", "layer_editor.py", "licensing.py", "lifecycle.py", "model_media.py", "payments.py",
-    "presentation.py", "scenes.py", "signup_guard.py", "talk_audience.py", "talk_export.py", "talk_import.py", "talk_library.py", "talk_use.py", "talk_versions.py", "uploads.py", "viewer_lighting.py", "worker.py",
+    "presentation.py", "scenes.py", "signup_guard.py", "talk_audience.py", "talk_export.py", "talk_import.py", "talk_library.py", "talk_templates.py", "talk_use.py", "talk_versions.py", "uploads.py", "viewer_lighting.py", "worker.py",
     "services/storage_service.py", "services/qr_assets.py",
     "analytics.py", "converters/base_converter.py", "converters/stl_converter.py", "converters/external_converter.py",
     "converters/step_converter.py", "converters/medical/converter.py", "converters/medical/cli.py",

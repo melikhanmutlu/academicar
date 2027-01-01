@@ -21,6 +21,7 @@ from app import (
 from geoip import refresh_geoip_databases
 from search_console import refresh_search_console
 from talk_import import read_next_insert
+from talk_templates import read_next_template
 
 
 def main() -> None:
@@ -64,7 +65,7 @@ def main() -> None:
                 processed = False
         if not processed:
             try:
-                processed = read_next_insert(app)
+                processed = read_next_insert(app) or read_next_template(app)
             except Exception:
                 app.logger.exception("Unexpected error in reading slides for a presentation")
                 processed = False

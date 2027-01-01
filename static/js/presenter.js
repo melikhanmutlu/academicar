@@ -150,7 +150,7 @@ function fitSlide() {
 function placeModel(box = null) {
   const on = split.dataset.mode === 'over';
   const slide = sequence[index];
-  const sheet = on && slideEl?.querySelector('.p-canvas');
+  const sheet = on && slideEl?.querySelector('.p-canvas:not(.p-bg)');
   if (!on) { viewerPane.removeAttribute('style'); return; }
   const all = split.getBoundingClientRect();
   // Every ground: the new one lies under the one that is still fading out.
@@ -228,7 +228,7 @@ async function renderPage(pageNumber, target, cssWidth, cssHeight) {
 // range requests would miss the offline copy and the downloaded file.
 const mediaUrls = new Map(); // file name -> promise of a blob: URL
 // "slide_…": a file of the person's slide library, seen in its window only.
-const mediaAddress = (name) => new URL(`${name.startsWith('slide_') ? data.library_media : data.media_url}/${name}`, document.baseURI).href;
+const mediaAddress = (name) => new URL(`${name.startsWith('slide_') ? data.library_media : name.startsWith('design_') ? data.template_media : data.media_url}/${name}`, document.baseURI).href;
 const isVideo = (name) => /\.(mp4|webm)$/.test(name || '');
 function mediaUrl(name) {
   if (!mediaUrls.has(name)) {
@@ -267,7 +267,10 @@ function mediaElement(slide, thumb) {
 // Everything on such a slide keeps its place inside one fixed shape: 16:9, or
 // half of it where the viewer stands beside the slide.
 const placed = (slide) => Boolean(itemsOf(slide).length || slide.place || onSlide(slide));
-const canvasShape = (slide) => slide.shape || (has3D(slide) && !onSlide(slide) ? 8 / 9 : 16 / 9);
+const halved = (slide) => has3D(slide) && !onSlide(slide);
+// The shape a slide keeps on every screen: its own, or its template's.
+const ownShape = (slide, set = deck) => slide.shape || (!halved(slide) && designs.brandOf(designs.designFor(set), slide) ? set.brand.shape : null);
+const canvasShape = (slide, set = deck) => ownShape(slide, set) || (halved(slide) ? 8 / 9 : 16 / 9);
 // Only a part of the picture, filling its frame.
 function cropped(box, crop) {
   const el = box.querySelector('img, video');
@@ -307,25 +310,27 @@ function groundPicture(slide) {
 }
 
 // The fonts a slide needs; the page, or the speaker's window, gets them once.
-const fontOf = (set) => set.font || designs.designOf(set.design)?.font || 'sans';
-const headingOf = (set) => set.heading || designs.designOf(set.design)?.heading || fontOf(set);
+const fontOf = (set) => set.font || designs.designFor(set)?.font || 'sans';
+const headingOf = (set) => set.heading || designs.designFor(set)?.heading || fontOf(set);
 const fontsOf = (slide, set = deck) => [...new Set([fontOf(set), headingOf(set), ...itemsOf(slide).map((item) => item.font)].filter(Boolean))];
 const readyFonts = (slide, el, set) => kit.loadFonts(fontsOf(slide, set), data.font_files, el.ownerDocument.defaultView || window);
 // The presentation's colours and fonts. `set`: its choices, or others to try on.
 function dressTalk(el, slide, set = deck) {
-  const design = designs.designOf(set.design);
+  const design = designs.designFor(set);
   Object.assign(el.dataset, { theme: design ? '' : set.theme, accent: set.accent || '' });
-  const colors = design ? designs.colorsOf(set.design, slide) : {};
+  const colors = design ? designs.colorsOf(design, slide) : {};
   if (design && set.accent) delete colors.accent; // the person's own choice
   for (const name of ['bg', 'ink', 'soft', 'line', 'accent', 'second', 'panel']) {
     if (colors[name]) el.style.setProperty(`--s-${name}`, colors[name]); else el.style.removeProperty(`--s-${name}`);
   }
+  // The second row of a chart: an institution's own second colour.
+  if (set.design === 'own') el.style.setProperty('--s-series', colors.second || ''); else el.style.removeProperty('--s-series');
   el.style.fontFamily = kit.familyOf(fontOf(set));
   el.style.setProperty('--s-heading', kit.familyOf(headingOf(set)));
   el.style.setProperty('--s-head', design?.scale || 1);
 }
 // The colour behind a slide, for what is shown beside it.
-const groundOf = (slide) => slide.bg?.color || (designs.designOf(deck.design) ? designs.colorsOf(deck.design, slide).bg : { light: '#fff', paper: '#f7f3ea', dark: '#141414', navy: '#10203c' }[deck.theme]);
+const groundOf = (slide) => slide.bg?.color || (designs.designFor(deck) ? designs.colorsOf(designs.designFor(deck), slide).bg : { light: '#fff', paper: '#f7f3ea', dark: '#141414', navy: '#10203c' }[deck.theme]);
 
 // Lines of a text: bullets or numbers, deeper with each tab they start with.
 // `item.lines` keeps what single lines have of their own.
@@ -507,7 +512,9 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
   if (!placeholders && !slide.media && ['text_media', 'media'].includes(slide.layout)) slide = { ...slide, layout: 'text' };
   el.className = `p-slide is-made is-${slide.layout.replace('_', '-')}`;
   el.removeAttribute('data-font');
-  const design = designs.designOf(set.design);
+  const design = designs.designFor(set);
+  const own = designs.brandOf(design, slide);
+  el.classList.toggle('is-own', Boolean(own));
   if (design) {
     el.classList.add('is-designed');
     if (slide.layout === 'title') el.classList.add(`is-at-${design.at}`);
@@ -518,9 +525,9 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
   const parts = [];
   const sheet = document.createElement('div'); // what the slide's own parts and elements stand on
   sheet.className = 'p-canvas';
-  if (placed(slide) || (isEditing() && !thumb && !final && !['model', 'compare'].includes(slide.layout))) {
+  if (placed(slide) || ownShape(slide, set) || (thumb && own) || (isEditing() && !thumb && !final && !['model', 'compare'].includes(slide.layout))) {
     sheet.classList.add('is-fixed');
-    sheet.style.setProperty('--shape', canvasShape(slide));
+    sheet.style.setProperty('--shape', canvasShape(slide, set));
   }
   const text = document.createElement('div');
   text.className = 'p-text';
@@ -560,7 +567,7 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
     } else addText('p', lines[0], 'text');
     parts.push(text);
   }
-  if (slide.layout === 'section') {
+  if (slide.layout === 'section' && !own) {
     const count = document.createElement('div');
     count.className = 'p-nth';
     count.textContent = String(Math.max(0, slides.filter((one) => one.layout === 'section').findIndex((one) => one._k === slide._k)) + 1).padStart(2, '0');
@@ -596,7 +603,7 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
     el.classList.add('has-3d');
   }
   if (onSlide(slide)) keepClear(text, slide.box);
-  movePlaced(slide, text, parts);
+  movePlaced(slide.place || designs.brandPlace(design, slide, halved(slide)), text, parts, own && { ...own.boxes, settle: !slide.place });
   parts.push(...drawnItems(slide, thumb, final));
   if (deck.logo && set === deck) {
     const logo = new Image();
@@ -606,7 +613,8 @@ function drawMade(slide, el, { thumb = false, final = false, set = deck } = {}) 
     parts.push(logo);
   }
   sheet.append(...parts.filter((part) => !part.classList.contains('is-3d')));
-  const decor = design && designs.artwork(set.design, slide, el.ownerDocument);
+  const decor = own?.media ? groundPicture({ bg: { media: own.media }, shape: ownShape(slide, set) }) : design && designs.artwork(set.design, slide, el.ownerDocument);
+  if (own?.media) { decor.classList.toggle('is-right', Boolean(set.brand.side)); decor.classList.toggle('is-half', thumb && halved(slide)); }
   el.replaceChildren(...(decor ? [decor] : []), ...(slide.bg?.media ? [groundPicture(slide)] : []), sheet, ...parts.filter((part) => part.classList.contains('is-3d')));
   fitText(el);
   readyFonts(slide, el, set).then((news) => { if (news) fitText(el); });
@@ -622,18 +630,23 @@ function keepClear(text, box) {
 
 // The layout's own parts, where they were dragged to: title and text each get
 // a box of their own instead of sharing one.
-function movePlaced(slide, text, parts) {
-  if (!slide.place) return;
-  const { title, text: body, ...boxes } = slide.place;
+// `own`: how a template sets them.
+function movePlaced(place, text, parts, own) {
+  if (!place) return;
+  const { title, text: body, ...boxes } = place;
   for (const [box, nodes] of [[title, [...text.children].filter((node) => node.localName === 'h2')], [body, [...text.children].filter((node) => node.localName !== 'h2')]]) {
     if (!box || !nodes.length) continue;
-    const own = document.createElement('div');
-    own.className = `p-text is-placed${box === title ? ' is-heading' : ''}`;
-    own.dataset.part = box === title ? 'title' : 'text';
-    own.append(...nodes);
-    if (box.s) own.dataset.scale = box.s; // its own text size
-    percent(own, box);
-    parts.push(own);
+    const part = document.createElement('div');
+    part.className = `p-text is-placed${box === title ? ' is-heading' : ''}`;
+    part.dataset.part = box === title ? 'title' : 'text';
+    part.append(...nodes);
+    if (box.s) part.dataset.scale = box.s; // its own text size
+    const look = own?.[part.dataset.part];
+    if (look?.align) part.dataset.align = look.align;
+    if (look?.caps) part.style.textTransform = 'uppercase';
+    if (look?.v && own.settle) part.style.justifyContent = { center: 'safe center', bottom: 'safe flex-end' }[look.v];
+    percent(part, box);
+    parts.push(part);
   }
   if (!text.childElementCount && parts.includes(text)) parts.splice(parts.indexOf(text), 1);
   for (const [name, box] of Object.entries(boxes)) {
@@ -725,8 +738,9 @@ async function show(i, atStep) {
   showCount();
 
   const page = slide.layout === 'page';
-  slideFills = !page && !(slide.shape && slide.bg?.media) && (presenting || (!onSlide(slide) && (modeOf(slide) !== 'slide' || has3D(slide))));
-  slideAspect = slide.shape || null;
+  const shape = ownShape(slide);
+  slideFills = !page && !(shape && (slide.bg?.media || shape !== slide.shape)) && (presenting || (!onSlide(slide) && (modeOf(slide) !== 'slide' || has3D(slide))));
+  slideAspect = shape;
   setLayout(slide);
   if (page) {
     el.className = 'p-slide';
@@ -1411,7 +1425,7 @@ function setOffline(state, text) {
 }
 
 const fontUrls = () => kit.fontAddresses([...new Set(slides.flatMap((slide) => fontsOf(slide)))], data.font_files);
-const mediaNames = () => [...new Set([deck.logo, ...slides.flatMap(filesOf)].filter(Boolean))];
+const mediaNames = () => [...new Set([deck.logo, ...Object.values(deck.brand?.kinds || {}).map((kind) => kind.media), ...slides.flatMap(filesOf)].filter(Boolean))];
 
 function viewerModels() {
   const bound = slides.flatMap((s) => [s.model_id, s.b?.model_id]);
@@ -1653,7 +1667,7 @@ async function takeOut(work, failed) {
   try {
     await work({
       slides: slides.filter((slide) => !slide.skip && !hasNothing(slide)), deck, fontFiles: data.font_files,
-      modelsById, ownModel, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, groundOf, mediaUrl, optionsOf, rightOf, seriesOf: kit.seriesOf,
+      modelsById, ownModel, ownShape, heldFrom, viewsOf, isOnly3D, drawMade, renderPage, pageOver, openViewer, isVideo, onSlide, pinsOf, aspect, groundOf, mediaUrl, optionsOf, rightOf, seriesOf: kit.seriesOf,
       progress: (text) => setOffline('busy', text),
     });
   } catch (error) {

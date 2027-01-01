@@ -46,7 +46,7 @@ export async function layTalk(p, sharp = 1) {
     else pages.push({ slide, shots: [] });
   }
   // A model on the slide itself: its picture has the shape of its box there.
-  const shapeOf = (slide) => (slide.layout === 'page' ? p.aspect : slide.shape || WIDTH / HEIGHT);
+  const shapeOf = (slide) => (slide.layout === 'page' ? p.aspect : p.ownShape(slide) || WIDTH / HEIGHT);
   const sheetOf = (slide) => Math.min(WIDTH, HEIGHT * shapeOf(slide));
   pages.forEach(({ slide, shots: views }) => {
     const width = WIDTH / (views.length + (p.isOnly3D(slide) ? 0 : 1));
@@ -130,7 +130,7 @@ export async function layTalk(p, sharp = 1) {
         const el = document.createElement('div');
         page.append(el);
         p.drawMade(slide, el, { final: true });
-        if (placed) el.querySelector('.p-canvas').prepend(pictureOf(views[0], slide));
+        if (placed) el.querySelector('.p-canvas:not(.p-bg)').prepend(pictureOf(views[0], slide));
         ready.push(stillPictures(el));
       }
     }

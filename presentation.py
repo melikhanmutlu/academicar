@@ -110,7 +110,7 @@ DECK_CHOICES = {
     "speed": MOVE_SPEEDS,
     "theme": ("light", "paper", "dark", "navy"),
     "accent": ("orange", "blue", "green", "crimson", "violet", "gold"),
-    "design": DESIGNS,  # brings colours and fonts; theme, accent, font and heading then only hold what was changed
+    "design": (*DESIGNS, "own"),  # "own": an institution's template, kept in ``brand`` (talk_templates.py); brings colours and fonts; theme, accent, font and heading then only hold what was changed
     "font": FONTS,
     "heading": FONTS,  # titles, when they have a font of their own
 }
@@ -442,7 +442,55 @@ def clean_talk(raw, page_count: int | None, model_ids: set[str], scene_ids: dict
         deck["minutes"] = minutes  # length of the talk, for the speaker's clock
     if media(given.get("logo")):
         deck["logo"] = given["logo"]
+    brand = clean_brand(given.get("brand"), media) if deck.get("design") == "own" else None
+    if brand:
+        deck["brand"] = brand
+    elif deck.get("design") == "own":
+        del deck["design"]
     return {"v": 2, "deck": deck, "slides": slides}
+
+
+def clean_brand(raw, media) -> dict | None:
+    """Whitelist a design made from a PowerPoint template: for every kind of
+    slide its colours, its background picture and the boxes of title and text
+    (percent of the slide; ``s`` text size, 1 = the layout's own)."""
+    kinds = raw.get("kinds") if isinstance(raw, dict) else None
+    if not isinstance(kinds, dict):
+        return None
+    brand = {"kinds": {}, "shape": _number(raw.get("shape"), 0.4, 3) or 1.7778}
+    for kind in ("title", "section", "plain"):
+        given = kinds.get(kind)
+        if not isinstance(given, dict):
+            continue
+        colors = given.get("colors") if isinstance(given.get("colors"), dict) else {}
+        colors = {name: _color(colors.get(name), ()) for name in ("bg", "ink", "soft", "line", "panel", "accent", "second")}
+        if not all(colors.values()):
+            continue
+        made = {"colors": colors, "boxes": {}}
+        if media(given.get("media")):
+            made["media"] = given["media"]
+        boxes = given.get("boxes") if isinstance(given.get("boxes"), dict) else {}
+        for name in ("title", "text"):
+            own = boxes.get(name) if isinstance(boxes.get(name), dict) else {}
+            box = _numbers(own, "xywh")
+            if box:
+                made["boxes"][name] = {
+                    **box, "s": _number(own.get("s"), 0.3, 3) or 1,
+                    **{key: own[key] for key, allowed in (("align", ("center", "right")), ("v", ("center", "bottom")), ("caps", (True,))) if own.get(key) in allowed},
+                }
+        brand["kinds"][kind] = made
+    if "plain" not in brand["kinds"]:
+        return None
+    for key in ("font", "heading"):
+        if raw.get(key) in FONTS:
+            brand[key] = raw[key]
+    if raw.get("side") == "right":
+        brand["side"] = "right"  # the half of it seen beside a 3D view
+    if isinstance(raw.get("name"), str):
+        brand["name"] = raw["name"][:120]
+    if isinstance(raw.get("id"), int) and not isinstance(raw["id"], bool):
+        brand["id"] = raw["id"]
+    return brand
 
 
 def clean_quiz(raw, options: int) -> dict | None:
@@ -670,7 +718,7 @@ def talk_files(talk: dict | None) -> set[str]:
     talk = talk or {}
     slides = talk.get("slides", [])
     return {name for name in (
-        talk.get("deck", {}).get("logo"), *(s.get("media") for s in slides), *(s.get("bg", {}).get("media") for s in slides),
+        talk.get("deck", {}).get("logo"), *(k.get("media") for k in talk.get("deck", {}).get("brand", {}).get("kinds", {}).values()), *(s.get("media") for s in slides), *(s.get("bg", {}).get("media") for s in slides),
         *(i.get("media") for s in slides for i in s.get("items", [])),
     ) if name}
 
